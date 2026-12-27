@@ -41,9 +41,14 @@
 | model | models.TaggableModelKey | - | - | - | - |
 | dimension | models.Dimension | - | - | - | - |
 | item | string | - | - | - | - |
+| clientId | string | - | - | - | - |
+| userId | string | - | - | - | - |
 | count | uint64 | - | - | - | - |
 | threshold | int | - | - | - | - |
 | window | serializer.DurationNS | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | ids | serializer.HexUUIDs | - | - | - | - |
 
 ### sends[]（[]tag.TagEventRecordSendOut）
@@ -82,6 +87,8 @@
       "model": "string",
       "dimension": "string",
       "item": "string",
+      "clientId": "string",
+      "userId": "string",
       "count": 0,
       "threshold": 0,
       "window": 0,

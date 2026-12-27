@@ -18,7 +18,8 @@ import (
 )
 
 // newStoredHttp2Transport 构造一条可落库的明文 HTTP/2 流记录：
-// 除建树与匹配所需的伪头字段外，还填充连接、时序与流级字段，使其满足表结构约束。
+// 除建树与匹配所需的伪头字段外，还填充连接、时序与流级字段，使其满足表结构约束；
+// 标识列带非空 CHECK，未识别的流量统一写入匿名标识。
 func newStoredHttp2Transport(at time.Time, path string) *network.Http2Transport {
 	clientIP, _ := serializer.NewIPAddr("192.168.1.100")
 	serverIP, _ := serializer.NewIPAddr("10.0.0.8")
@@ -27,6 +28,7 @@ func newStoredHttp2Transport(at time.Time, path string) *network.Http2Transport 
 		BaseMeta:      network.BaseMeta{Tenant: "default", Capture: "capture-a", Version: "1.0", SessionID: serializer.NewHexUUIDv4()},
 		TimestampMeta: network.TimestampMeta{Timestamp: at, CreatedAt: at},
 		TraceMeta:     network.TraceMeta{TraceID: serializer.NewHexUUIDv4()},
+		IdentityMeta:  network.IdentityMeta{ClientID: network.IdentityAnonymous, UserID: network.IdentityAnonymous},
 		Http2Connection: network.Http2Connection{
 			ClientIP:    *clientIP,
 			ClientPort:  51234,

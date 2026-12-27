@@ -164,6 +164,11 @@ type Http2TransportListGetListItemOut struct {
 	ApiConfidence float64 `json:"apiConfidence"`
 	// ApiBatch 识别所依据的 API 树批次
 	ApiBatch uint32 `json:"apiBatch"`
+	// ---- IdentityMeta ----
+	// ClientID 客户端标识（身份规则提取值，未命中为 anonymous）
+	ClientID string `json:"clientId"`
+	// UserID 用户标识（身份规则提取值，未命中为 anonymous）
+	UserID string `json:"userId"`
 	// ---- TcpFingerprint ----
 	// ClientOS 客户端操作系统
 	ClientOS string `json:"fpTcpClientOs"`
@@ -328,6 +333,9 @@ func NewHttp2TransportListGetListItemOut(p *network.Http2Transport) *Http2Transp
 		Api:           p.Api,
 		ApiConfidence: p.ApiConfidence,
 		ApiBatch:      p.ApiBatch,
+		// IdentityMeta
+		ClientID: p.ClientID,
+		UserID:   p.UserID,
 		// TcpFingerprint
 		ClientOS:        p.ClientOS,
 		ClientOSQuality: p.ClientOSQuality,

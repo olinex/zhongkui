@@ -1,7 +1,7 @@
 // Package tag_event 提供标签事件相关的 asynq 任务处理器。
 // EventDetectHandler 消费游标调度器（CursorScheduler）按触发间隔投递的 tag:event:detect 任务：
-// 从 core 库加载启用条件，以任务载荷携带的游标时间点（TriggerAt）为检测时间，
-// 调用 tagengine 的标签事件识别能力（Detect）完成检测，并将命中事件直接批量入库（status=pending）；
+// 从 core 库加载启用规则及其启用条件，以任务载荷携带的游标时间点（TriggerAt）为检测时间，
+// 调用 tagengine 的标签事件识别能力（DetectWithStats）完成检测，并将命中事件直接批量入库（status=pending）；
 // 抑制评估由 EventSuppressHandler 消费 tag:event:suppress 定时任务完成。
 package tag_event
 
@@ -26,8 +26,9 @@ import (
 var _ etl.Handler = (*EventDetectHandler)(nil)
 
 // EventDetectHandler 标签事件检测处理器，消费游标调度器投递的 tag:event:detect 任务。
-// 流程：解析任务载荷中的游标时间点 -> 加载启用条件 -> 过滤非法表达式
-// -> tagengine.Detect 单条 UNION ALL SQL 查询 tag_summings -> 聚合事件 -> 将命中事件批量入库（status=pending）。
+// 流程：解析任务载荷中的游标时间点 -> 加载启用规则与启用条件 -> 逐条件过滤非法表达式与非正阈值
+// -> tagengine.DetectWithStats 单条 UNION ALL SQL 查询 tag_summings -> 按规则主体实例聚合事件
+// -> 将命中事件批量入库（status=pending）。
 type EventDetectHandler struct {
 	coreDB *database.DB    // core 库，读取标签事件规则与条件并写入检测结果
 	rawDB  *database.DB    // raw 库（ClickHouse），查询 tag_summings 聚合统计
@@ -45,6 +46,7 @@ func NewEventDetectHandler(d *handlerdeps.Deps) *EventDetectHandler {
 // 按游标推进投递：即使积压补投或多个触发点并行执行，每个触发点也使用自身时间窗口计算，
 // 不会因实际执行时刻漂移而重复或遗漏。载荷解析失败或缺失 triggerAt 时返回错误触发 asynq 重试。
 // 表达式非法或阈值非正的条件只记录告警日志与跳过埋点（skips{invalid_condition|invalid_threshold}），
+// 条件按所属规则逐条跳过，全部条件都无效的规则不参与检测；
 // 入库失败或加载/查询失败返回错误触发 asynq 重试。
 // 埋点按条件级记录（平台级、空租户）：每个有效条件记一次 evaluations（命中/未命中）与阈值仪表，
 // 命中条件另记 rule_hits 与超出阈值的相对余量，未命中条件记阈值贴近度；
@@ -60,26 +62,34 @@ func (h *EventDetectHandler) Do(ctx context.Context, task etl.Task) error {
 	if err != nil {
 		return errors.WithStack(err)
 	}
-	conds, err := h.loadConditions(ctx)
+	rules, err := h.loadRules(ctx)
 	if err != nil {
 		return errors.WithStack(err)
 	}
-	valid := make([]tagengine.DetectionCondition, 0, len(conds))
-	for _, cond := range conds {
-		if _, err := tagengine.TranslateExpression(cond.Expression); err != nil {
-			h.logger.Ctx(ctx).Warnf("tag event detect: skip condition %d (rule %d), invalid expression %q: %v",
-				cond.ConditionID, cond.RuleID, cond.Expression, err)
-			metrics.Skips(ctx, ruleEvent(ev, cond.RuleID, cond.RuleName), metrics.SkipInvalidCondition)
+	valid := make([]tagengine.DetectionRule, 0, len(rules))
+	for _, rule := range rules {
+		conds := make([]tagengine.DetectionCondition, 0, len(rule.Conditions))
+		for _, cond := range rule.Conditions {
+			if _, err := tagengine.TranslateExpression(cond.Expression); err != nil {
+				h.logger.Ctx(ctx).Warnf("tag event detect: skip condition %d (rule %d), invalid expression %q: %v",
+					cond.ConditionID, rule.RuleID, cond.Expression, err)
+				metrics.Skips(ctx, ruleEvent(ev, rule.RuleID, rule.RuleName), metrics.SkipInvalidCondition)
+				continue
+			}
+			if cond.Threshold <= 0 {
+				// 阈值非正的条件无法判定命中：不参与查询，只记跳过原因，不引入任何内置缺省阈值。
+				h.logger.Ctx(ctx).Warnf("tag event detect: skip condition %d (rule %d), invalid threshold %d",
+					cond.ConditionID, rule.RuleID, cond.Threshold)
+				metrics.Skips(ctx, ruleEvent(ev, rule.RuleID, rule.RuleName), metrics.SkipInvalidThreshold)
+				continue
+			}
+			conds = append(conds, cond)
+		}
+		if len(conds) == 0 {
 			continue
 		}
-		if cond.Threshold <= 0 {
-			// 阈值非正的条件无法判定命中：不参与查询，只记跳过原因，不引入任何内置缺省阈值。
-			h.logger.Ctx(ctx).Warnf("tag event detect: skip condition %d (rule %d), invalid threshold %d",
-				cond.ConditionID, cond.RuleID, cond.Threshold)
-			metrics.Skips(ctx, ruleEvent(ev, cond.RuleID, cond.RuleName), metrics.SkipInvalidThreshold)
-			continue
-		}
-		valid = append(valid, cond)
+		rule.Conditions = conds
+		valid = append(valid, rule)
 	}
 	if len(valid) == 0 {
 		h.logger.Ctx(ctx).Debug("tag event detect: no enabled valid conditions")
@@ -144,38 +154,69 @@ func missProximity(actual uint64, threshold int) float64 {
 	return float64(actual) / float64(threshold)
 }
 
-// loadConditions 从 core 库加载启用且所属规则启用的标签事件条件。
-func (h *EventDetectHandler) loadConditions(ctx context.Context) ([]tagengine.DetectionCondition, error) {
-	var rows []*tag.TagEventCondition
+// loadRules 从 core 库加载启用规则及其启用条件，组装为标签事件引擎的规则运行时形态。
+// 规则即主体：租户、规则头与主体（模型 / 维度 / 维度值 / 两个标识细分开关）取自 tag_event_rules，
+// 条件只携带自身字段（名称、窗口、阈值、表达式）。停用规则与停用条件都不参与检测，
+// 没有启用条件的规则直接跳过（引擎无法为其组装查询分支）。
+// 规则与条件分两次查询：持久化模型只在条件侧声明了指向规则的关联（TagEventCondition.TagEventRule），
+// 规则侧没有反向的条件关联，因此先取启用规则再取这些规则下的启用条件，按规则 ID 归组。
+func (h *EventDetectHandler) loadRules(ctx context.Context) ([]tagengine.DetectionRule, error) {
+	var ruleRows []*tag.TagEventRule
 	if err := h.coreDB.WithContext(ctx).
-		Preload("TagEventRule").
 		Where("enabled = ?", true).
-		Find(&rows).Error; err != nil {
+		Order("id ASC").
+		Find(&ruleRows).Error; err != nil {
 		return nil, errors.WithStack(err)
 	}
-	conds := make([]tagengine.DetectionCondition, 0, len(rows))
-	for _, row := range rows {
-		if row.TagEventRule.ID == 0 || !row.TagEventRule.Enabled {
-			continue
-		}
-		conds = append(conds, tagengine.DetectionCondition{
-			RuleID:         row.TagEventRule.ID,
-			RuleName:       row.TagEventRule.Name,
-			MatchAll:       row.TagEventRule.MatchAll,
-			SuppressWindow: row.TagEventRule.SuppressWindow,
-			ConditionID:    row.ID,
-			ConditionName:  row.Name,
-			// 租户由所属规则承载（条件与规则多对一，条件自身不冗余存储）
-			Tenant:     row.TagEventRule.TenantName,
-			Model:      row.Model,
-			Dimension:  row.Dimension,
-			Item:       row.Item,
-			Window:     row.Window,
-			Threshold:  row.Threshold,
-			Expression: row.Expression,
+	if len(ruleRows) == 0 {
+		return nil, nil
+	}
+	ruleIDs := make([]uint, 0, len(ruleRows))
+	for _, row := range ruleRows {
+		ruleIDs = append(ruleIDs, row.ID)
+	}
+	var condRows []*tag.TagEventCondition
+	if err := h.coreDB.WithContext(ctx).
+		Where("tag_event_rule_id IN ?", ruleIDs).
+		Where("enabled = ?", true).
+		Order("id ASC").
+		Find(&condRows).Error; err != nil {
+		return nil, errors.WithStack(err)
+	}
+	// 规则 ID -> 该规则的启用条件（顺序即条件 ID 升序，决定同一实例内命中明细的输出顺序）
+	condsByRule := make(map[uint][]tagengine.DetectionCondition, len(ruleRows))
+	for _, row := range condRows {
+		condsByRule[row.TagEventRuleID] = append(condsByRule[row.TagEventRuleID], tagengine.DetectionCondition{
+			ConditionID:   row.ID,
+			ConditionName: row.Name,
+			Window:        row.Window,
+			Threshold:     row.Threshold,
+			Expression:    row.Expression,
 		})
 	}
-	return conds, nil
+	rules := make([]tagengine.DetectionRule, 0, len(ruleRows))
+	for _, row := range ruleRows {
+		conds := condsByRule[row.ID]
+		if len(conds) == 0 {
+			continue
+		}
+		rules = append(rules, tagengine.DetectionRule{
+			Tenant:         row.TenantName,
+			RuleID:         row.ID,
+			RuleName:       row.Name,
+			MatchAll:       row.MatchAll,
+			SuppressWindow: row.SuppressWindow,
+			Subject: tagengine.DetectionSubject{
+				Model:             row.Model,
+				Dimension:         row.Dimension,
+				Item:              row.Item,
+				SubdivideClientID: row.SubdivideClientID,
+				SubdivideUserID:   row.SubdivideUserID,
+			},
+			Conditions: conds,
+		})
+	}
+	return rules, nil
 }
 
 // persistEvents 将检测命中的标签事件记录批量写入 core 库：记录与其命中明细在同一事务内提交，状态固定为 pending。
@@ -193,6 +234,9 @@ func (h *EventDetectHandler) persistEvents(ctx context.Context, events []*tageng
 }
 
 // toEventModel 将检测结果 TagEventRecord 映射为持久化模型：计算 DedupKey、状态置 pending、DetectedAt 透传，命中明细映射为 TagEventRecordHit。
+// 命中明细的模型 / 维度 / item 即规则主体快照：检测 SQL 按规则主体过滤并分组，因此明细的模型与维度恒等于规则主体取值，
+// item 在主体取值非空时恒为主体取值、为空（维度值不限）时取命中分组的实际维度值。
+// 标识值取命中分组，并已在 tagengine 侧归一为「具体值或 anonymous」，此处原样写入非空列。
 func toEventModel(ev *tagengine.TagEventRecord) *tag.TagEventRecord {
 	hits := make([]tag.TagEventRecordHit, 0, len(ev.Hits))
 	for _, hit := range ev.Hits {
@@ -202,6 +246,8 @@ func toEventModel(ev *tagengine.TagEventRecord) *tag.TagEventRecord {
 			Model:         hit.Model,
 			Dimension:     hit.Dimension,
 			Item:          hit.Item,
+			ClientID:      hit.ClientID,
+			UserID:        hit.UserID,
 			Count:         hit.Count,
 			Threshold:     hit.Threshold,
 			Window:        hit.Window,

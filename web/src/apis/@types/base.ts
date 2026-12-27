@@ -45,6 +45,9 @@ export enum CustomCode {
   CodeUsernamePasswordCheckFailed = 1100,
   CodeOldPasswordCheckFailed = 1101,
   CodeUsernameOrEmailAlreadyExist = 1102,
+  // 标签：条件集合校验失败（逐条 index + message）与同主体规则已存在
+  CodeTagEventRuleInvalid = 1201,
+  CodeTagEventRuleSubjectConflict = 1207,
   CodeFrontendConfigConflict = 1400,
   CodeFrontendConfigSyncDisabled = 1401,
 }

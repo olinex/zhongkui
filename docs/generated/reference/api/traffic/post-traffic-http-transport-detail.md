@@ -330,17 +330,22 @@
 | api | string | - | - | - | - |
 | apiConfidence | float64 | - | - | - | - |
 | apiBatch | uint32 | - | - | - | - |
+| clientId | string | - | - | - | - |
+| userId | string | - | - | - | - |
 | clientConsumed | uint64 | - | - | - | - |
-| clientStartPayloadOffset | uint64 | - | - | - | - |
-| clientEndPayloadOffset | uint64 | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| clientStartPayloadOffset | uint64 | - | - | - | - |
+| clientEndPayloadOffset | uint64 | - | - | - | - |
 | clientStartTimestamp | time.Time | - | - | - | - |
 | clientEndTimestamp | time.Time | - | - | - | - |
 | serverConsumed | uint64 | - | - | - | - |
 | serverStartPayloadOffset | uint64 | - | - | - | - |
 | serverEndPayloadOffset | uint64 | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | serverStartTimestamp | time.Time | - | - | - | - |
 | serverEndTimestamp | time.Time | - | - | - | - |
 | tags | []string | - | - | - | - |
@@ -643,6 +648,8 @@
   "api": "string",
   "apiConfidence": 0,
   "apiBatch": 0,
+  "clientId": "string",
+  "userId": "string",
   "clientConsumed": 0,
   "clientStartPayloadOffset": 0,
   "clientEndPayloadOffset": 0,
@@ -651,7 +658,12 @@
   "serverConsumed": 0,
   "serverStartPayloadOffset": 0,
   "serverEndPayloadOffset": 0,
-  "serverStartTimestamp": "1970-01-01T00:00:00Z",
+  "serverStartTimestamp": "1970-01-01T00:00:00Z"
+}
+```
+
+```json
+{
   "serverEndTimestamp": "1970-01-01T00:00:00Z",
   "tags": ["string"]
 }

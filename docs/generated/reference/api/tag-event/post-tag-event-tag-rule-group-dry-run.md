@@ -17,6 +17,7 @@
 ```json
 {
   "model": "string",
+  "kind": "tag",
   "rules": [
     {
       "name": "draft",
@@ -32,6 +33,7 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | model | models.TaggableModelKey | 是 | required,enum=tagRuleModel | - | - |
+| kind | models.TagRuleKind | - | enum=tagRuleKind | - | tag |
 | rules | []*tag.TagRuleDryRunRegoIn | 是 | required,min=1 | - | - |
 | input | map[string]interface {} | 是 | required | - | - |
 
@@ -47,6 +49,7 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | tags | []string | - | - | - | - |
+| identity | string | - | - | - | - |
 | error | string | - | - | - | - |
 | rules | map[string]*tag.TagRuleDryRunRuleOut | - | - | - | - |
 
@@ -55,6 +58,7 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | tags | []string | - | - | - | - |
+| identity | string | - | - | - | - |
 | duration | serializer.DurationNS | - | - | - | - |
 | error | string | - | - | - | - |
 
@@ -63,6 +67,7 @@
 ```json
 {
   "tags": ["string"],
+  "identity": "string",
   "error": "string",
   "rules": {}
 }

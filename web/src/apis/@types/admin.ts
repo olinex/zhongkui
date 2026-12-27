@@ -143,10 +143,15 @@ export interface CapturerStatusListOut {
 }
 
 // 标签规则
+// TagRuleKind 规则类别：tag 标签规则 / client_identity 客户端标识规则 / user_identity 用户标识规则。
+// 创建后不可变（更新与回滚入参不含该字段），身份规则契约产出 identity 而非 tags
+export type TagRuleKind = "tag" | "client_identity" | "user_identity";
+
 export interface TagRuleCreateIn {
   name: string;
   description: string;
   model: string;
+  kind: TagRuleKind;
   rego: string;
   enabled: boolean;
 }
@@ -160,6 +165,8 @@ export interface TagRuleUpdateIn {
 export interface TagRuleValidateIn {
   rego: string;
   model?: string;
+  /** kind 规则类别：决定契约校验的输出规则名（tag 校验 tags，身份规则校验 identity） */
+  kind?: TagRuleKind;
 }
 
 export interface TagRuleModelIn {
@@ -170,6 +177,8 @@ export interface TagRuleDryRunIn {
   /** 候选规则名称，草稿阶段可为空（后端以占位名兜底） */
   name?: string;
   model: string;
+  /** kind 规则类别：身份规则按 identity 契约编译并输出提取到的标识值 */
+  kind?: TagRuleKind;
   rego: string;
   input: Record<string, unknown>;
 }
@@ -188,10 +197,22 @@ export interface TagRuleSampleUpdateIn {
 }
 
 // 标签事件规则
-export interface TagEventRuleConditionIn {
+// 规则即主体：主体（目标模型 / 标签维度 / 维度值 / 两个标识细分开关）由规则入参承载，
+// 条件只描述在该主体上的判定口径，不再重复携带主体字段。
+export interface TagEventRuleSubjectIn {
+  /** model 规则主体的目标模型类型键 */
   model: string;
+  /** dimension 规则主体的标签维度 */
   dimension: string;
+  /** item 规则主体的标签维度具体值，空串表示该维度值不限 */
   item: string;
+  /** subdivideClientID 是否按客户端标识细分事件实例（未开启即不叠加该轴） */
+  subdivideClientID: boolean;
+  /** subdivideUserID 是否按用户标识细分事件实例（未开启即不叠加该轴） */
+  subdivideUserID: boolean;
+}
+
+export interface TagEventRuleConditionIn {
   name: string;
   /** 窗口，形如时长字符串（如 "5m"） */
   window: string;
@@ -201,7 +222,7 @@ export interface TagEventRuleConditionIn {
   description: string;
 }
 
-export interface TagEventRuleCreateIn {
+export interface TagEventRuleCreateIn extends TagEventRuleSubjectIn {
   name: string;
   description: string;
   matchAll: boolean;
@@ -232,7 +253,7 @@ export interface TagEventRuleValidateIn {
   expression: string;
 }
 
-export interface TagEventRuleDryRunIn {
+export interface TagEventRuleDryRunIn extends TagEventRuleSubjectIn {
   name: string;
   matchAll: boolean;
   enabled: boolean;
@@ -289,6 +310,10 @@ export interface TagEventRecordHitOut {
   model: string;
   dimension: string;
   item: string;
+  /** clientId 命中分组的客户端标识；恒非空，未提取到标识或该条件未按客户端标识细分时为 anonymous */
+  clientId: string;
+  /** userId 命中分组的用户标识；恒非空，未提取到标识或该条件未按用户标识细分时为 anonymous */
+  userId: string;
   count: number;
   threshold: number;
   window: string;

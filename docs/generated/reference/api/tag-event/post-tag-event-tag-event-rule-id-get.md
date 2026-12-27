@@ -20,15 +20,20 @@
 | id | uint | - | - | - | - |
 | createdAt | time.Time | - | - | - | - |
 | updatedAt | time.Time | - | - | - | - |
+| model | models.TaggableModelKey | - | - | - | - |
+| dimension | models.Dimension | - | - | - | - |
+| item | string | - | - | - | - |
+| subdivideClientID | bool | - | - | - | - |
+| subdivideUserID | bool | - | - | - | - |
 | name | string | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | description | string | - | - | - | - |
 | matchAll | bool | - | - | - | - |
 | suppressWindow | serializer.DurationNS | - | - | - | - |
 | enabled | bool | - | - | - | - |
 | notificationGroupID | uint | - | - | - | - |
-
-| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
-| --- | --- | --- | --- | --- | --- |
 | notificationTargetID | uint | - | - | - | - |
 | conditions | []*tag.TagEventRuleConditionOut | - | - | - | - |
 | version | uint | - | - | - | - |
@@ -41,15 +46,9 @@
 | id | uint | - | - | - | - |
 | createdAt | time.Time | - | - | - | - |
 | updatedAt | time.Time | - | - | - | - |
-| model | models.TaggableModelKey | - | - | - | - |
-| dimension | models.Dimension | - | - | - | - |
-| item | string | - | - | - | - |
 | name | string | - | - | - | - |
 | window | serializer.DurationNS | - | - | - | - |
 | threshold | int | - | - | - | - |
-
-| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
-| --- | --- | --- | --- | --- | --- |
 | expression | string | - | - | - | - |
 | enabled | bool | - | - | - | - |
 | description | string | - | - | - | - |
@@ -62,9 +61,6 @@
   "notificationTargetID": 0,
   "conditions": [
     {
-      "model": "string",
-      "dimension": "string",
-      "item": "string",
       "name": "string",
       "window": 0,
       "threshold": 0,

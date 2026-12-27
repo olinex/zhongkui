@@ -330,10 +330,29 @@ type Dimension string
 const (
 	// DimensionAPI 以 API 元信息作为标签聚合维度；维度值为「请求方法 + 空格 + API 路径模板」。
 	DimensionAPI Dimension = "api"
+	// DimensionClientID 客户端标识维度；维度值取自流量的 client_id 列（身份规则提取值或 anonymous）。
+	DimensionClientID Dimension = "clientId"
 	// DimensionFPTcpClientSig 客户端 TCP 被动指纹签名维度。
 	DimensionFPTcpClientSig Dimension = "fpTcpClientSig"
 	// DimensionFPTcpServerSig 服务端 TCP 被动指纹签名维度。
 	DimensionFPTcpServerSig Dimension = "fpTcpServerSig"
+	// DimensionUserID 用户标识维度；维度值取自流量的 user_id 列（身份规则提取值或 anonymous）。
+	DimensionUserID Dimension = "userId"
+)
+
+// TagRuleKind 是标签规则类别的取值类型（tag_rules.kind 列）：普通标签规则与两类身份提取规则。
+// 三类规则共用 data.zki 包路径与语法校验，但契约输出规则名不同：tag 产出 tags，两类身份规则产出
+// identity。kind 创建后不可变，身份规则在 (租户, 模型, kind) 内至多一条。
+type TagRuleKind string
+
+// 标签规则类别常量。
+const (
+	// TagRuleKindTag 普通标签规则：契约产出 tags 集合，命中结果写入流量标签。
+	TagRuleKindTag TagRuleKind = "tag"
+	// TagRuleKindClientIdentity 客户端标识规则：契约产出 identity 值，写入流量 client_id 列。
+	TagRuleKindClientIdentity TagRuleKind = "client_identity"
+	// TagRuleKindUserIdentity 用户标识规则：契约产出 identity 值，写入流量 user_id 列。
+	TagRuleKindUserIdentity TagRuleKind = "user_identity"
 )
 
 // AlertStatus 是标签事件状态的取值类型（tag_event_records.status 列）。
@@ -1040,8 +1059,18 @@ var (
 	// 条目顺序与前端下拉的展示顺序。
 	tagEventDimensionValues = []string{
 		string(DimensionAPI),
+		string(DimensionClientID),
 		string(DimensionFPTcpClientSig),
 		string(DimensionFPTcpServerSig),
+		string(DimensionUserID),
+	}
+
+	// tagRuleKindValues 是 tagRuleKind 枚举类的取值空间，声明顺序即枚举类条目顺序与前端展示顺序
+	// （普通标签规则在前，两类身份规则随后）。
+	tagRuleKindValues = []TagRuleKind{
+		TagRuleKindTag,
+		TagRuleKindClientIdentity,
+		TagRuleKindUserIdentity,
 	}
 
 	// tagAlertStatusValues 是 tagAlertStatus 枚举类的取值空间，声明顺序即枚举类条目顺序与前端下拉的展示顺序。
@@ -1443,6 +1472,7 @@ func init() {
 	enum.Register(enum.Type{Name: "identificationMetricRollupStatus", Entries: enum.EntriesOf(identificationMetricRollupStatusValues)})
 	enum.Register(enum.Type{Name: "apiProtocol", Entries: enum.EntriesOf(apiProtocolValues)})
 	enum.Register(enum.Type{Name: "tagEventDimension", Entries: enum.EntriesOf(tagEventDimensionValues)})
+	enum.Register(enum.Type{Name: "tagRuleKind", Entries: enum.EntriesOf(tagRuleKindValues)})
 	enum.Register(enum.Type{Name: "tagAlertStatus", Entries: enum.EntriesOf(tagAlertStatusValues)})
 	enum.Register(enum.Type{Name: "fingerprintDimension", Entries: enum.EntriesOf(fingerprintDimensionValues)})
 	enum.Register(enum.Type{Name: "httpMethod", Entries: enum.EntriesOf(httpMethods)})

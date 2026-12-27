@@ -19,6 +19,7 @@ Http2Transport 表示明文 HTTP/2（h2c）一条流的完整落库模型，对�
   - Http2Timing:       帧级时序与派生耗时
   - Http2FrameStats:   帧统计与 SETTINGS 摘要
   - ApiMeta:           API 归属（由 API 识别阶段回填）
+  - IdentityMeta:      客户端 / 用户标识（由身份识别阶段回填）
   - TcpFingerprint:    TCP 被动指纹
   - TagsMeta:          风险标签（由标签识别阶段回填）
 
@@ -94,6 +95,8 @@ Http2Transport 表示明文 HTTP/2（h2c）一条流的完整落库模型，对�
 | api | String CODEC(ZSTD(3)) | 否 | - | Api 识别到的 API 路径模板（含端点），如 /api.example.com:443/users/&lt;int> |
 | api_confidence | Float64 CODEC(ZSTD(3)) | 否 | - | ApiConfidence 识别置信度（0~1 之间），未识别时为 0 |
 | api_batch | UInt32 CODEC(ZSTD(3)) | 否 | - | ApiBatch 本次识别所依据的 API 树批次号，用于把流量行关联到 http_api_nodes / http_api_meta |
+| client_id | String CODEC(ZSTD(3)) | 否 | - | ClientID 客户端唯一标识（如客户端指纹、设备号或账号），未命中身份规则时为 anonymous |
+| user_id | String CODEC(ZSTD(3)) | 否 | - | UserID 用户唯一标识（如登录用户 ID），未命中身份规则时为 anonymous |
 | fp_tcp_client_os | String CODEC(ZSTD(3)) | 否 | - | ClientOS 客户端操作系统 |
 | fp_tcp_client_os_quality | Float64 CODEC(ZSTD(3)) | 否 | - | ClientOSQuality 客户端操作系统识别置信度 |
 | fp_tcp_client_sig | String CODEC(ZSTD(3)) | 否 | - | ClientSig 客户端 TCP 签名 |

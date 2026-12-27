@@ -185,6 +185,7 @@ flowchart TD
 | Feedback | gRPC 流，逐条 checksum | etcd（带租约的状态键） | 链路异常由 Watch 心跳超时判定 |
 | pcap 解析 | worker 消费队列任务 | ClickHouse | 任务重试；统计经 `pcap` handler 打印 |
 | 流重组与识别 | 分布式常驻处理器 | ClickHouse | 单处理器创建失败仅跳过，不影响其它处理器 |
+| 标识提取 | 处理器内 `identityStage` | 传输记录 `client_id` / `user_id` | 尽力而为：未命中、非法或超长按 `anonymous` 落库，不中断入库 |
 | 打标 | 处理器内 `tagStage` | 传输记录 `tags` / `tag_rules` | 尽力而为：失败告警后透传，不中断入库 |
 | 窗口聚合 | ClickHouse 物化视图 | `tag_summings` / `dimension_summings` | 由引擎保证；TTL 到期自动清理 |
 | 事件检测 | 调度任务 `tag:event:detect` | `tag_event_records` / `tag_event_record_hits` | 返回错误则队列重试；非法条件跳过并埋点 |

@@ -185,6 +185,7 @@ type Http2FrameStats struct {
 //   - Http2Timing:       帧级时序与派生耗时
 //   - Http2FrameStats:   帧统计与 SETTINGS 摘要
 //   - ApiMeta:           API 归属（由 API 识别阶段回填）
+//   - IdentityMeta:      客户端 / 用户标识（由身份识别阶段回填）
 //   - TcpFingerprint:    TCP 被动指纹
 //   - TagsMeta:          风险标签（由标签识别阶段回填）
 type Http2Transport struct {
@@ -210,6 +211,8 @@ type Http2Transport struct {
 	Http2FrameStats
 	// ApiMeta API 识别结果
 	ApiMeta
+	// IdentityMeta 客户端 / 用户标识
+	IdentityMeta
 	// TcpFingerprint TCP 被动指纹信息
 	TcpFingerprint
 	// TagsMeta 风险标签元数据

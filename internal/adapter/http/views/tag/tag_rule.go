@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"time"
 
 	// 第三方
 	"github.com/creasty/defaults"
@@ -120,7 +121,11 @@ type TagRuleCreateIn struct {
 	// Model 目标模型类型键（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport），
 	// 取值来自枚举类 tagRuleModel
 	Model models.TaggableModelKey `json:"model" binding:"required,max=255,enum=tagRuleModel"`
-	// Rego Rego 规则源码，遵循 package zki + tags contains 契约，最长 64KiB
+	// Kind 规则类别：tag（标签规则）/ client_identity（客户端标识规则）/ user_identity（用户标识规则），
+	// 取值来自枚举类 tagRuleKind；缺省为 tag，创建后不可变（更新与回滚入参不含该字段）
+	Kind models.TagRuleKind `json:"kind" default:"tag" binding:"enum=tagRuleKind"`
+	// Rego Rego 规则源码，遵循 package zki + tags contains 契约（身份规则为 package zki + identity 契约），
+	// 最长 64KiB
 	Rego string `json:"rego" binding:"required,max=65536"`
 	// Enabled 是否启用，默认启用
 	Enabled bool `json:"enabled" default:"true"`
@@ -147,6 +152,8 @@ type TagRuleBaseDetailOut struct {
 	Description string `json:"description"`
 	// Model 目标模型类型键，取值来自枚举类 tagRuleModel
 	Model models.TaggableModelKey `json:"model"`
+	// Kind 规则类别，取值来自枚举类 tagRuleKind（kind 不可变，列表与详情输出沿用同一取值）
+	Kind models.TagRuleKind `json:"kind"`
 	// Enabled 是否启用
 	Enabled bool `json:"enabled"`
 }
@@ -195,6 +202,9 @@ type TagRuleValidateIn struct {
 	// Model 目标模型类型键，可空；非空且已注册时启用字段感知 lint（未知 input 字段进入 warnings），
 	// 最长 255 字符，取值来自枚举类 tagRuleModel
 	Model models.TaggableModelKey `json:"model" binding:"omitempty,max=255,enum=tagRuleModel"`
+	// Kind 规则类别，取值来自枚举类 tagRuleKind；缺省为 tag。契约校验按该类别选择
+	// 输出规则名（tag 校验 tags，身份规则校验 identity），故不携带 model 时也要按该类别的契约校验
+	Kind models.TagRuleKind `json:"kind" default:"tag" binding:"enum=tagRuleKind"`
 }
 
 // TagRuleValidateOut 定义标签规则语法校验的结果输出结构。
@@ -311,6 +321,9 @@ type TagRuleDryRunRuleIn struct {
 	TagRuleDryRunRegoIn
 	// Model 目标模型类型键，取值来自枚举类 tagRuleModel
 	Model models.TaggableModelKey `json:"model" binding:"required,enum=tagRuleModel"`
+	// Kind 规则类别，取值来自枚举类 tagRuleKind；缺省为 tag。身份规则按 identity 契约编译并
+	// 输出提取到的标识值，标签规则按 tags 契约编译并输出标签集合
+	Kind models.TagRuleKind `json:"kind" default:"tag" binding:"enum=tagRuleKind"`
 	// Input 规则评估的 JSON 输入文档
 	Input map[string]any `json:"input" binding:"required"`
 }
@@ -321,6 +334,9 @@ type TagRuleDryRunRuleIn struct {
 type TagRuleDryRunGroupIn struct {
 	// Model 目标模型类型键，取值来自枚举类 tagRuleModel
 	Model models.TaggableModelKey `json:"model" binding:"required,enum=tagRuleModel"`
+	// Kind 规则类别，取值来自枚举类 tagRuleKind；缺省为 tag。组内规则必须同属该类别
+	// （组级编译只合并同 kind 的规则），身份规则输出提取到的标识值
+	Kind models.TagRuleKind `json:"kind" default:"tag" binding:"enum=tagRuleKind"`
 	// Rules 候选规则列表
 	Rules []*TagRuleDryRunRegoIn `json:"rules" binding:"required,min=1"`
 	// Input 规则评估的 JSON 输入文档
@@ -329,8 +345,10 @@ type TagRuleDryRunGroupIn struct {
 
 // TagRuleDryRunRuleOut 单条规则的 dry-run 评估输出。
 type TagRuleDryRunRuleOut struct {
-	// Tags 该规则产出的标签（去重排序）
+	// Tags 该规则产出的标签（去重排序）；身份规则不产出标签，固定为空数组
 	Tags []string `json:"tags"`
+	// Identity 该规则提取到的标识值；仅身份规则有值，标签规则为空串
+	Identity string `json:"identity"`
 	// Duration 该规则评估耗时
 	Duration serializer.DurationNS `json:"duration"`
 	// Error 该规则评估的错误消息，为空表示评估成功
@@ -340,8 +358,10 @@ type TagRuleDryRunRuleOut struct {
 // TagRuleDryRunOut 定义标签规则 dry-run 的结果输出结构。
 // 仅暴露错误消息文本，不返回错误对象，避免错误堆栈等实现细节泄露。
 type TagRuleDryRunOut struct {
-	// Tags 全部规则产出的合并标签（去重排序）
+	// Tags 全部规则产出的合并标签（去重排序）；身份规则不产出标签，固定为空数组
 	Tags []string `json:"tags"`
+	// Identity 该组身份规则提取到的标识值；仅身份规则有值，标签规则为空串
+	Identity string `json:"identity"`
 	// Error 组级合并评估的错误消息，为空表示评估成功
 	Error string `json:"error"`
 	// Rules 逐规则评估详情，键为规则名
@@ -446,14 +466,21 @@ func TagRuleCreate(c *gin.Context, deps views.Deps) {
 		Name:        in.Name,
 		Description: in.Description,
 		Model:       in.Model,
+		Kind:        in.Kind,
 		Rego:        in.Rego,
 		Enabled:     in.Enabled,
+	}
+	db := deps.Core.Database(c)
+	// 身份规则唯一性：同一 (租户, 模型, kind) 内至多一条，标签规则不受限制。
+	// 部分唯一索引是兜底，这里先查以给出可读的拒绝原因而不是数据库约束错误。
+	if err := ensureTagRuleKindUnique(db, instance); err != nil {
+		abortTagRuleWriteError(c, err)
+		return
 	}
 	// 语法与组级校验：任何调整都必须通过规则校验，让客户及早得知规则是否正确
 	if !validateTagRuleCandidate(c, deps, instance) {
 		return
 	}
-	db := deps.Core.Database(c)
 	if err := db.Create(instance).Error; err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -634,18 +661,21 @@ func TagRuleBatchSetEnabled(enabled bool) views.HandlerFunc {
 
 // TagRuleValidate 处理标签规则语法校验的请求。
 // 仅校验传入的 Rego 源码，返回结构化错误（带行列号）；HTTP 200 表达业务结果。
-// 复用公共 Rego 校验（ValidateRegoRules），与写路径/dry-run 校验语义一致。
+// 契约按 kind 选择（tag 校验 tags，身份规则校验 identity），与写路径/dry-run 校验语义一致。
 // 请求携带已注册的目标模型（model）时，追加字段感知 lint（LintInputRefs）：
 // 引用不存在的 input 字段产出 warning 级告警进入 Warnings，不阻断合法结果；
 // model 为空或未注册时 Warnings 为空数组。
 func TagRuleValidate(c *gin.Context) {
 	var in TagRuleValidateIn
+	if err := defaults.Set(&in); err != nil {
+		response.CreateAccidentError(err).AbortWithGinH(c)
+		return
+	}
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	rule := &tag.TagRule{Name: "candidate", Rego: in.Rego}
-	errs, valid := tagengine.ValidateRegoRules(c, []*tag.TagRule{rule})
+	errs, valid := tagengine.InspectRegoFor(in.Rego, in.Kind)
 	if errs == nil {
 		errs = []tagengine.RegoError{}
 	}
@@ -954,52 +984,79 @@ func sensitiveFieldAllowFunc(c *gin.Context, deps views.Deps, model models.Tagga
 }
 
 // TagRuleDryRun 处理单规则 dry-run 的请求。
-// 仅针对一条候选规则（rego），先经公共 Rego 校验（语法 + 契约 + 组级编译），
-// 校验通过后再经 CompileRule 编译并评估输入文档。
+// 仅针对一条候选规则（rego），先经公共 Rego 校验（按 kind 的语法 + 契约 + 组级编译），
+// 校验通过后再经 CompileRuleWithQuery 按该 kind 的查询路径编译并评估输入文档。
 // 评估前按请求租户绑定第三方数据源池，规则内的 sqlite.query 可查询裸名 vtable。
+// 身份规则输出提取到的标识值（identity），标签规则输出标签集合（tags）。
 // 输出仅含错误消息文本，不返回错误对象，避免错误堆栈等实现细节泄露。
 func TagRuleDryRun(c *gin.Context, deps views.Deps) {
 	var in TagRuleDryRunRuleIn
-	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
+	// 草稿阶段规则可能尚未命名，name 缺省经 defaults 库以 "draft" 兜底（仅用于输出键，不落库）；
+	// kind 缺省为 tag，须在绑定前完成，显式空串仍由 enum=tagRuleKind 拒绝
+	if err := defaults.Set(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	// 草稿阶段规则可能尚未命名，name 缺省经 defaults 库以 "draft" 兜底（仅用于输出键，不落库）
-	if err := defaults.Set(&in); err != nil {
+	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
 	rule := &tag.TagRule{
 		Name:    in.Name,
 		Model:   in.Model,
+		Kind:    in.Kind,
 		Rego:    in.Rego,
 		Enabled: true,
 	}
-	if errs, ok := tagengine.ValidateRegoRules(c, []*tag.TagRule{rule}); !ok {
+	if errs, ok := tagengine.ValidateRegoRulesFor(c, []*tag.TagRule{rule}, in.Kind); !ok {
 		invalidTagRuleError(c, errs).AbortWithGinH(c)
 		return
 	}
 	ctx, evalInput := withTagRuleEvalContext(c, deps, in.Model, in.Input)
-	if _, cr, err := tagengine.CompileRule(ctx, rule, rego.StrictBuiltinErrors(true)); err != nil {
+	_, cr, err := tagengine.CompileRuleWithQuery(ctx, rule, tagengine.RegoQueryFor(in.Kind), rego.StrictBuiltinErrors(true))
+	if err != nil {
 		invalidTagRuleError(c, tagengine.ExtractRegoErrors(err)).AbortWithGinH(c)
 		return
-	} else {
-		res := cr.RecognizeWithDetail(ctx, rego.EvalInput(evalInput))
-		response.SimpleOK.AbortWithGinW(c, &TagRuleDryRunOut{
-			Tags:  res.Tags,
-			Rules: map[string]*TagRuleDryRunRuleOut{in.Name: newTagRuleDryRunRuleOut(res)},
-		})
 	}
+	if isIdentityTagRuleKind(in.Kind) {
+		// 身份规则：输出标识值而非标签集合，未命中（未定义 / 空串 / 非字符串）时为空串
+		start := time.Now()
+		identity, evalErr := cr.RecognizeIdentity(ctx, rego.EvalInput(evalInput))
+		item := &TagRuleDryRunRuleOut{
+			Tags:     []string{},
+			Identity: identity,
+			Duration: serializer.DurationNS(time.Since(start)),
+		}
+		if evalErr != nil {
+			item.Error = evalErr.Error()
+		}
+		response.SimpleOK.AbortWithGinW(c, &TagRuleDryRunOut{
+			Tags:     []string{},
+			Identity: identity,
+			Error:    item.Error,
+			Rules:    map[string]*TagRuleDryRunRuleOut{in.Name: item},
+		})
+		return
+	}
+	res := cr.RecognizeWithDetail(ctx, rego.EvalInput(evalInput))
+	response.SimpleOK.AbortWithGinW(c, &TagRuleDryRunOut{
+		Tags:  res.Tags,
+		Rules: map[string]*TagRuleDryRunRuleOut{in.Name: newTagRuleDryRunRuleOut(res)},
+	})
 }
 
 // TagRuleDryRunGroup 处理规则组 dry-run 的请求。
-// 针对一组候选规则（rules），先经公共 Rego 校验（逐条语法契约 + 整组语义编译），
-// 校验通过后再经 CompileGroup 编译并评估输入文档，
+// 针对一组候选规则（rules），先经公共 Rego 校验（逐条按 kind 的语法契约 + 整组语义编译），
+// 校验通过后再经 CompileGroupWithQuery 按该 kind 的查询路径编译并评估输入文档，
 // 评估前按请求租户绑定第三方数据源池，规则内的 sqlite.query 可查询裸名 vtable。
-// 输出逐规则详情与合并标签。
+// 身份规则输出提取到的标识值（identity），标签规则输出逐规则详情与合并标签。
 // 输出仅含错误消息文本，不返回错误对象，避免错误堆栈等实现细节泄露。
 func TagRuleDryRunGroup(c *gin.Context, deps views.Deps) {
 	var in TagRuleDryRunGroupIn
+	if err := defaults.Set(&in); err != nil {
+		response.CreateBadBodyError(err).AbortWithGinH(c)
+		return
+	}
 	if err := c.ShouldBindBodyWithJSON(&in); err != nil {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
@@ -1009,18 +1066,36 @@ func TagRuleDryRunGroup(c *gin.Context, deps views.Deps) {
 		rules = append(rules, &tag.TagRule{
 			Name:    item.Name,
 			Model:   in.Model,
+			Kind:    in.Kind,
 			Rego:    item.Rego,
 			Enabled: true,
 		})
 	}
-	if errs, ok := tagengine.ValidateRegoRules(c, rules); !ok {
+	if errs, ok := tagengine.ValidateRegoRulesFor(c, rules, in.Kind); !ok {
 		invalidTagRuleError(c, errs).AbortWithGinH(c)
 		return
 	}
 	ctx, evalInput := withTagRuleEvalContext(c, deps, in.Model, in.Input)
-	group, err := tagengine.CompileGroup(ctx, rules, rego.StrictBuiltinErrors(true))
+	group, err := tagengine.CompileGroupWithQuery(ctx, rules, tagengine.RegoQueryFor(in.Kind), rego.StrictBuiltinErrors(true))
 	if err != nil {
 		invalidTagRuleError(c, tagengine.ExtractRegoErrors(err)).AbortWithGinH(c)
+		return
+	}
+	if isIdentityTagRuleKind(in.Kind) {
+		// 身份规则：输出标识值而非标签集合；逐规则详情只保留规则名（组级已保证同类契约）
+		identity, evalErr := group.RecognizeIdentity(ctx, rego.EvalInput(evalInput))
+		out := &TagRuleDryRunOut{
+			Tags:     []string{},
+			Identity: identity,
+			Rules:    make(map[string]*TagRuleDryRunRuleOut, len(rules)),
+		}
+		if evalErr != nil {
+			out.Error = evalErr.Error()
+		}
+		for _, rule := range rules {
+			out.Rules[rule.Name] = &TagRuleDryRunRuleOut{Tags: []string{}}
+		}
+		response.SimpleOK.AbortWithGinW(c, out)
 		return
 	}
 	result := group.RecognizeWithDetail(ctx, rego.EvalInput(evalInput))
@@ -1168,22 +1243,54 @@ func newTagRuleBaseDetailOut(rule *tag.TagRule) TagRuleBaseDetailOut {
 		Name:        rule.Name,
 		Description: rule.Description,
 		Model:       rule.Model,
+		Kind:        rule.Kind,
 		Enabled:     rule.Enabled,
 	}
 }
 
+// isIdentityTagRuleKind 判断规则类别是否为身份提取规则（client_identity / user_identity）。
+// 身份规则的契约产出 identity 值、dry-run 输出标识值，与标签规则（tags）的评估路径不同。
+func isIdentityTagRuleKind(kind models.TagRuleKind) bool {
+	return kind == models.TagRuleKindClientIdentity || kind == models.TagRuleKindUserIdentity
+}
+
+// ensureTagRuleKindUnique 校验身份规则的唯一性：同一 (租户, 模型, kind) 内至多一条身份规则。
+// 标签规则（kind=tag）不受该限制（仍按 (租户, 模型, 名称) 唯一），故直接放行。
+// 数据库部分唯一索引 uq_tag_rules_tenant_name_model_kind 是兜底，写路径先查以给出可读拒绝原因。
+func ensureTagRuleKindUnique(db *database.DB, candidate *tag.TagRule) error {
+	if !isIdentityTagRuleKind(candidate.Kind) {
+		return nil
+	}
+	var count int64
+	if err := db.Model(&tag.TagRule{}).
+		Where("tenant_name = ? AND model = ? AND kind = ?", candidate.TenantName, candidate.Model, candidate.Kind).
+		Count(&count).Error; err != nil {
+		return errors.WithStack(err)
+	}
+	if count > 0 {
+		return response.CreateTagRuleKindConflictError()
+	}
+	return nil
+}
+
+// abortTagRuleWriteError 渲染写路径的校验错误：结构化拒绝（*response.CodeError）按原样响应，
+// 其余按事故错误响应。
+func abortTagRuleWriteError(c *gin.Context, err error) {
+	if ce, ok := err.(*response.CodeError); ok {
+		ce.AbortWithGinH(c)
+		return
+	}
+	response.CreateAccidentError(err).AbortWithGinH(c)
+}
+
 // validateTagRuleCandidate 校验一条候选规则：先确认目标模型已注册（未注册直接拒绝），
-// 再基于"变更后的组"（DB 现有启用规则 + 候选）做 Rego 校验（语法/契约/组级编译，
-// 复用 ValidateRegoRules），最后做运行期样例校验。
+// 再基于"变更后的组"（DB 现有同租户同模型同 kind 的启用规则 + 候选）做 Rego 校验
+// （语法/契约/组级编译，复用 ValidateRegoRulesFor），最后做运行期样例校验。
 // 任一校验失败时向客户端返回带行列号的错误详情并返回 false。
 func validateTagRuleCandidate(c *gin.Context, deps views.Deps, candidate *tag.TagRule) bool {
 	if err := validateTagRuleCandidateBatch(c, deps, candidate); err != nil {
-		if ce, ok := err.(*response.CodeError); ok {
-			// 结构化错误（未注册模型 / Rego 校验失败 / 运行期样例失败）按原样响应
-			ce.AbortWithGinH(c)
-		} else {
-			response.CreateAccidentError(err).AbortWithGinH(c)
-		}
+		// 结构化错误（未注册模型 / Rego 校验失败 / 运行期样例失败 / 同类规则已存在）按原样响应
+		abortTagRuleWriteError(c, err)
 		return false
 	}
 	return true
@@ -1204,9 +1311,10 @@ func validateTagRuleCandidateBatch(c *gin.Context, deps views.Deps, candidate *t
 		return errors.WithStack(err)
 	}
 	// Rego 校验（语法 + 契约 + 组级语义编译），与 validate / dry-run 统一复用公共函数。
-	// 契约含「标签值必须是字符串字面量」与「crypto.reveal 字段名必须是字面量」，
-	// 故先校验再提取声明，保证非法写法优先生成契约错误而不是权限错误。
-	if errs, ok := tagengine.ValidateRegoRules(c, group); !ok {
+	// 契约由候选规则的类别决定（tag 校验 tags，身份规则校验 identity），含「标签值必须是字符串字面量」
+	// 与「crypto.reveal 字段名必须是字面量」，故先校验再提取声明，
+	// 保证非法写法优先生成契约错误而不是权限错误。
+	if errs, ok := tagengine.ValidateRegoRulesFor(c, group, candidate.Kind); !ok {
 		return invalidTagRuleError(c, errs)
 	}
 	// crypto.reveal 字段授权（解密能力不从「规则写权限」继承）：
@@ -1227,12 +1335,12 @@ func validateTagRuleCandidateBatch(c *gin.Context, deps views.Deps, candidate *t
 	// 评估前绑定第三方数据源池与敏感字段运行时（S3 读取器 / 正文上限），
 	// 使含 sqlite.query / crypto.reveal 的规则在样例校验时可用（样例内部再绑定输入）。
 	evalCtx := deps.TagRuleEngine.RuntimeContext(withTagRuleSQLitePool(c, deps))
-	if issues, err := tagengine.ValidateGroupRuntime(evalCtx, db, group); err != nil {
+	if issues, err := tagengine.ValidateGroupRuntimeFor(evalCtx, db, group, candidate.Kind); err != nil {
 		if errors.Is(err, tagengine.ErrSampleNotProvisioned) {
 			// 该模型尚未预置验证样例：运行期校验降级跳过，记录告警后放行
 			// （规则仍受第一层语法/契约校验保障，样例补充后即恢复运行期保障）
 			middlewares.GetLogger(c).Warnf(c, nil,
-				"tag rule runtime validation skipped: no samples provisioned, model=%s", candidate.Model)
+				"tag rule runtime validation skipped: no samples provisioned, model=%s, kind=%s", candidate.Model, candidate.Kind)
 		} else {
 			return errors.WithStack(err)
 		}
@@ -1242,12 +1350,14 @@ func validateTagRuleCandidateBatch(c *gin.Context, deps views.Deps, candidate *t
 	return nil
 }
 
-// buildTagRuleGroup 构建分组（tenant + model）下"变更后"将参与编译的启用规则集合：
-// 从 DB 读取当前租户内同组现有启用规则（排除候选规则自身），候选规则启用时并入集合。
-// 用于写路径的组级校验，与引擎实际加载的规则集合保持一致。
+// buildTagRuleGroup 构建分组（tenant + model + kind）下"变更后"将参与编译的启用规则集合：
+// 从 DB 读取当前租户内同模型同类别现有启用规则（排除候选规则自身），候选规则启用时并入集合。
+// 组级校验只合并同 kind 的规则（组级编译的查询路径由 kind 决定），
+// 与引擎实际加载的规则集合保持一致。
 func buildTagRuleGroup(ctx *gin.Context, db *database.DB, candidate *tag.TagRule) ([]*tag.TagRule, error) {
 	query := db.WithContext(ctx).
-		Where("tenant_name = ? AND model = ? AND enabled = ?", candidate.TenantName, candidate.Model, true)
+		Where("tenant_name = ? AND model = ? AND kind = ? AND enabled = ?",
+			candidate.TenantName, candidate.Model, candidate.Kind, true)
 	if candidate.ID != 0 {
 		query = query.Where("id != ?", candidate.ID)
 	}

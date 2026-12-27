@@ -112,10 +112,12 @@
 | api | string | - | - | - | - |
 | apiConfidence | float64 | - | - | - | - |
 | apiBatch | uint32 | - | - | - | - |
-| fpTcpClientOs | string | - | - | - | - |
+| clientId | string | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| userId | string | - | - | - | - |
+| fpTcpClientOs | string | - | - | - | - |
 | fpTcpClientOsQuality | float64 | - | - | - | - |
 | fpTcpClientSig | string | - | - | - | - |
 | fpTcpServerOs | string | - | - | - | - |
@@ -207,6 +209,8 @@
   "api": "string",
   "apiConfidence": 0,
   "apiBatch": 0,
+  "clientId": "string",
+  "userId": "string",
   "fpTcpClientOs": "string",
   "fpTcpClientOsQuality": 0,
   "fpTcpClientSig": "string",

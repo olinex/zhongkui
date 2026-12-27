@@ -70,6 +70,18 @@ func TestTagRule_Struct(t *testing.T) {
 				convey.So(field.Tag.Get("gorm"), convey.ShouldContainSubstring, "uniqueIndex:uq_tag_rules_tenant_name_model_name")
 			}
 		})
+
+		convey.Convey("Kind 字段应声明 kind 列、非空约束与 tag 缺省值", func() {
+			field, ok := reflect.TypeOf(TagRule{}).FieldByName("Kind")
+			convey.So(ok, convey.ShouldBeTrue)
+			// 列类型必须是规则类别枚举，而不是裸字符串
+			convey.So(field.Type.String(), convey.ShouldEqual, "models.TagRuleKind")
+			gormTag := field.Tag.Get("gorm")
+			convey.So(gormTag, convey.ShouldContainSubstring, "column:kind")
+			convey.So(gormTag, convey.ShouldContainSubstring, "not null")
+			// 缺省值为普通标签规则，与迁移脚本的 DEFAULT 'tag' 一致
+			convey.So(gormTag, convey.ShouldContainSubstring, "default:'tag'")
+		})
 	})
 }
 

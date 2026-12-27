@@ -479,6 +479,11 @@ type HttpTransportListGetListItemOut struct {
 	ApiConfidence float64 `json:"apiConfidence"`
 	// ApiBatch 识别所依据的 API 树批次，用于关联 http_api_nodes / http_api_meta
 	ApiBatch uint32 `json:"apiBatch"`
+	// ---- IdentityMeta ----
+	// ClientID 客户端标识（身份规则提取值，未命中为 anonymous）
+	ClientID string `json:"clientId"`
+	// UserID 用户标识（身份规则提取值，未命中为 anonymous）
+	UserID string `json:"userId"`
 	// ---- AppTailer ----
 	// ClientConsumed 客户端方向已消费字节数
 	ClientConsumed uint64 `json:"clientConsumed"`
@@ -961,6 +966,9 @@ func NewHttpTransportListGetListItemOut(p *network.HttpTransport) *HttpTransport
 		Api:           p.Api,
 		ApiConfidence: p.ApiConfidence,
 		ApiBatch:      p.ApiBatch,
+		// IdentityMeta
+		ClientID: p.ClientID,
+		UserID:   p.UserID,
 		// AppTailer
 		ClientConsumed:           p.ClientConsumed,
 		ClientStartPayloadOffset: p.ClientStartPayloadOffset,

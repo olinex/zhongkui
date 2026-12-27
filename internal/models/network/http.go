@@ -1459,6 +1459,7 @@ type ApiMeta struct {
 //   - HttpExtraHeaders:     宽表未覆盖的剩余请求/响应头，以 JSON 对象全量留存
 //   - HttpFingerprint:      Http指纹信息，包含浏览器、服务端与设备类别猜测
 //   - ApiMeta:              API 识别结果，包含 API 归属与识别所依据的树批次
+//   - IdentityMeta:         客户端 / 用户标识，包含身份规则提取的 client_id 与 user_id
 //   - AppTailer:            应用层尾部信息，包含双向消费字节数与载荷偏移
 //   - TagsMeta:             风险标签元数据
 //
@@ -1500,6 +1501,8 @@ type HttpTransport struct {
 	HttpFingerprint
 	// ApiMeta API 识别结果
 	ApiMeta
+	// IdentityMeta 客户端 / 用户标识
+	IdentityMeta
 	// AppTailer 应用层尾部信息
 	AppTailer
 	// TagsMeta 风险标签元数据

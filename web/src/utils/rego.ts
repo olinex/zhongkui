@@ -300,10 +300,27 @@ export function extractInputFields(rego: string): string[] {
 }
 
 /**
- * 按 `package zki` + `tags contains` 契约构建 Rego 骨架，使用给定规则名作为
- * 产出的 tag。
+ * 按 `package zki` + 输出规则契约构建 Rego 骨架：
+ * - `tags` 契约使用给定规则名作为产出的 tag（条件体留空，由用户补充）；
+ * - `identity` 契约（身份提取规则）以注释说明可用的值来源与 `crypto.reveal` 用法，
+ *   引擎查询 `data.zki.identity`，产出值需为非空字符串。
  */
-export function buildRegoSkeleton(name: string): string {
+export function buildRegoSkeleton(name: string, output: "tags" | "identity" = "tags"): string {
+  if (output === "identity") {
+    return [
+      "package zki",
+      "",
+      "# 身份规则契约：package zki + 产出 identity 规则，引擎查询 data.zki.identity。",
+      '# identity 需为非空字符串；未命中、非字符串或超过 255 字符时按 "anonymous" 落库。',
+      '# 敏感字段须经 crypto.reveal("<字段名>") 取明文（保存时会校验你对这些字段的明文查看权限）：',
+      '#   identity := value if { value := crypto.reveal("reqHdrCookie") }',
+      "identity := value if {",
+      "\t# TODO: 从 input 字段 / crypto.reveal 明文 / codec.parse / sqlite.query 提取标识值",
+      "\tvalue := input.clientIp",
+      "}",
+      "",
+    ].join("\n");
+  }
   const tag = name.trim() || "tag";
   return [
     "package zki",
@@ -389,9 +406,13 @@ export function buildDatasourceSamples(
 
 /**
  * 轻量的本地 Rego 预检，用于输入时即时反馈。检查括号/引号配对以及必需的
- * `package zki` / `tags` 声明。不能替代后端权威校验。
+ * `package zki` / 输出规则声明（标签规则为 `tags`，身份规则为 `identity`）。
+ * 不能替代后端权威校验。
  */
-export function preflightRego(src: string): RegoValidationError[] {
+export function preflightRego(
+  src: string,
+  output: "tags" | "identity" = "tags",
+): RegoValidationError[] {
   const errors: RegoValidationError[] = [];
   const stack: { ch: string; line: number; column: number }[] = [];
   let line = 1;
@@ -466,8 +487,8 @@ export function preflightRego(src: string): RegoValidationError[] {
   if (!/\bpackage\s+zki\b/.test(src)) {
     push("missing `package zki`", 1, 1);
   }
-  if (!/tags\s+(contains|:=)/.test(src)) {
-    push("missing `tags` output declaration", 1, 1);
+  if (!new RegExp(`\\b${output}\\s*(contains|:=|=)`).test(src)) {
+    push(`missing \`${output}\` output declaration`, 1, 1);
   }
   // 与后端 TagRuleCreateIn.Rego 的 max=65536（64KiB）保持一致
   if (src.length > 65536) {

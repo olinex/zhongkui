@@ -88,6 +88,8 @@
 1203 = "标签规则目标模型未注册"
 1204 = "标签规则样例输入无法反序列化为目标模型"
 1205 = "标签规则解密字段未授权"
+1206 = "同类标识规则已存在"
+1207 = "同主体标签事件规则已存在"
 1300 = "待审批的接口调用已不存在，请重新发起提问"
 1301 = "该接口调用已被处理，请勿重复提交"
 1302 = "该会话没有在途运行"
@@ -125,6 +127,9 @@ enumUnknownType = "未知的枚举类 `%s`"
 aiFeatureDisabled = "AI 功能未启用，请先在档位绑定中启用所需模型"
 feedbackloopCrossTenant = "禁止对其它租户的识别结果提交反馈"
 tagRuleRevealForbidden = "规则通过 crypto.reveal 引用了敏感字段 `%s`，但你在当前租户没有该字段的明文查看权限；请移除该字段或申请对应的明文查看权限"
+tagRuleKindConflict = "同一租户同模型下该类型的标识规则已存在；每个模型最多一条客户端标识规则与一条用户标识规则，请直接编辑已有规则"
+tagEventRuleSubjectConflict = "同一租户下该主体的标签事件规则已存在（模型、维度、维度值与两个细分开关完全相同）；请直接编辑已有规则，需要更换主体时请新建规则"
+tagEventRuleConditionNameDuplicated = "同一规则内条件名称不能重复"
 aiSkillUnavailable = "技能不存在或已停用"
 aiSkillNameExists = "同名技能已存在"
 aiSkillBuiltinReadonly = "内置技能由代码维护，不可编辑或删除"
@@ -1258,6 +1263,7 @@ other = "基准测试报告已保存：[[.Path]]"
 
 [tagrule]
 rego-invalid = "规则源码不符合标签识别契约，应为 package zki 且包含 tags 规则"
+identity-rego-invalid = "规则源码不符合身份识别契约，应为 package zki 且包含 identity 规则"
 tag-not-literal = "标签值必须是字符串字面量：不能由 crypto.reveal、函数调用或 input 引用生成，避免把明文或动态数据当作标签外传"
 lint-field-not-exist = "字段 %s 不存在于该模型的输入文档中，请检查拼写"
 lint-field-hint = "请从输入字段面板或补全列表中选择合法字段"
@@ -1704,9 +1710,21 @@ other = "服务端起始时间戳"
 ["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.server_end_timestamp"]
 other = "服务端结束时间戳"
 
+# ---- IdentityMeta ----
+["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.clientId"]
+other = "客户端标识（身份规则提取，未命中为 anonymous）"
+["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.userId"]
+other = "用户标识（身份规则提取，未命中为 anonymous）"
+
 # ---- TagsMeta ----
 ["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.tags"]
 other = "风险标签组合"
+
+# ---- IdentityMeta（HTTP/2 传输，字段与 HTTP 传输一致） ----
+["input.zhongkuisec.com/zhongkui/internal/models/network.Http2Transport.clientId"]
+other = "客户端标识（身份规则提取，未命中为 anonymous）"
+["input.zhongkuisec.com/zhongkui/internal/models/network.Http2Transport.userId"]
+other = "用户标识（身份规则提取，未命中为 anonymous）"
 
 # =============================================================================
 # CLI 命令描述与标志说明 - Key 布局：cmd.<path>.short/long、flag.<path>.<name>
@@ -2578,6 +2596,16 @@ other = "HTTP 传输"
 [enum.tagRuleModel.http2Transport]
 other = "HTTP/2 传输"
 
+# 标签规则类别（枚举类 tagRuleKind，来源 models.TagRuleKind，key 与 value 均取存储值）
+[enum.tagRuleKind.tag]
+other = "标签规则"
+
+[enum.tagRuleKind.client_identity]
+other = "客户端标识规则"
+
+[enum.tagRuleKind.user_identity]
+other = "用户标识规则"
+
 # 标签事件维度（枚举类 tagEventDimension，来源 models/tag 的维度常量）
 [enum.tagEventDimension.fpTcpClientSig]
 other = "客户端指纹签名"
@@ -2587,6 +2615,12 @@ other = "服务端指纹签名"
 
 [enum.tagEventDimension.api]
 other = "API 路径"
+
+[enum.tagEventDimension.clientId]
+other = "客户端标识"
+
+[enum.tagEventDimension.userId]
+other = "用户标识"
 
 # 敏感字段可解密类型（枚举类 sensitiveKind）
 [enum.sensitiveKind.crypto]

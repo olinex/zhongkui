@@ -272,6 +272,16 @@ const summaryFields = computed<SummaryField[]>(() => {
       display: enumLabelOf(EnumClass.tagEventDimension, hit.dimension),
     },
     { key: "item", label: label("item"), display: hit.item },
+    {
+      key: "clientId",
+      label: label("clientId"),
+      display: hit.clientId,
+    },
+    {
+      key: "userId",
+      label: label("userId"),
+      display: hit.userId,
+    },
     { key: "count", label: label("count"), display: String(hit.count) },
     { key: "threshold", label: label("threshold"), display: String(hit.threshold) },
     { key: "window", label: label("window"), display: localDurationFormat(hit.window) },

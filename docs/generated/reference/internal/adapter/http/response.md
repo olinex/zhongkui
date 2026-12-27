@@ -22,6 +22,8 @@
   - [func CreateNotificationChannelBuiltinError\(name string\) \*CodeError](<#CreateNotificationChannelBuiltinError>)
   - [func CreateNotificationSendFailedError\(msgID string, args ...any\) \*CodeError](<#CreateNotificationSendFailedError>)
   - [func CreateSchedulerTaskError\(msgID string, args ...any\) \*CodeError](<#CreateSchedulerTaskError>)
+  - [func CreateTagEventRuleSubjectConflictError\(\) \*CodeError](<#CreateTagEventRuleSubjectConflictError>)
+  - [func CreateTagRuleKindConflictError\(\) \*CodeError](<#CreateTagRuleKindConflictError>)
   - [func CreateTagRuleRevealForbiddenError\(msgID string, args ...any\) \*CodeError](<#CreateTagRuleRevealForbiddenError>)
   - [func CreateTagRuleSampleInputError\(msgID string, args ...any\) \*CodeError](<#CreateTagRuleSampleInputError>)
   - [func \(c \*CodeError\) AbortWithGinH\(ctx \*gin.Context\)](<#CodeError.AbortWithGinH>)
@@ -83,12 +85,14 @@ const (
     CodeAccessKeyTenantForbidden    = 1109 // 1109: 访问密钥未绑定当前租户（密钥范围不覆盖）
 
     // 1200-1299 标签
-    CodeTagRuleInvalid            = 1200 // 1200: 标签规则校验失败（语法/契约/组级冲突）
-    CodeTagEventRuleInvalid       = 1201 // 1201: 标签事件规则校验失败（表达式非法）
-    CodeTagRuleRuntimeInvalid     = 1202 // 1202: 标签规则运行期样例校验失败（样例评估报错）
-    CodeTagRuleModelNotRegistered = 1203 // 1203: 标签规则目标模型未注册（引擎不识别，写入被拒绝）
-    CodeTagRuleSampleInputInvalid = 1204 // 1204: 标签规则样例输入无法反序列化为目标模型
-    CodeTagRuleRevealForbidden    = 1205 // 1205: 规则引用的敏感字段缺少明文查看权限（crypto.reveal 字段授权失败）
+    CodeTagRuleInvalid              = 1200 // 1200: 标签规则校验失败（语法/契约/组级冲突）
+    CodeTagEventRuleInvalid         = 1201 // 1201: 标签事件规则校验失败（表达式非法）
+    CodeTagRuleRuntimeInvalid       = 1202 // 1202: 标签规则运行期样例校验失败（样例评估报错）
+    CodeTagRuleModelNotRegistered   = 1203 // 1203: 标签规则目标模型未注册（引擎不识别，写入被拒绝）
+    CodeTagRuleSampleInputInvalid   = 1204 // 1204: 标签规则样例输入无法反序列化为目标模型
+    CodeTagRuleRevealForbidden      = 1205 // 1205: 规则引用的敏感字段缺少明文查看权限（crypto.reveal 字段授权失败）
+    CodeTagRuleKindConflict         = 1206 // 1206: 同一租户同模型下该类型的标识规则已存在（身份规则在 (租户, 模型, kind) 内至多一条）
+    CodeTagEventRuleSubjectConflict = 1207 // 1207: 同一租户下该主体（模型/维度/维度值/细分开关）的标签事件规则已存在
 
     // 1300-1399 AI 助手
     CodeAgentRunNotFound          = 1300 // 1300: 待恢复的运行现场不存在
@@ -442,7 +446,7 @@ CreateCodeError 创建一个新的 CodeError 实例 这是所有错误构造的�
 - \*CodeError: 新创建的错误实例
 
 <a name="CreateKnowledgeDocumentNotFoundError"></a>
-### func [CreateKnowledgeDocumentNotFoundError](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/response/codes.go#L193>)
+### func [CreateKnowledgeDocumentNotFoundError](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/response/codes.go#L195>)
 
 ```go
 func CreateKnowledgeDocumentNotFoundError(id uint) *CodeError
@@ -469,7 +473,7 @@ CreateLlmBindingIncompatibleError 创建一个档位绑定与系统配置不兼�
 - \*CodeError: HTTP 状态码为 400，业务码为 CodeLlmBindingIncompatible 的错误实例
 
 <a name="CreateLlmModelBoundError"></a>
-### func [CreateLlmModelBoundError](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/response/codes.go#L198>)
+### func [CreateLlmModelBoundError](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/response/codes.go#L200>)
 
 ```go
 func CreateLlmModelBoundError(name string) *CodeError
@@ -478,7 +482,7 @@ func CreateLlmModelBoundError(name string) *CodeError
 CreateLlmModelBoundError 表示 LLM 模型已绑定档位、须先解绑才能删除；name 为模型名。
 
 <a name="CreateNotificationChannelBuiltinError"></a>
-### func [CreateNotificationChannelBuiltinError](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/response/codes.go#L203>)
+### func [CreateNotificationChannelBuiltinError](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/response/codes.go#L205>)
 
 ```go
 func CreateNotificationChannelBuiltinError(name string) *CodeError
@@ -514,6 +518,24 @@ func CreateSchedulerTaskError(msgID string, args ...any) *CodeError
 CreateSchedulerTaskError 创建一个定时任务配置校验错误的 CodeError 用于处理定时任务管理接口（create/update/toggle/delete）中的配置非法场景， 包括 cronSpec 与 interval 互斥校验失败、任务已存在或不存在等。 错误详情使用 DetailContext 包装，支持国际化消息模板。
 
 返回 HTTP 状态码 400、业务码 CodeSchedulerTaskInvalid 的错误实例。
+
+<a name="CreateTagEventRuleSubjectConflictError"></a>
+### func [CreateTagEventRuleSubjectConflictError](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/response/codes.go#L222>)
+
+```go
+func CreateTagEventRuleSubjectConflictError() *CodeError
+```
+
+CreateTagEventRuleSubjectConflictError 表示同一租户下该主体的标签事件规则已存在。 规则即主体：（模型, 维度, 维度值, 两个标识细分开关）完全相同的规则在同租户内至多一条， 需要更换主体时只能新建规则。数据库唯一索引 uq\_tag\_event\_rules\_tenant\_subject 是兜底， 写路径先查以给出可读拒绝原因。 msgID 对应的键须在 en.toml / zh\-Hans.toml 的 \[error\] 表中齐备。
+
+<a name="CreateTagRuleKindConflictError"></a>
+### func [CreateTagRuleKindConflictError](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/response/codes.go#L213>)
+
+```go
+func CreateTagRuleKindConflictError() *CodeError
+```
+
+CreateTagRuleKindConflictError 表示同一租户同模型下该类型的标识规则已存在。 身份规则（kind=client\_identity / user\_identity）在 \(租户, 模型, kind\) 内至多一条， 标签规则（kind=tag）不受该限制；数据库部分唯一索引是兜底，写路径先查以给出可读拒绝原因。 msgID 对应的键须在 en.toml / zh\-Hans.toml 的 \[error\] 表中齐备。
 
 <a name="CreateTagRuleRevealForbiddenError"></a>
 ### func [CreateTagRuleRevealForbiddenError](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/http/response/response.go#L293>)

@@ -23,9 +23,13 @@
 | name | string | - | - | - | - |
 | description | string | - | - | - | - |
 | model | models.TaggableModelKey | - | - | - | - |
+| kind | models.TagRuleKind | - | - | - | - |
 | enabled | bool | - | - | - | - |
 | rego | string | - | - | - | - |
 | version | uint | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | versionCount | int64 | - | - | - | - |
 
 ## 响应示例

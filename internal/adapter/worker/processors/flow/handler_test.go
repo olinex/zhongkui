@@ -21,6 +21,7 @@ import (
 )
 
 // buildLoadBatchHttpRow 构造一条 http_transports 明细行。
+// 标识列带非空 CHECK，未识别的流量统一写入匿名标识。
 func buildLoadBatchHttpRow(t *testing.T, at time.Time) *network.HttpTransport {
 	t.Helper()
 	clientIP, err := serializer.NewIPAddr("192.168.1.100")
@@ -36,18 +37,20 @@ func buildLoadBatchHttpRow(t *testing.T, at time.Time) *network.HttpTransport {
 		BaseMeta:      network.BaseMeta{Tenant: "default", Capture: "capture-a", Version: "1.0", SessionID: serializer.NewHexUUIDv4()},
 		TimestampMeta: network.TimestampMeta{Timestamp: at, CreatedAt: at},
 		TraceMeta:     network.TraceMeta{TraceID: serializer.NewHexUUIDv4()},
+		IdentityMeta:  network.IdentityMeta{ClientID: network.IdentityAnonymous, UserID: network.IdentityAnonymous},
 		HttpBase: network.HttpBase{
 			ClientIP:    *clientIP,
 			ServerIP:    *serverIP,
 			HttpVersion: "HTTP/1.1",
 		},
 		HttpURI:          network.HttpURI{Scheme: "http", Host: "h1.example.com", Path: "/h1", Queries: datatypes.JSON("{}")},
-		HttpResponseLine: network.HttpResponseLine{RspStatusCode: 200},
+		HttpResponseLine: network.HttpResponseLine{RspStatusCode: 200, RspHttpVersion: models.HTTPVersion11},
 		HttpRequestBody:  network.HttpRequestBody{Method: "GET"},
 	}
 }
 
 // buildLoadBatchHttp2Row 构造一条 http2_transports 明细行。
+// 标识列带非空 CHECK，未识别的流量统一写入匿名标识。
 func buildLoadBatchHttp2Row(t *testing.T, at time.Time) *network.Http2Transport {
 	t.Helper()
 	clientIP := net.ParseIP("192.168.1.101")
@@ -57,6 +60,7 @@ func buildLoadBatchHttp2Row(t *testing.T, at time.Time) *network.Http2Transport 
 		BaseMeta:      network.BaseMeta{Tenant: "default", Capture: "capture-a", Version: "1.0", SessionID: serializer.NewHexUUIDv4()},
 		TimestampMeta: network.TimestampMeta{Timestamp: at, CreatedAt: at},
 		TraceMeta:     network.TraceMeta{TraceID: serializer.NewHexUUIDv4()},
+		IdentityMeta:  network.IdentityMeta{ClientID: network.IdentityAnonymous, UserID: network.IdentityAnonymous},
 		Http2Connection: network.Http2Connection{
 			ClientIP:    serializer.IPAddr(clientIP),
 			ClientPort:  54321,

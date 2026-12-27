@@ -24,8 +24,8 @@ import (
 )
 
 // Engine 基于 OPA 的标签识别引擎。
-// 规则按（Tenant, Model）分组加载并编译缓存，对结构体实例评估产出标签。
-// 引擎实现 hotsync.Reconciler，只负责本地缓存收敛；
+// 规则按（Tenant, Model, Kind）分组加载并编译缓存，对结构体实例评估产出标签
+// 或提取客户端 / 用户标识。引擎实现 hotsync.Reconciler，只负责本地缓存收敛；
 // 规则变更的发布与订阅统一由配置变更总线承担。
 // Engine 并发安全，rego.PreparedEvalQuery 可并发评估。
 //
@@ -48,11 +48,20 @@ type Engine struct {
 	s3CryptoMaxBytes int64
 }
 
+// tagRuleKinds 引擎参与分组缓存的全部规则类别：标签规则与两类身份规则。
+// 三类规则各自独立编译成组，缓存失效按类别逐一进行。
+var tagRuleKinds = []models.TagRuleKind{
+	models.TagRuleKindTag,
+	models.TagRuleKindClientIdentity,
+	models.TagRuleKindUserIdentity,
+}
+
 // groupKey 计算分组的缓存键。
-// 租户参与分组键，不同租户的规则组互不串扰。
+// 租户参与分组键，不同租户的规则组互不串扰；kind 参与分组键，同一租户同一模型下的
+// 标签组与两类身份组各自独立编译、互不复用。
 // 模型取全局模型键：分组键由反射推导的任意目标模型键构成，不要求调用方先收窄。
-func groupKey(tenant string, model models.ModelKey) string {
-	return fmt.Sprintf(`%s:%s`, tenant, model)
+func groupKey(tenant string, model models.ModelKey, kind models.TagRuleKind) string {
+	return fmt.Sprintf(`%s:%s:%s`, tenant, model, kind)
 }
 
 // EngineOption 是 Engine 的函数式配置选项。
@@ -98,29 +107,30 @@ func (e *Engine) RuntimeContext(ctx context.Context) context.Context {
 	return WithSensitiveRuntimeContext(ctx, e.s3Loader, e.s3CryptoMaxBytes)
 }
 
-// getRulesFromDB 返回指定租户下该模型启用的规则。
-func (e *Engine) getRulesFromDB(ctx context.Context, tenant string, model models.ModelKey) ([]*tag.TagRule, error) {
+// getRulesFromDB 返回指定租户下该模型该类别启用的规则。
+func (e *Engine) getRulesFromDB(ctx context.Context, tenant string, model models.ModelKey, kind models.TagRuleKind) ([]*tag.TagRule, error) {
 	var rules []*tag.TagRule
 	if err := e.db.WithContext(ctx).
-		Where("tenant_name = ? AND model = ? AND enabled = ?", tenant, model, true).
+		Where("tenant_name = ? AND model = ? AND kind = ? AND enabled = ?", tenant, model, kind, true).
 		Find(&rules).Error; err != nil {
 		return nil, errors.WithStack(err)
 	}
 	return rules, nil
 }
 
-// loadGroup 加载并编译指定租户下该模型对应的规则组（带缓存）。
+// loadGroup 加载并编译指定租户下该模型该类别的规则组（带缓存）。
 // 参数取全局模型键：目标模型由反射推导，未注册模型自然查无规则（空组降级）。
-func (e *Engine) loadGroup(ctx context.Context, tenant string, model models.ModelKey) (*compiledGroup, error) {
-	key := groupKey(tenant, model)
+// 组级编译的查询路径由 kind 决定（见 regoContractFor）。
+func (e *Engine) loadGroup(ctx context.Context, tenant string, model models.ModelKey, kind models.TagRuleKind) (*compiledGroup, error) {
+	key := groupKey(tenant, model, kind)
 	if cached, ok := e.cache.Load(key); ok {
 		return cached.(*compiledGroup), nil
 	}
-	rules, err := e.getRulesFromDB(ctx, tenant, model)
+	rules, err := e.getRulesFromDB(ctx, tenant, model, kind)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
-	group, err := CompileGroup(ctx, rules)
+	group, err := CompileGroupWithQuery(ctx, rules, RegoQueryFor(kind))
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -158,7 +168,7 @@ func (e *Engine) Recognize(ctx context.Context, target any) ([]string, error) {
 	// 埋点记录模型键（与规则组查询同一取值）；后续规则组查询 / 敏感字段绑定按全局模型键传递，
 	// 未注册模型在注册表查询处按未命中处理（既有降级语义），不做宽→窄收窄。
 	ev.Model = models.ModelKey(targetType)
-	group, err := e.loadGroup(ctx, tenant, models.ModelKey(targetType))
+	group, err := e.loadGroup(ctx, tenant, models.ModelKey(targetType), models.TagRuleKindTag)
 	if err != nil {
 		evaluated = true
 		recordError(ctx, ev)
@@ -226,7 +236,7 @@ func (e *Engine) RecognizeWithDetail(ctx context.Context, target any) (*GroupDet
 	// 埋点记录模型键（与规则组查询同一取值）；后续规则组查询 / 敏感字段绑定按全局模型键传递，
 	// 未注册模型在注册表查询处按未命中处理（既有降级语义），不做宽→窄收窄。
 	ev.Model = models.ModelKey(targetType)
-	group, err := e.loadGroup(ctx, tenant, models.ModelKey(targetType))
+	group, err := e.loadGroup(ctx, tenant, models.ModelKey(targetType), models.TagRuleKindTag)
 	if err != nil {
 		evaluated = true
 		recordError(ctx, ev)
@@ -260,6 +270,68 @@ func (e *Engine) RecognizeWithDetail(ctx context.Context, target any) (*GroupDet
 	miss.Outcome = metrics.OutcomeMiss
 	metrics.Evaluations(ctx, miss)
 	return detail, nil
+}
+
+// RecognizeIdentities 对目标结构体实例执行两类身份规则识别，返回客户端标识与用户标识。
+// 规则组按（租户, 模型, kind）分别加载：client_identity 组产出 ClientID，
+// user_identity 组产出 UserID；该类别无启用规则时跳过，不构建对应求值。
+// 输入文档只构建一次，两类规则共用；求值前按各自组的 crypto.reveal 声明绑定解密范围，
+// 再绑定敏感字段目标（顺序与 Recognize 一致：敏感字段上下文会固化当前 ctx）。
+// 标识值未定义 / 为空串 / 非字符串记为未命中（返回空串，不报错），由调用方按匿名兜底。
+// 某类失败时保留另一类的成功结果，错误合并后返回，供调用方记录告警并继续入库。
+// 本入口不新增指标埋点：身份提取的异常只走调用方告警日志。
+func (e *Engine) RecognizeIdentities(ctx context.Context, target any) (IdentityValues, error) {
+	var values IdentityValues
+	targetType, err := utils.TypeKey(target)
+	if err != nil {
+		// 类型键只能由具名结构体推导，推导失败即「目标类型不支持」。
+		return values, errors.WithStack(ErrUnsupportedTarget)
+	}
+	tenant := extractTenant(target)
+	model := models.ModelKey(targetType)
+	// identityGroup 一个待评估的身份规则组及其类别（决定结果写回字段与错误上下文）。
+	type identityGroup struct {
+		kind  models.TagRuleKind
+		group *compiledGroup
+	}
+	groups := make([]identityGroup, 0, 2)
+	var errs []error
+	for _, kind := range []models.TagRuleKind{models.TagRuleKindClientIdentity, models.TagRuleKindUserIdentity} {
+		group, err := e.loadGroup(ctx, tenant, model, kind)
+		if err != nil {
+			errs = append(errs, errors.WithStack(err))
+			continue
+		}
+		// 空组（该类别无启用规则）直接跳过
+		if group.group == nil {
+			continue
+		}
+		groups = append(groups, identityGroup{kind: kind, group: group})
+	}
+	if len(groups) == 0 {
+		return values, errors.Join(errs...)
+	}
+	input, err := BuildInput(target)
+	if err != nil {
+		errs = append(errs, errors.WithStack(err))
+		return values, errors.Join(errs...)
+	}
+	for _, item := range groups {
+		evalCtx := e.withRevealContext(ctx, tenant, item.group)
+		evalCtx = WithSensitiveTarget(e.RuntimeContext(evalCtx), model, target)
+		value, err := item.group.RecognizeIdentity(evalCtx, rego.EvalInput(input))
+		if err != nil {
+			errs = append(errs, errors.Wrapf(err, "recognize %s identity", item.kind))
+			continue
+		}
+		switch item.kind {
+		case models.TagRuleKindClientIdentity:
+			values.ClientID = value
+		case models.TagRuleKindUserIdentity:
+			values.UserID = value
+		}
+	}
+	return values, errors.Join(errs...)
 }
 
 // recordError 记录一次出错：受检单元的 evaluations 按 outcome=error 计数。
@@ -350,10 +422,13 @@ func (e *Engine) withTenantPool(ctx context.Context, tenant string) context.Cont
 	return WithDatasourcePool(ctx, e.pools.Pool(tenant))
 }
 
-// Invalidate 失效指定租户下分组的已编译查询缓存。
+// Invalidate 失效指定租户该模型下全部 kind（标签与两类身份）的分组缓存。
+// 变更总线键仍为 tenant:model，故一条变更信号需要收敛该模型下全部类别的缓存；
 // 规则写入路径（创建/更新/删除/启用切换）后必须调用以保证一致性。
 func (e *Engine) Invalidate(tenant string, model models.ModelKey) {
-	e.cache.Delete(groupKey(tenant, model))
+	for _, kind := range tagRuleKinds {
+		e.cache.Delete(groupKey(tenant, model, kind))
+	}
 }
 
 // InvalidateAll 失效全部分组的已编译查询缓存。
@@ -371,8 +446,8 @@ func (e *Engine) Name() string {
 
 // Reconcile 收敛指定键的本地编译缓存。
 // key 为空表示全量信号，失效全部缓存（InvalidateAll）；key 形如 "tenant:model"
-// 表示精准信号，只失效该分组缓存（Invalidate）；键无法解析时记录告警并回退全量失效，
-// 保证任何异常信号都不会遗漏收敛。
+// 表示精准信号，失效该租户该模型下全部 kind 的分组缓存（Invalidate）；键无法解析时
+// 记录告警并回退全量失效，保证任何异常信号都不会遗漏收敛。
 func (e *Engine) Reconcile(ctx context.Context, key string) error {
 	if key == "" {
 		e.InvalidateAll()

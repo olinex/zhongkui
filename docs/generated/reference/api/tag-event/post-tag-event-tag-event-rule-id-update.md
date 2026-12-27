@@ -25,9 +25,6 @@
   "notificationTargetID": 0,
   "conditions": [
     {
-      "model": "string",
-      "dimension": "string",
-      "item": "string",
       "name": "string",
       "window": 0,
       "threshold": 0,
@@ -55,15 +52,9 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
-| model | models.TaggableModelKey | 是 | required,max=255,enum=tagRuleModel | - | - |
-| dimension | models.Dimension | 是 | required,max=128,enum=tagEventDimension | - | - |
-| item | string | - | max=255 | - | - |
 | name | string | 是 | required,min=1,max=255 | - | - |
 | window | serializer.DurationNS | - | gt=0,lte=604800000000000 | - | - |
 | threshold | int | - | gt=0,max=1000000 | - | - |
-
-| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
-| --- | --- | --- | --- | --- | --- |
 | expression | string | 是 | required,max=1024 | - | - |
 | enabled | bool | - | - | - | true |
 | description | string | - | max=256 | - | - |

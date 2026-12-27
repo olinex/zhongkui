@@ -109,23 +109,16 @@ func (a *Atom) String() string {
 	return ""
 }
 
-// TagEventCondition 表示标签事件条件，是标签事件规则（TagEventRule）中单条触发条件的判定逻辑。
-// 在时间窗口（Window）内，若标签组合表达式（Expression）的命中次数达到阈值（Threshold），
-// 则触发该条件对应的事件。
+// TagEventCondition 表示标签事件条件，是标签事件规则（TagEventRule）中同一主体上的判定口径。
+// 规则主体（目标模型 / 标签维度 / 维度值 / 标识细分开关）由所属 TagEventRule 承载，
+// 条件只描述「在该主体上如何判定」：在时间窗口（Window）内，若标签组合表达式（Expression）
+// 的命中次数达到阈值（Threshold），则视为该条件命中。
 // Expression 为标签标识符的布尔组合（AND / OR / NOT / 括号），其中的标签由 TagRule
 // 识别产生，与具体标签维度（risk / asset / behavior）解耦。
-// 条件与规则为多对一关系，租户由所属 TagEventRule 承载，条件自身不冗余存储。
-// 例如: "在5分钟内，如果标签A和标签B同时出现超过3次，则触发事件"
+// 条件与规则为多对一关系，租户与主体由所属 TagEventRule 承载，条件自身不冗余存储。
+// 例如: "在5分钟内，如果标签A和标签B同时出现超过3次，则视为命中"
 type TagEventCondition struct {
 	database.BaseModel
-	// Model 可打标模型键，对应 TagSumming 的 model 维度（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport），
-	// 取值来自 models.TaggableModelKey 子集；必填，用于把条件限定在单一模型的标签聚合上
-	Model models.TaggableModelKey `gorm:"column:model;type:VARCHAR(255)"`
-	// Dimension 标签维度类型，对应 TagSumming 的 dimension 维度（如 "fpTcpClientSig"、"fpTcpServerSig"）；
-	// 必填：tag_summings 按维度展开同一流量，缺维度条件的计数会重复计入同一请求
-	Dimension models.Dimension `gorm:"column:dimension;type:VARCHAR(128)"`
-	// Item 标签维度具体值过滤条件，对应 TagSumming 的 item 维度，为空表示该维度全部取值（如具体的指纹签名串）
-	Item string `gorm:"column:item;type:VARCHAR(255)"`
 	// TagEventRuleID 所属标签事件规则 ID
 	TagEventRuleID uint `gorm:"column:tag_event_rule_id;type:INT"`
 	// TagEventRule 所属标签事件规则关联模型，随规则级联更新/删除
@@ -162,17 +155,36 @@ func (c *TagEventCondition) ExprValidate() (string, error) {
 	return refinedExpr, nil
 }
 
-// TagEventRule 表示标签事件规则，是基于已识别标签的高层次识别规则。
-// 由一条或多条标签事件条件（TagEventCondition）组成，条件中的标签来自
-// TagRule 的识别结果，因此该规则与具体标签维度（risk / asset / behavior）无关。
+// TagEventRule 表示标签事件规则，是「一个主体 + 一组判定条件」的高层次识别规则。
+// 主体由 Model / Dimension / Item / SubdivideClientID / SubdivideUserID 构成，规则即主体：
+// 规则创建后主体字段不可变，需要更换主体时只能新建规则；同一租户下主体唯一
+// （唯一索引 uq_tag_event_rules_tenant_subject）。
+// 条件（TagEventCondition）只描述在该主体上的判定口径，条件中的标签来自 TagRule 的识别结果，
+// 因此该规则与具体标签维度（risk / asset / behavior）无关。
 // 规则归属租户（TenantName），不同租户的事件规则相互隔离。
 // 例如: "登录失败"、"异常访问"、"高风险操作"等事件判定
 type TagEventRule struct {
 	database.BaseModel
 	// Tenant 所属租户的关联模型，用于多租户隔离
 	Tenant core.Tenant `gorm:"foreignKey:TenantName;references:Name"`
-	// TenantName 所属租户名称
-	TenantName string `gorm:"column:tenant_name;type:VARCHAR(32)"`
+	// TenantName 所属租户名称，与主体字段共同构成唯一键
+	TenantName string `gorm:"column:tenant_name;type:VARCHAR(32);uniqueIndex:uq_tag_event_rules_tenant_subject"`
+	// Model 规则主体的可打标模型键，对应 TagSumming 的 model 维度
+	// （如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport），取值来自 models.TaggableModelKey 子集；
+	// 必填且创建后不可变，用于把规则限定在单一模型的标签聚合上
+	Model models.TaggableModelKey `gorm:"column:model;type:VARCHAR(255);not null;uniqueIndex:uq_tag_event_rules_tenant_subject"`
+	// Dimension 规则主体的标签维度类型，对应 TagSumming 的 dimension 维度（如 "fpTcpClientSig"、"fpTcpServerSig"）；
+	// 必填且创建后不可变：tag_summings 按维度展开同一流量，缺维度会重复计入同一请求
+	Dimension models.Dimension `gorm:"column:dimension;type:VARCHAR(128);not null;uniqueIndex:uq_tag_event_rules_tenant_subject"`
+	// Item 规则主体的标签维度具体值（如具体的指纹签名串），对应 TagSumming 的 item 维度；
+	// 空串表示该维度值不限（事件按实际维度值分实例）；创建后不可变
+	Item string `gorm:"column:item;type:VARCHAR(255);not null;default:'';uniqueIndex:uq_tag_event_rules_tenant_subject"`
+	// SubdivideClientID 是否按客户端标识细分事件实例：开启后实例键在（维度, item）之上再叠加
+	// 流量的 client_id 轴（命中明细携带 client_id）；未开启即不按该轴分组。创建后不可变。
+	SubdivideClientID bool `gorm:"column:subdivide_client_id;type:BOOLEAN;not null;default:false;uniqueIndex:uq_tag_event_rules_tenant_subject"`
+	// SubdivideUserID 是否按用户标识细分事件实例：开启后实例键叠加流量的 user_id 轴（命中明细
+	// 携带 user_id）；未开启即不按该轴分组。两个开关相互独立，可同时开启；创建后不可变。
+	SubdivideUserID bool `gorm:"column:subdivide_user_id;type:BOOLEAN;not null;default:false;uniqueIndex:uq_tag_event_rules_tenant_subject"`
 	// Name 规则名称
 	Name string `gorm:"column:name;type:VARCHAR(255)"`
 	// Enabled 是否启用该规则

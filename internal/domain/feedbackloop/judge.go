@@ -806,9 +806,19 @@ type riskNearMissRow struct {
 	Proximity float64
 }
 
+// riskNearMissCondition 是一条近阈值候选条件及其所属规则，用于渲染样本描述。
+// 主体（模型 / 维度 / 取值）取自规则，条件只提供自身的判定口径。
+type riskNearMissCondition struct {
+	// Rule 条件所属规则，主体字段由其承载
+	Rule tag.TagEventRule
+	// Condition 条件自身
+	Condition tag.TagEventCondition
+}
+
 // sampleRiskNearMiss 抽取窗口内已有流量命中、但未达阈值的标签事件条件，
 // 供 L3 判定「阈值 / 窗口 / 表达式是否过紧导致本应触发而未触发」。
-// 复用检测查询一次取回全部条件的实际值，不额外引入抽样阈值。
+// 按规则组装检测入参（主体取规则字段、条件只取自身字段），复用检测查询一次取回全部条件的实际值，
+// 不额外引入抽样阈值。
 func (s *JudgeService) sampleRiskNearMiss(ctx context.Context, tenant string, to time.Time,
 	sampleSize int) ([]string, error) {
 	if s.raw == nil {
@@ -821,48 +831,61 @@ func (s *JudgeService) sampleRiskNearMiss(ctx context.Context, tenant string, to
 		Find(&rows).Error; err != nil {
 		return nil, errors.Wrapf(err, "feedbackloop: load tag event conditions of tenant %q failed", tenant)
 	}
-	conds := make([]tagengine.DetectionCondition, 0, len(rows))
-	meta := make(map[uint]tag.TagEventCondition, len(rows))
+	rules := make([]tagengine.DetectionRule, 0, len(rows))
+	ruleIndex := make(map[uint]int, len(rows))
+	meta := make(map[uint]riskNearMissCondition, len(rows))
 	for _, row := range rows {
 		if row == nil || !row.Enabled || row.TagEventRule.ID == 0 || !row.TagEventRule.Enabled ||
 			row.TagEventRule.TenantName != tenant || row.Threshold <= 0 {
 			continue
 		}
-		conds = append(conds, tagengine.DetectionCondition{
-			RuleID:         row.TagEventRule.ID,
-			RuleName:       row.TagEventRule.Name,
-			MatchAll:       row.TagEventRule.MatchAll,
-			SuppressWindow: row.TagEventRule.SuppressWindow,
-			ConditionID:    row.ID,
-			ConditionName:  row.Name,
-			Tenant:         tenant,
-			Model:          row.Model,
-			Dimension:      row.Dimension,
-			Item:           row.Item,
-			Window:         row.Window,
-			Threshold:      row.Threshold,
-			Expression:     row.Expression,
+		rule := row.TagEventRule
+		index, ok := ruleIndex[rule.ID]
+		if !ok {
+			index = len(rules)
+			ruleIndex[rule.ID] = index
+			rules = append(rules, tagengine.DetectionRule{
+				Tenant:         tenant,
+				RuleID:         rule.ID,
+				RuleName:       rule.Name,
+				MatchAll:       rule.MatchAll,
+				SuppressWindow: rule.SuppressWindow,
+				Subject: tagengine.DetectionSubject{
+					Model:             rule.Model,
+					Dimension:         rule.Dimension,
+					Item:              rule.Item,
+					SubdivideClientID: rule.SubdivideClientID,
+					SubdivideUserID:   rule.SubdivideUserID,
+				},
+			})
+		}
+		rules[index].Conditions = append(rules[index].Conditions, tagengine.DetectionCondition{
+			ConditionID:   row.ID,
+			ConditionName: row.Name,
+			Window:        row.Window,
+			Threshold:     row.Threshold,
+			Expression:    row.Expression,
 		})
-		meta[row.ID] = *row
+		meta[row.ID] = riskNearMissCondition{Rule: rule, Condition: *row}
 	}
-	if len(conds) == 0 {
+	if len(rules) == 0 {
 		return nil, nil
 	}
-	_, stats, err := tagengine.DetectWithStats(ctx, s.raw, conds, to)
+	_, stats, err := tagengine.DetectWithStats(ctx, s.raw, rules, to)
 	if err != nil {
 		return nil, errors.Wrapf(err, "feedbackloop: detect near-miss conditions of tenant %q failed", tenant)
 	}
 	near := rankRiskNearMiss(stats, sampleSize)
 	lines := make([]string, 0, len(near))
 	for _, item := range near {
-		condition, ok := meta[item.Stat.ConditionID]
+		entry, ok := meta[item.Stat.ConditionID]
 		if !ok {
 			continue
 		}
 		lines = append(lines, fmt.Sprintf(
 			"规则=%s 条件=%s 模型=%s 维度=%s 取值=%s 表达式=%s 窗口=%s 阈值=%d 实际最大命中次数=%d 贴近度=%.2f",
-			item.Stat.RuleName, condition.Name, condition.Model, condition.Dimension, condition.Item,
-			condition.Expression, condition.Window.String(), item.Stat.Threshold, item.Stat.MaxTotal, item.Proximity))
+			item.Stat.RuleName, entry.Condition.Name, entry.Rule.Model, entry.Rule.Dimension, entry.Rule.Item,
+			entry.Condition.Expression, entry.Condition.Window.String(), item.Stat.Threshold, item.Stat.MaxTotal, item.Proximity))
 	}
 	return lines, nil
 }

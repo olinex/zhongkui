@@ -375,7 +375,7 @@ compare(cf1, cf2) = 1 - min(1, |centroid1 - centroid2| / (radius1 + radius2))
 
 - **回填的列**：`api_id`（方法节点 UUID）、`api`（端点 + 路径模板）、`api_confidence`、`api_batch`。API 的方法与流量自身的方法恒等（方法层精确匹配），因此不重复存列。
 - **标签维度 `api` 的取值是「方法 + 空格 + 模板」**，由 ClickHouse 物化视图在写入 `tag_summings` 时拼接（`concat(method, ' ', api)`）；`api` 为空时该维度不出行。
-- **维度口径必须与物化视图展开列一致**：h1 与 h2 各一张 `*_2_tag_summings` 物化视图，都展开 `fpTcpClientSig` / `fpTcpServerSig` / `api`。新增维度要同时改模型常量、标签目标清单与物化视图，缺一处会静默少数据。
+- **维度口径必须与物化视图展开列一致**：h1 与 h2 各一张 `*_2_tag_summings` 物化视图，都展开 `fpTcpClientSig` / `fpTcpServerSig` / `api` / `clientId` / `userId`。新增维度要同时改模型常量、标签目标清单与物化视图，缺一处会静默少数据。
 - **API 聚合页读的是 head 快照**：元信息列表来自 `http_api_meta_head`，树形结构按 `parent + sequence` 从 `http_api_nodes_head` 展开，因此页面看到的是「最近一次学习的结果」，而不是流量表的实时聚合。
 
 ---

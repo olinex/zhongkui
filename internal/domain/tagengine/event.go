@@ -9,31 +9,67 @@ import (
 	"gorm.io/gorm/clause"
 
 	"zhongkuisec.com/zhongkui/internal/models"
+	"zhongkuisec.com/zhongkui/internal/models/network"
 	"zhongkuisec.com/zhongkui/internal/models/tag"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 )
 
-// DetectionCondition 标签事件检测条件的运行时形态，由 core 库 tag_event_conditions 行或 dry-run 请求映射。
-type DetectionCondition struct {
-	RuleID        uint                    // 所属规则 ID
-	RuleName      string                  // 所属规则名称
-	MatchAll      bool                    // 规则是否要求所有条件命中才触发
-	ConditionID   uint                    // 条件 ID
-	ConditionName string                  // 条件名称
-	Tenant        string                  // 条件所属租户
-	Model         models.TaggableModelKey // 可打标模型键过滤，空表示不限制
-	Dimension     models.Dimension        // 标签维度过滤，空表示不限制
-	Item          string                  // 标签维度具体值过滤，空表示不限制
-	Window        serializer.DurationNS   // 时间窗口
-	Threshold     int                     // 阈值
-	// SuppressWindow 规则级抑制窗口（纳秒），0 表示不抑制；dry-run 候选规则为零值不参与判定
-	SuppressWindow serializer.DurationNS // 抑制窗口
-	Expression     string                // 标签组合布尔表达式
+// DetectionSubject 标签事件规则的检测主体：一条规则的全部条件共用同一份模型、维度、维度值与标识细分开关。
+// 主体由规则承载且创建后不可变，条件只描述在该主体上的判定口径；检测 SQL 的过滤与分组、
+// 事件实例键、抑制指纹都由主体决定。
+type DetectionSubject struct {
+	// Model 可打标模型键过滤，空表示不限制
+	Model models.TaggableModelKey
+	// Dimension 标签维度过滤，空表示不限制
+	Dimension models.Dimension
+	// Item 标签维度具体值过滤，空表示维度值不限（事件按实际维度值分别成实例）
+	Item string
+	// SubdivideClientID 是否按客户端标识细分事件实例：开启后分组在（维度, item）之上叠加 client_id 轴，
+	// 检测 SQL 的 SELECT 与 GROUP BY 增加 client_id 列，命中明细携带该标识值
+	SubdivideClientID bool
+	// SubdivideUserID 是否按用户标识细分事件实例：开启后叠加 user_id 轴。两个开关相互独立，可同时开启
+	SubdivideUserID bool
 }
 
-// DetectionHit 标签事件检测查询结果行，按 (tenant, model, dimension, item) 分组聚合。
+// DetectionRule 一条标签事件规则的运行时形态：规则主体 + 规则头 + 条件集合，
+// 由 core 库 tag_event_rules / tag_event_conditions 行或 dry-run 请求映射。
+type DetectionRule struct {
+	// Tenant 规则所属租户，同时作为检测 SQL 的租户过滤
+	Tenant string
+	// RuleID 规则 ID
+	RuleID uint
+	// RuleName 规则名称
+	RuleName string
+	// MatchAll 是否要求同一主体实例下全部条件均命中才触发
+	MatchAll bool
+	// SuppressWindow 规则级抑制窗口（纳秒），0 表示不抑制；引擎不参与判定，随规则透传给抑制环节
+	SuppressWindow serializer.DurationNS
+	// Subject 规则主体：全部条件共用的模型、维度、维度值与标识细分开关
+	Subject DetectionSubject
+	// Conditions 规则下的启用条件集合，其顺序即命中明细在同一实例内的输出顺序
+	Conditions []DetectionCondition
+}
+
+// DetectionCondition 标签事件条件的运行时形态，只描述在规则主体上的判定口径：
+// 窗口内命中次数超过阈值即视为该条件命中。租户、模型、维度、维度值与标识细分开关
+// 由所属 DetectionRule 的主体承载，条件不冗余携带。
+type DetectionCondition struct {
+	// ConditionID 条件 ID
+	ConditionID uint
+	// ConditionName 条件名称
+	ConditionName string
+	// Window 时间窗口
+	Window serializer.DurationNS
+	// Threshold 阈值
+	Threshold int
+	// Expression 标签组合布尔表达式
+	Expression string
+}
+
+// DetectionHit 标签事件检测查询结果行，按 (tenant, model, dimension, item[, client_id][, user_id]) 分组聚合。
+// client_id / user_id 仅在规则主体开启对应标识细分时由检测 SQL 选出，否则为空串（该轴未参与分组）。
 type DetectionHit struct {
 	// ConditionID 命中分组所属条件的 ID
 	ConditionID uint `gorm:"column:condition_id"`
@@ -45,6 +81,10 @@ type DetectionHit struct {
 	Dimension models.Dimension `gorm:"column:dimension"`
 	// Item 命中分组的标签维度具体值
 	Item string `gorm:"column:item"`
+	// ClientID 命中分组的客户端标识；规则主体未开启客户端标识细分时为空串
+	ClientID string `gorm:"column:client_id"`
+	// UserID 命中分组的用户标识；规则主体未开启用户标识细分时为空串
+	UserID string `gorm:"column:user_id"`
 	// Total 命中分组在时间窗口内的命中总次数
 	Total uint64 `gorm:"column:total"`
 	// IDs 该命中分组去重聚合后的原始记录 ID 列表（如 http_transports.id）
@@ -79,6 +119,12 @@ type TagEventRecordHit struct {
 	Dimension models.Dimension `json:"dimension"`
 	// Item 命中分组的标签维度具体值
 	Item string `json:"item"`
+	// ClientID 命中分组的客户端标识；恒非空，未提取到标识或规则主体未按客户端标识细分时为
+	// network.IdentityAnonymous（anonymous）
+	ClientID string `json:"clientId"`
+	// UserID 命中分组的用户标识；恒非空，未提取到标识或规则主体未按用户标识细分时为
+	// network.IdentityAnonymous（anonymous）
+	UserID string `json:"userId"`
 	// Count 命中分组在时间窗口内的命中次数
 	Count uint64 `json:"count"`
 	// Threshold 条件触发阈值
@@ -172,8 +218,12 @@ func atomToClause(a *tag.Atom) (clause.Expression, error) {
 	return nil, errors.New("tag event expression: atom has neither label nor sub expression")
 }
 
-// BuildDetectionQuery 将全部启用条件组装为单条 UNION ALL SQL，一次查询返回所有命中分组。
-// 每个条件一个 SELECT 分支：按 (tenant, model, dimension, item) 分组，SUM(cnt) > 0 即回传该分组；
+// BuildDetectionQuery 以规则为单位把全部启用条件组装为单条 UNION ALL SQL，一次查询返回所有命中分组。
+// 每条（规则, 条件）一个 SELECT 分支：租户、模型、维度、维度值过滤取自规则主体（主体 Item 为空表示
+// 维度值不限），条件只贡献时间窗口与标签表达式；分组键固定为 (tenant, model, dimension, item)，
+// 主体开启标识细分（SubdivideClientID / SubdivideUserID）时 SELECT 与 GROUP BY 相应增加
+// client_id / user_id 列，使分组在（维度, item）之上叠加所选标识轴；两个开关均关闭时不出现标识列，
+// SQL 与未引入标识细分时完全一致。HAVING SUM(cnt) > 0 只排除零计数分组。
 // 每个分组额外以 arrayDistinct(arrayFlatten(groupArray(ids))) 去重聚合窗口内各分组的原始记录 ID（ids 列），
 // 供命中明细回溯到原始记录；时间窗口为 minute >= now-window AND minute <= now，
 // 边界用 database.ToUTCDatetime64 格式化为 UTC 微秒精度字符串。
@@ -181,35 +231,49 @@ func atomToClause(a *tag.Atom) (clause.Expression, error) {
 // 从而使「未命中贴近阈值」可观测，扫描量与按阈值过滤时一致（同一时间窗口与同一标签谓词）。
 // 各分支由 GORM 链式 API 构造（Select/Where/Group/Having），表达式谓词以 clause 表达式树传入，
 // 再通过 db.Raw("? UNION ALL ?", ...) 将子查询展开合并为单条 SQL，避免手工拼接整条查询字符串。
-// 条件 model/dimension/item 非空时附加等值过滤；表达式翻译失败的条件跳过。
-// 返回 SQL 与按占位符顺序排列的参数；conds 为空或全部无效时返回错误。
-func BuildDetectionQuery(db *gorm.DB, conds []DetectionCondition, now time.Time) (string, []any, error) {
-	if len(conds) == 0 {
-		return "", nil, errors.New("tag event detection: no conditions to build query")
+// 表达式翻译失败的条件跳过（加载侧已预校验，此处兜底）。
+// 返回 SQL 与按占位符顺序排列的参数；规则集合为空或全部条件无效时返回错误。
+func BuildDetectionQuery(db *gorm.DB, rules []DetectionRule, now time.Time) (string, []any, error) {
+	if len(rules) == 0 {
+		return "", nil, errors.New("tag event detection: no rules to build query")
 	}
-	subqueries := make([]any, 0, len(conds))
-	for _, cond := range conds {
-		condClause, err := TranslateExpression(cond.Expression)
-		if err != nil {
-			continue // 表达式非法跳过该分支（调用方已预校验，此处兜底）
+	subqueries := make([]any, 0, len(rules))
+	for _, rule := range rules {
+		// 分组列与选择列按规则主体的细分开关动态拼装：关闭时不出现标识列，保持 SQL 与行为等价
+		groupCols := "tenant, model, dimension, item"
+		identityCols := ""
+		if rule.Subject.SubdivideClientID {
+			groupCols += ", client_id"
+			identityCols += ", client_id"
 		}
-		sub := db.Table("tag_summings").
-			Select("? AS condition_id, tenant, model, dimension, item, SUM(cnt) AS total, arrayDistinct(arrayFlatten(groupArray(ids))) AS ids", cond.ConditionID).
-			Where("tenant = ?", cond.Tenant).
-			Where("minute >= ?", database.ToUTCDatetime64(now.Add(-cond.Window.Std()), 6)).
-			Where("minute <= ?", database.ToUTCDatetime64(now, 6)).
-			Where(condClause)
-		if cond.Model != "" {
-			sub = sub.Where("model = ?", cond.Model)
+		if rule.Subject.SubdivideUserID {
+			groupCols += ", user_id"
+			identityCols += ", user_id"
 		}
-		if cond.Dimension != "" {
-			sub = sub.Where("dimension = ?", cond.Dimension)
+		for _, cond := range rule.Conditions {
+			condClause, err := TranslateExpression(cond.Expression)
+			if err != nil {
+				continue // 表达式非法跳过该分支（调用方已预校验，此处兜底）
+			}
+			sub := db.Table("tag_summings").
+				Select("? AS condition_id, tenant, model, dimension, item"+identityCols+
+					", SUM(cnt) AS total, arrayDistinct(arrayFlatten(groupArray(ids))) AS ids", cond.ConditionID).
+				Where("tenant = ?", rule.Tenant).
+				Where("minute >= ?", database.ToUTCDatetime64(now.Add(-cond.Window.Std()), 6)).
+				Where("minute <= ?", database.ToUTCDatetime64(now, 6)).
+				Where(condClause)
+			if rule.Subject.Model != "" {
+				sub = sub.Where("model = ?", rule.Subject.Model)
+			}
+			if rule.Subject.Dimension != "" {
+				sub = sub.Where("dimension = ?", rule.Subject.Dimension)
+			}
+			if rule.Subject.Item != "" {
+				sub = sub.Where("item = ?", rule.Subject.Item)
+			}
+			sub = sub.Group(groupCols).Having("SUM(cnt) > 0")
+			subqueries = append(subqueries, sub)
 		}
-		if cond.Item != "" {
-			sub = sub.Where("item = ?", cond.Item)
-		}
-		sub = sub.Group("tenant, model, dimension, item").Having("SUM(cnt) > 0")
-		subqueries = append(subqueries, sub)
 	}
 	if len(subqueries) == 0 {
 		return "", nil, errors.New("tag event detection: no valid conditions to build query")
@@ -219,80 +283,115 @@ func BuildDetectionQuery(db *gorm.DB, conds []DetectionCondition, now time.Time)
 	return tx.Statement.SQL.String(), tx.Statement.Vars, nil
 }
 
-// GroupEvents 将检测命中的分组按规则/条件聚合为标签事件。
-// 查询已按 SUM(cnt) > 0 放宽，故分组进入事件前先按所属条件阈值过滤（Total > Threshold 才计命中）：
-// match_all=false：任一条件命中即触发，每个 (条件, 命中分组) 生成一条事件（Hits 仅含该分组）；
-// match_all=true：仅当规则下所有启用条件均至少有一个命中分组时触发一次，Hits 汇总全部命中分组。
-func GroupEvents(conds []DetectionCondition, hits []DetectionHit, now time.Time) []*TagEventRecord {
-	hitsByCond := make(map[uint][]DetectionHit)
-	for _, hit := range hits {
-		hitsByCond[hit.ConditionID] = append(hitsByCond[hit.ConditionID], hit)
-	}
-	var ruleOrder []uint
-	condsByRule := make(map[uint][]DetectionCondition)
-	for _, c := range conds {
-		if _, ok := condsByRule[c.RuleID]; !ok {
-			ruleOrder = append(ruleOrder, c.RuleID)
+// eventInstanceKey 是事件实例键：一条规则的主体固定后，实例由维度实际取值与归一后的标识轴区分。
+// 同一实例在本轮检测中命中的条件汇总为一条事件，使一条告警对应一个可处置主体。
+type eventInstanceKey struct {
+	// item 维度实际取值；规则主体 Item 非空时恒为主体取值，为空时按实际值分实例
+	item string
+	// clientID 归一后的客户端标识：该轴未参与分组或未提取到标识时为 network.IdentityAnonymous
+	clientID string
+	// userID 归一后的用户标识，归一规则同上
+	userID string
+}
+
+// GroupEvents 将检测命中的分组按规则主体实例聚合为标签事件。
+// 先按 condition_id 建立「条件 -> 规则」索引（同一规则内条件 ID 唯一），不属于给定规则的命中一律忽略；
+// 查询已按 SUM(cnt) > 0 放宽，故分组参与聚合前先按所属条件阈值过滤（Total > Threshold 才计命中）。
+// 事件实例键为（item 实际值, 归一后的客户端标识, 归一后的用户标识），同一实例内：
+// match_all=false 时汇总全部达阈值条件的命中生成一条事件；
+// match_all=true 时仅当该实例下每个启用条件都有达阈值命中才生成一条事件，命中明细覆盖全部条件。
+// 命中明细逐条来自条件的命中分组，同一实例内按条件在规则内的顺序排列，保证输出稳定。
+// 事件租户、规则 ID、规则名与 match_all 取自规则，不同实例互不合并。
+func GroupEvents(rules []DetectionRule, hits []DetectionHit, now time.Time) []*TagEventRecord {
+	// 条件 -> 规则下标与条件（取阈值）：同一轮检测内条件 ID 视为全局唯一
+	ruleIndexOf := make(map[uint]int, len(rules))
+	conditionOf := make(map[uint]DetectionCondition, len(rules))
+	for i := range rules {
+		for _, cond := range rules[i].Conditions {
+			ruleIndexOf[cond.ConditionID] = i
+			conditionOf[cond.ConditionID] = cond
 		}
-		condsByRule[c.RuleID] = append(condsByRule[c.RuleID], c)
+	}
+	// 规则下标 -> (条件 ID -> 达阈值命中分组)
+	qualified := make([]map[uint][]DetectionHit, len(rules))
+	for i := range qualified {
+		qualified[i] = make(map[uint][]DetectionHit, len(rules[i].Conditions))
+	}
+	for _, hit := range hits {
+		ruleIndex, ok := ruleIndexOf[hit.ConditionID]
+		if !ok {
+			continue // 不属于本轮规则集合的命中（如加载侧已过滤掉的条件）
+		}
+		if !hitExceedsThreshold(hit, conditionOf[hit.ConditionID].Threshold) {
+			continue
+		}
+		qualified[ruleIndex][hit.ConditionID] = append(qualified[ruleIndex][hit.ConditionID], hit)
 	}
 
 	var events []*TagEventRecord
-	for _, ruleID := range ruleOrder {
-		ruleConds := condsByRule[ruleID]
-		rule := ruleConds[0]
-		if rule.MatchAll {
-			var evHits []TagEventRecordHit
-			allHit := true
-			for _, c := range ruleConds {
-				groupHits := qualifyingHits(hitsByCond[c.ConditionID], c.Threshold)
-				if len(groupHits) == 0 {
-					allHit = false
-					break
-				}
-				evHits = append(evHits, toEventHits(c, groupHits)...)
-			}
-			if allHit {
-				events = append(events, &TagEventRecord{
-					Tenant:     rule.Tenant,
-					RuleID:     rule.RuleID,
-					RuleName:   rule.RuleName,
-					MatchAll:   true,
-					DetectedAt: now,
-					Hits:       evHits,
-				})
-			}
-			continue
-		}
-		for _, c := range ruleConds {
-			for _, hit := range qualifyingHits(hitsByCond[c.ConditionID], c.Threshold) {
-				events = append(events, &TagEventRecord{
-					Tenant:     hit.Tenant,
-					RuleID:     rule.RuleID,
-					RuleName:   rule.RuleName,
-					MatchAll:   false,
-					DetectedAt: now,
-					Hits:       []TagEventRecordHit{toEventHit(c, hit)},
-				})
-			}
-		}
+	for i := range rules {
+		events = append(events, groupRuleEvents(&rules[i], qualified[i], now)...)
 	}
 	return events
 }
 
-// qualifyingHits 过滤出达到条件阈值的命中分组：Total > Threshold 才计命中，
-// 阈值非正的条件无法判定命中，一律不计（调用方应预先把非法阈值条件排除在查询之外）。
-func qualifyingHits(hits []DetectionHit, threshold int) []DetectionHit {
-	if threshold <= 0 || len(hits) == 0 {
-		return nil
-	}
-	qualified := make([]DetectionHit, 0, len(hits))
-	for _, hit := range hits {
-		if hit.Total > uint64(threshold) {
-			qualified = append(qualified, hit)
+// groupRuleEvents 把单条规则的达阈值命中按主体实例聚合为事件。
+// instances 的键为事件实例键，顺序按实例首次出现的顺序，保证输出稳定。
+func groupRuleEvents(rule *DetectionRule, hitsByCond map[uint][]DetectionHit, now time.Time) []*TagEventRecord {
+	order := make([]eventInstanceKey, 0, len(hitsByCond))
+	instances := make(map[eventInstanceKey]map[uint][]DetectionHit, len(hitsByCond))
+	for _, cond := range rule.Conditions {
+		for _, hit := range hitsByCond[cond.ConditionID] {
+			key := eventInstanceKey{
+				item:     hit.Item,
+				clientID: normalizeHitIdentity(hit.ClientID),
+				userID:   normalizeHitIdentity(hit.UserID),
+			}
+			byCond, ok := instances[key]
+			if !ok {
+				byCond = make(map[uint][]DetectionHit, len(rule.Conditions))
+				instances[key] = byCond
+				order = append(order, key)
+			}
+			byCond[cond.ConditionID] = append(byCond[cond.ConditionID], hit)
 		}
 	}
-	return qualified
+	events := make([]*TagEventRecord, 0, len(order))
+	for _, key := range order {
+		byCond := instances[key]
+		if rule.MatchAll && !instanceCoversAllConditions(byCond, rule.Conditions) {
+			continue // match_all：该实例下存在未达阈值的条件，不生成残缺事件
+		}
+		evHits := make([]TagEventRecordHit, 0, len(rule.Conditions))
+		for _, cond := range rule.Conditions {
+			evHits = append(evHits, toEventHits(cond, byCond[cond.ConditionID])...)
+		}
+		events = append(events, &TagEventRecord{
+			Tenant:     rule.Tenant,
+			RuleID:     rule.RuleID,
+			RuleName:   rule.RuleName,
+			MatchAll:   rule.MatchAll,
+			DetectedAt: now,
+			Hits:       evHits,
+		})
+	}
+	return events
+}
+
+// instanceCoversAllConditions 报告同一实例下每个条件是否都有达阈值命中（match_all 判定口径）。
+func instanceCoversAllConditions(instance map[uint][]DetectionHit, conds []DetectionCondition) bool {
+	for _, cond := range conds {
+		if len(instance[cond.ConditionID]) == 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// hitExceedsThreshold 报告命中分组是否达到条件阈值：Total > Threshold 才计命中，
+// 阈值非正的条件无法判定命中，一律不计（调用方应预先把非法阈值条件排除在查询之外）。
+func hitExceedsThreshold(hit DetectionHit, threshold int) bool {
+	return threshold > 0 && hit.Total > uint64(threshold)
 }
 
 func toEventHits(c DetectionCondition, hits []DetectionHit) []TagEventRecordHit {
@@ -308,12 +407,16 @@ func toEventHit(c DetectionCondition, hit DetectionHit) TagEventRecordHit {
 		ConditionID:   c.ConditionID,
 		ConditionName: c.ConditionName,
 		// Model 命中分组的可打标模型键（完整类型键，与 TagRule.Model /
-		// TagSumming.Model / TagEventCondition.Model 一致）；短展示键只用于 i18n label，
+		// TagSumming.Model / TagEventRule.Model 一致）；短展示键只用于 i18n label，
 		// 由消费方经 tagRuleModel 枚举类按 enum.tagRuleModel.<短展示键> 推导，
 		// 本结构不做 value→key 预转换。
 		Model:     hit.Model,
 		Dimension: hit.Dimension,
 		Item:      hit.Item,
+		// 标识值归一：规则主体未开启该轴细分时检测 SQL 未选出该列（空串），统一落为匿名标识，
+		// 保证命中明细的标识列恒非空且与「提取到 anonymous」同义。
+		ClientID:  normalizeHitIdentity(hit.ClientID),
+		UserID:    normalizeHitIdentity(hit.UserID),
 		Count:     hit.Total,
 		Threshold: c.Threshold,
 		Window:    c.Window,
@@ -321,29 +424,48 @@ func toEventHit(c DetectionCondition, hit DetectionHit) TagEventRecordHit {
 	}
 }
 
+// normalizeHitIdentity 归一命中分组的标识取值：空串（该轴未参与分组）按匿名标识处理，
+// 其余取值原样返回。匿名是合法标识值，参与指纹与展示，不表示「无值」。
+func normalizeHitIdentity(value string) string {
+	if value == "" {
+		return network.IdentityAnonymous
+	}
+	return value
+}
+
 // Detect 执行一次标签事件识别。
-// 条件由调用方传入（本函数不主动读取规则库），按指定时间点 now 查询聚合统计并聚合为标签事件结果；
+// 规则由调用方传入（本函数不主动读取规则库），按指定时间点 now 查询聚合统计并聚合为标签事件结果；
 // 供接口层 dry-run 模式复用。条件级统计（余量、贴近度与阈值）由 DetectWithStats 提供，
 // 本函数丢弃统计，保持既有签名与行为。
-func Detect(ctx context.Context, rawDB *database.DB, conds []DetectionCondition, now time.Time) ([]*TagEventRecord, error) {
-	events, _, err := DetectWithStats(ctx, rawDB, conds, now)
+func Detect(ctx context.Context, rawDB *database.DB, rules []DetectionRule, now time.Time) ([]*TagEventRecord, error) {
+	events, _, err := DetectWithStats(ctx, rawDB, rules, now)
 	return events, err
 }
 
 // DetectWithStats 执行一次标签事件识别并返回条件级统计。
-// 条件由调用方传入（本函数不主动读取规则库），按指定时间点 now 查询聚合统计；
-// 查询只执行一次，命中分组一方面经 GroupEvents 聚合为标签事件，另一方面按条件汇总为
-// ConditionStat（最大命中次数、是否越过阈值），供调用方记录命中/未命中与余量、贴近度口径。
+// 规则由调用方传入（本函数不主动读取规则库，加载侧负责过滤停用规则与停用条件），
+// 按指定时间点 now 查询聚合统计；查询只执行一次，命中分组一方面经 GroupEvents 聚合为标签事件，
+// 另一方面按（规则, 条件）汇总为 ConditionStat（最大命中次数、是否越过阈值），
+// 供调用方记录命中/未命中与余量、贴近度口径。
 // 非法表达式条件被静默跳过，全部条件无效时返回空结果而非错误。
 func DetectWithStats(
-	ctx context.Context, rawDB *database.DB, conds []DetectionCondition, now time.Time,
+	ctx context.Context, rawDB *database.DB, rules []DetectionRule, now time.Time,
 ) ([]*TagEventRecord, []ConditionStat, error) {
-	valid := make([]DetectionCondition, 0, len(conds))
-	for _, cond := range conds {
-		if _, err := TranslateExpression(cond.Expression); err != nil {
-			continue // 表达式非法跳过（调用方可预校验以便告警，此处兜底）
+	valid := make([]DetectionRule, 0, len(rules))
+	for _, rule := range rules {
+		conds := make([]DetectionCondition, 0, len(rule.Conditions))
+		for _, cond := range rule.Conditions {
+			if _, err := TranslateExpression(cond.Expression); err != nil {
+				continue // 表达式非法跳过（调用方可预校验以便告警，此处兜底）
+			}
+			conds = append(conds, cond)
 		}
-		valid = append(valid, cond)
+		if len(conds) == 0 {
+			continue
+		}
+		sanitized := rule
+		sanitized.Conditions = conds
+		valid = append(valid, sanitized)
 	}
 	if len(valid) == 0 {
 		return nil, nil, nil
@@ -359,26 +481,32 @@ func DetectWithStats(
 	return GroupEvents(valid, hits, now), conditionStats(valid, hits), nil
 }
 
-// conditionStats 按条件汇总查询结果：取该条件各分组的最大命中次数并按阈值判定是否命中。
+// conditionStats 按（规则, 条件）汇总查询结果：取该条件各实例分组的最大命中次数并按阈值判定是否命中。
 // 未命中的有效条件同样产出统计（MaxTotal 可能为 0），使贴近度口径在零命中时也有样本。
-func conditionStats(conds []DetectionCondition, hits []DetectionHit) []ConditionStat {
-	maxTotals := make(map[uint]uint64, len(conds))
+func conditionStats(rules []DetectionRule, hits []DetectionHit) []ConditionStat {
+	maxTotals := make(map[uint]uint64, len(hits))
 	for _, hit := range hits {
 		if hit.Total > maxTotals[hit.ConditionID] {
 			maxTotals[hit.ConditionID] = hit.Total
 		}
 	}
-	stats := make([]ConditionStat, 0, len(conds))
-	for _, cond := range conds {
-		stat := ConditionStat{
-			ConditionID: cond.ConditionID,
-			RuleID:      cond.RuleID,
-			RuleName:    cond.RuleName,
-			Threshold:   cond.Threshold,
-			MaxTotal:    maxTotals[cond.ConditionID],
+	total := 0
+	for i := range rules {
+		total += len(rules[i].Conditions)
+	}
+	stats := make([]ConditionStat, 0, total)
+	for _, rule := range rules {
+		for _, cond := range rule.Conditions {
+			stat := ConditionStat{
+				ConditionID: cond.ConditionID,
+				RuleID:      rule.RuleID,
+				RuleName:    rule.RuleName,
+				Threshold:   cond.Threshold,
+				MaxTotal:    maxTotals[cond.ConditionID],
+			}
+			stat.Hit = cond.Threshold > 0 && stat.MaxTotal > uint64(cond.Threshold)
+			stats = append(stats, stat)
 		}
-		stat.Hit = cond.Threshold > 0 && stat.MaxTotal > uint64(cond.Threshold)
-		stats = append(stats, stat)
 	}
 	return stats
 }

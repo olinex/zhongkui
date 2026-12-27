@@ -715,6 +715,7 @@ model:
       updatedAtDate: Updated At Date
       name: Name
       model: Target Model
+      kind: Rule Kind
       description: Description
       rego: Rego Rule
       enabled: Enabled
@@ -755,10 +756,23 @@ model:
       conditions: Conditions
       suppressWindow: Suppress Window (minutes)
       notification: Notification Method
+      # Rule subject: fixed after creation; model / dimension / value and the two
+      # subdivision switches decide which event instances the rule owns
+      subject: Rule Subject
+      model: Target Model
+      dimension: Tag Dimension
+      item: Dimension Value
+      subdivideClientID: Subdivide by Client ID
+      subdivideUserID: Subdivide by User ID
     content:
       notificationDefault: Use tenant default notification group
       notificationGroup: Notification Group
       notificationTarget: Notification Target
+      subjectImmutableHint: "The rule is its subject — model, tag dimension, dimension value and the two subdivision switches cannot be changed after creation. Create a new rule to use another subject."
+      itemUnlimited: Any value (event instances are created per actual dimension value)
+      conditionsHint: Keep at least one condition; condition names must be unique within
+        the rule
+      conditionNameDuplicated: Condition name must be unique within the rule
   datasource:
     name: Third-Party Datasource
     schemaRequiredHint: Provide a complete column definition via the “Introspect Schema”
@@ -841,6 +855,8 @@ model:
       model: Target Model
       dimension: Tag Dimension
       item: Dimension Value
+      clientId: Client ID
+      userId: User ID
       count: Hit Count
       threshold: Condition Threshold
       window: Time Window
@@ -868,6 +884,8 @@ model:
       description: Description
       count: Hit Count
       detectedAt: Detected At
+      subdivideClientID: Subdivide by Client ID
+      subdivideUserID: Subdivide by User ID
   # Traffic audit consists of three independent data types, each with its own complete field set
   ipv4Tcp:
     name: IPv4 TCP
@@ -1041,6 +1059,8 @@ model:
       apiConfidence: API Recognition Confidence
       apiBatch: API Tree Batch
       clientIp: Client IP
+      clientId: Client ID
+      userId: User ID
       serverIp: Server IP
       clientPort: Client Port
       serverPort: Server Port
@@ -1284,6 +1304,8 @@ model:
       version: Version
       # Connection level
       clientIp: Client IP
+      clientId: Client ID
+      userId: User ID
       clientPort: Client Port
       clientIsn: Client Initial Sequence Number
       serverIp: Server IP
@@ -1671,6 +1693,11 @@ enum:
     running: Running
     success: Success
     failed: Failed
+  # Tag rule kinds (enum class tagRuleKind): tag / client_identity / user_identity
+  tagRuleKind:
+    tag: Tag Rule
+    client_identity: Client Identity Rule
+    user_identity: User Identity Rule
 action:
   signIn: Sign In
   signOut: Sign Out
@@ -1996,8 +2023,10 @@ title:
   apiAggregation: Traffic Audit - API Aggregation
   fingerprint: Traffic Audit - Device Fingerprints
   dryRunTags: Tag Results
+  dryRunIdentity: Identity Result
   dryRunRules: Rule Details
   dryRunRuleTags: Matched {count} tags
+  dryRunRuleIdentity: "Extracted identity: {value}"
   dryRunRuleFailed: Rule execution failed
   dryRunSummary: Rule Summary
   dryRunEvents: Detected Events
@@ -2512,6 +2541,7 @@ summary:
   endOfData: No more data
   noEventDetected: No events detected
   noTagMatched: No tags matched
+  noIdentityExtracted: No identity extracted (treated as anonymous)
   noServerYet: There is no running {name} yet!
   unknownError: Something went wrong...
 notice:
@@ -2557,7 +2587,10 @@ notice:
   enableConfirm: "Confirm enabling {category} {key}?"
   disableConfirm: "Confirm disabling {category} {key}?"
   regoInvalid: "Rego validation failed, cannot submit!"
+  identityRuleUniqueHint: Each tenant can keep at most one identity rule of each kind per model; edit the existing rule instead
   expressionInvalid: "Expression validation failed, cannot submit!"
+  tagEventRuleConditionInvalid: Condition set validation failed; fix each condition as prompted
+  tagEventRuleSubjectConflict: A tag event rule with this subject already exists; adjust the subject or edit the existing rule
   plaintextLoadFailed: Failed to load plaintext
   plaintextEmpty: No plaintext content in this field
   plaintextBinary: Binary content, hex preview below

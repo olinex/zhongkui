@@ -6,6 +6,7 @@ import (
 
 	. "github.com/smartystreets/goconvey/convey"
 
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/models/tag"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 )
@@ -146,6 +147,132 @@ func TestInspectRego(t *testing.T) {
 
 		Convey("空字符串应返回 false", func() {
 			_, ok := InspectRego("")
+			So(ok, ShouldBeFalse)
+		})
+	})
+}
+
+// TestInspectRegoForIdentity 验证身份契约（package zki + identity 输出规则）的判定：
+// 缺 identity 规则与包名错误按身份契约消息键拒绝；identity 值允许动态表达式，
+// 不受标签规则的字符串字面量限制；crypto.reveal 的字段名字面量约束仍然生效。
+func TestInspectRegoForIdentity(t *testing.T) {
+	Convey("Test identity rego contract", t, func() {
+		identityKinds := []models.TagRuleKind{models.TagRuleKindClientIdentity, models.TagRuleKindUserIdentity}
+
+		Convey("引用 input 字段的动态 identity 合法", func() {
+			source := `package zki
+
+identity := input.reqHdrUserAgent if {
+	input.reqHdrUserAgent != ""
+}`
+			for _, kind := range identityKinds {
+				errs, ok := InspectRegoFor(source, kind)
+				So(ok, ShouldBeTrue)
+				So(errs, ShouldBeEmpty)
+			}
+		})
+
+		Convey("crypto.reveal 生成 identity 合法（字段名为字面量）", func() {
+			source := `package zki
+
+identity := v if {
+	v := crypto.reveal("reqHdrCookie")
+	v != ""
+}`
+			for _, kind := range identityKinds {
+				errs, ok := InspectRegoFor(source, kind)
+				So(ok, ShouldBeTrue)
+				So(errs, ShouldBeEmpty)
+			}
+		})
+
+		Convey("crypto.reveal 字段名非字面量仍被拒绝", func() {
+			source := `package zki
+
+identity := crypto.reveal(input.field) if {
+	true
+}`
+			errs, ok := InspectRegoFor(source, models.TagRuleKindClientIdentity)
+			So(ok, ShouldBeFalse)
+			So(errs, ShouldHaveLength, 1)
+			So(errs[0].Message, ShouldEqual, "tagrule.reveal-field-not-literal")
+		})
+
+		Convey("缺少 identity 规则（仅产出 tags）按身份契约拒绝", func() {
+			source := "package zki\n" + `tags contains "x" if { input.method == "GET" }`
+			for _, kind := range identityKinds {
+				errs, ok := InspectRegoFor(source, kind)
+				So(ok, ShouldBeFalse)
+				So(errs, ShouldHaveLength, 1)
+				So(errs[0].Message, ShouldEqual, "tagrule.identity-rego-invalid")
+			}
+		})
+
+		Convey("包名非 zki 按身份契约拒绝", func() {
+			source := "package other\n" + `identity := "x"`
+			errs, ok := InspectRegoFor(source, models.TagRuleKindUserIdentity)
+			So(ok, ShouldBeFalse)
+			So(errs, ShouldHaveLength, 1)
+			So(errs[0].Message, ShouldEqual, "tagrule.identity-rego-invalid")
+		})
+
+		Convey("空源码不合法", func() {
+			_, ok := InspectRegoFor("", models.TagRuleKindClientIdentity)
+			So(ok, ShouldBeFalse)
+		})
+
+		Convey("身份规则内额外的 tags 定义不影响身份契约校验", func() {
+			source := `package zki
+
+identity := input.reqHdrUserAgent if {
+	input.reqHdrUserAgent != ""
+}
+
+tags contains input.method if {
+	true
+}`
+			errs, ok := InspectRegoFor(source, models.TagRuleKindUserIdentity)
+			So(ok, ShouldBeTrue)
+			So(errs, ShouldBeEmpty)
+		})
+
+		Convey("标签契约不接受只产出 identity 的规则", func() {
+			errs, ok := InspectRego("package zki\n" + `identity := "x"`)
+			So(ok, ShouldBeFalse)
+			So(errs, ShouldHaveLength, 1)
+			So(errs[0].Message, ShouldEqual, "tagrule.rego-invalid")
+		})
+	})
+}
+
+// TestValidateRegoRulesFor 验证按 kind 的组级校验：逐条按该 kind 的契约校验，
+// 整组按该 kind 的查询路径做语义编译。
+func TestValidateRegoRulesFor(t *testing.T) {
+	Convey("Test ValidateRegoRulesFor", t, func() {
+		Convey("身份规则通过身份契约校验", func() {
+			rules := []*tag.TagRule{
+				{Name: "client", Rego: "package zki\n" + `identity := input.cookie if { input.cookie != "" }`},
+			}
+			errs, ok := ValidateRegoRulesFor(context.Background(), rules, models.TagRuleKindClientIdentity)
+			So(ok, ShouldBeTrue)
+			So(errs, ShouldBeEmpty)
+		})
+
+		Convey("标签规则不能通过身份契约校验", func() {
+			rules := []*tag.TagRule{
+				{Name: "tag", Rego: "package zki\n" + `tags contains "x" if { input.method == "GET" }`},
+			}
+			errs, ok := ValidateRegoRulesFor(context.Background(), rules, models.TagRuleKindUserIdentity)
+			So(ok, ShouldBeFalse)
+			So(errs[0].Message, ShouldEqual, "tagrule.identity-rego-invalid")
+		})
+
+		Convey("同类身份规则整体赋值与部分对象定义并存被组级编译拦截", func() {
+			rules := []*tag.TagRule{
+				{Name: "client-a", Rego: "package zki\n" + `identity := {"k": "v"}`},
+				{Name: "client-b", Rego: "package zki\n" + `identity.k2 := "v2"`},
+			}
+			_, ok := ValidateRegoRulesFor(context.Background(), rules, models.TagRuleKindClientIdentity)
 			So(ok, ShouldBeFalse)
 		})
 	})

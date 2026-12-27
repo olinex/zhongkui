@@ -15,5 +15,5 @@ var (
 	_ models.TaggableModelKey = TagRuleModelSamplesOut{}.Model
 	_ models.TaggableModelKey = TagRuleSampleBaseDetailOut{}.Model
 	_ models.TaggableModelKey = TagEventRecordHitOut{}.Model
-	_ models.TaggableModelKey = TagEventRuleConditionOut{}.Model
+	_ models.TaggableModelKey = TagEventRuleBaseDetailOut{}.Model
 )

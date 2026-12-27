@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -34,14 +33,25 @@ type eventEnqueuer interface {
 // 编译期断言：确保 EventSuppressHandler 实现了 etl.Handler 接口。
 var _ etl.Handler = (*EventSuppressHandler)(nil)
 
-// DedupKey 计算标签事件的抑制指纹：tenant + rule_id + 排序后的命中分组 (model|dimension|item) 串联后取 SHA-256 十六进制。
+// DedupKey 计算标签事件的抑制指纹：tenant + ruleID + 事件主体实例
+// (model:dimension:item:clientID:userID) 串联后取 SHA-256 十六进制。
+// 主体实例由事件内首条命中确定：同一条事件的全部命中来自同一主体实例（同一维度取值与同一组标识），
+// 命中哪个条件不进入指纹，因此同一主体实例在抑制窗口内只告警一次，与命中的条件集合无关。
+// 标识列恒非空（具体值或 anonymous），未参与细分的标识轴同样以 anonymous 参与拼接；
+// 无命中明细时主体实例部分为空串，指纹仍按租户与规则稳定。
 func DedupKey(ev *tagengine.TagEventRecord) string {
-	keys := make([]string, 0, len(ev.Hits))
-	for _, hit := range ev.Hits {
-		keys = append(keys, string(hit.Model)+":"+string(hit.Dimension)+":"+hit.Item)
+	instance := ""
+	if len(ev.Hits) > 0 {
+		hit := ev.Hits[0]
+		instance = strings.Join([]string{
+			string(hit.Model),
+			string(hit.Dimension),
+			hit.Item,
+			hit.ClientID,
+			hit.UserID,
+		}, ":")
 	}
-	sort.Strings(keys)
-	raw := ev.Tenant + "$" + strconv.FormatUint(uint64(ev.RuleID), 10) + "$" + strings.Join(keys, "#")
+	raw := ev.Tenant + "$" + strconv.FormatUint(uint64(ev.RuleID), 10) + "$" + instance
 	sum := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(sum[:])
 }

@@ -4,6 +4,7 @@
 
 ## Index
 
+- [Constants](<#constants>)
 - [func MarshalTagRules\(rules map\[string\]\[\]uint\) \(datatypes.JSON, error\)](<#MarshalTagRules>)
 - [func NewHttp2Headers\(headers map\[string\]\[\]string\) \*serializer.Crypto](<#NewHttp2Headers>)
 - [func NewHttp2Settings\(settings map\[string\]\[\]uint32\) string](<#NewHttp2Settings>)
@@ -102,6 +103,7 @@
   - [func \(h \*IPv6HopByHop\) Value\(\) \(driver.Value, error\)](<#IPv6HopByHop.Value>)
 - [type IPv6Routing](<#IPv6Routing>)
   - [func NewIPv6Routing\(ipv6 \*layers.IPv6Routing\) \*IPv6Routing](<#NewIPv6Routing>)
+- [type IdentityMeta](<#IdentityMeta>)
 - [type LLCHeaders](<#LLCHeaders>)
   - [func NewLLCHeaders\(llc \*layers.LLC\) \*LLCHeaders](<#NewLLCHeaders>)
 - [type LayerDecoder](<#LayerDecoder>)
@@ -218,6 +220,21 @@
   - [func NewVXLANChannel\(vxlan \*layers.VXLAN\) \*VXLANChannel](<#NewVXLANChannel>)
 
 
+## Constants
+
+<a name="IdentityAnonymous"></a>
+
+```go
+const (
+    // IdentityAnonymous 匿名标识：未命中身份规则、提取值非法（非字符串 / 空串）或超长时的缺省值。
+    // 匿名也是合法标识值，参与聚合与细分统计（所有匿名流量聚为同一分组），不表示「无值」。
+    IdentityAnonymous = "anonymous"
+    // IdentityMaxLength 标识值允许的最大长度（按字节计，与 ClickHouse String 列及事件命中明细
+    // VARCHAR(255) 的口径一致）。超过该长度的取值按匿名处理，由最外层在写入前判定。
+    IdentityMaxLength = 255
+)
+```
+
 <a name="MarshalTagRules"></a>
 ## func [MarshalTagRules](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/base.go#L144>)
 
@@ -228,7 +245,7 @@ func MarshalTagRules(rules map[string][]uint) (datatypes.JSON, error)
 MarshalTagRules 把「标签 → 规则 ID 集合」编码为存储用的 JSON 文本。 空集合返回 nil，避免在列里写入无意义的 "\{\}"；规则 ID 由调用方保证去重排序。 编码失败返回错误，由调用方决定中断写入还是按无归属降级。
 
 <a name="NewHttp2Headers"></a>
-## func [NewHttp2Headers](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L259>)
+## func [NewHttp2Headers](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L262>)
 
 ```go
 func NewHttp2Headers(headers map[string][]string) *serializer.Crypto
@@ -239,7 +256,7 @@ NewHttp2Headers 把头/尾字段序列化为 JSON 文本并加密存储。
 序列化形态为 map\[string\]\[\]string：同名头折叠为取值数组，调用方与前端都无需 再把数组对转换成字典；空值写库时明文为空串，由序列化器按空值处理， 避免为「无头/无尾」的绝大多数行写入无意义的加密块。
 
 <a name="NewHttp2Settings"></a>
-## func [NewHttp2Settings](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L274>)
+## func [NewHttp2Settings](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L277>)
 
 ```go
 func NewHttp2Settings(settings map[string][]uint32) string
@@ -915,7 +932,7 @@ type Http2RequestBody struct {
 ```
 
 <a name="NewHttp2RequestBody"></a>
-### func [NewHttp2RequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L292-L299>)
+### func [NewHttp2RequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L295-L302>)
 
 ```go
 func NewHttp2RequestBody(ctx context.Context, client *s3.S3Client, body []byte, length int64, skipped bool, tenant string) (*Http2RequestBody, error)
@@ -965,7 +982,7 @@ type Http2ResponseBody struct {
 ```
 
 <a name="NewHttp2ResponseBody"></a>
-### func [NewHttp2ResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L326-L333>)
+### func [NewHttp2ResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L329-L336>)
 
 ```go
 func NewHttp2ResponseBody(ctx context.Context, client *s3.S3Client, body []byte, length int64, skipped bool, tenant string) (*Http2ResponseBody, error)
@@ -1032,7 +1049,7 @@ type Http2Timing struct {
 ```
 
 <a name="NewHttp2Timing"></a>
-### func [NewHttp2Timing](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L227>)
+### func [NewHttp2Timing](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L230>)
 
 ```go
 func NewHttp2Timing(reqStart, reqEnd, rspStart, rspEnd time.Time, valid bool) Http2Timing
@@ -1041,7 +1058,7 @@ func NewHttp2Timing(reqStart, reqEnd, rspStart, rspEnd time.Time, valid bool) Ht
 NewHttp2Timing 依据 h2 流的四个帧级时间戳推导请求/响应耗时、TTFB 与事务总耗时。 口径与 NewHttpTiming 一致：valid 为 false 时四个耗时字段留 0 并由 TimingValid 标记为不可用； 时间戳为零值或差值为负时对应耗时记 0，负值不落库。
 
 <a name="Http2Transport"></a>
-## type [Http2Transport](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L190-L217>)
+## type [Http2Transport](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L191-L220>)
 
 Http2Transport 表示明文 HTTP/2（h2c）一条流的完整落库模型，对应 http2\_transports 表。
 
@@ -1058,6 +1075,7 @@ Http2Transport 表示明文 HTTP/2（h2c）一条流的完整落库模型，对�
 - Http2Timing: 帧级时序与派生耗时
 - Http2FrameStats: 帧统计与 SETTINGS 摘要
 - ApiMeta: API 归属（由 API 识别阶段回填）
+- IdentityMeta: 客户端 / 用户标识（由身份识别阶段回填）
 - TcpFingerprint: TCP 被动指纹
 - TagsMeta: 风险标签（由标签识别阶段回填）
 
@@ -1085,6 +1103,8 @@ type Http2Transport struct {
     Http2FrameStats
     // ApiMeta API 识别结果
     ApiMeta
+    // IdentityMeta 客户端 / 用户标识
+    IdentityMeta
     // TcpFingerprint TCP 被动指纹信息
     TcpFingerprint
     // TagsMeta 风险标签元数据
@@ -1093,7 +1113,7 @@ type Http2Transport struct {
 ```
 
 <a name="Http2Transport.TableName"></a>
-### func \(\*Http2Transport\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L220>)
+### func \(\*Http2Transport\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L223>)
 
 ```go
 func (m *Http2Transport) TableName() string
@@ -1756,7 +1776,7 @@ func NewHttpTiming(clientStart, clientEnd, serverStart, serverEnd time.Time, val
 NewHttpTiming 依据客户端/服务端方向的起止时间戳推导请求/响应耗时、TTFB 与事务总耗时。 valid 为 false（任一侧时间戳无法定位）时只保留请求起始时刻，四个耗时字段留 0 并由 TimingValid 标记为不可用；时间戳为零值或差值为负时对应耗时记 0。
 
 <a name="HttpTransport"></a>
-## type [HttpTransport](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1470-L1507>)
+## type [HttpTransport](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1471-L1510>)
 
 HttpTransport 表示HTTP传输层信息 完整的HTTP传输数据模型，组合了所有HTTP相关的元数据和内容信息 该结构体对应数据库中的http\_transport表，用于存储完整的HTTP会话数据
 
@@ -1777,6 +1797,7 @@ HttpTransport 表示HTTP传输层信息 完整的HTTP传输数据模型，组合
 - HttpExtraHeaders: 宽表未覆盖的剩余请求/响应头，以 JSON 对象全量留存
 - HttpFingerprint: Http指纹信息，包含浏览器、服务端与设备类别猜测
 - ApiMeta: API 识别结果，包含 API 归属与识别所依据的树批次
+- IdentityMeta: 客户端 / 用户标识，包含身份规则提取的 client\_id 与 user\_id
 - AppTailer: 应用层尾部信息，包含双向消费字节数与载荷偏移
 - TagsMeta: 风险标签元数据
 
@@ -1821,6 +1842,8 @@ type HttpTransport struct {
     HttpFingerprint
     // ApiMeta API 识别结果
     ApiMeta
+    // IdentityMeta 客户端 / 用户标识
+    IdentityMeta
     // AppTailer 应用层尾部信息
     AppTailer
     // TagsMeta 风险标签元数据
@@ -1829,7 +1852,7 @@ type HttpTransport struct {
 ```
 
 <a name="HttpTransport.TableName"></a>
-### func \(\*HttpTransport\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1510>)
+### func \(\*HttpTransport\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1513>)
 
 ```go
 func (m *HttpTransport) TableName() string
@@ -2625,6 +2648,20 @@ ipv6 - gopacket的IPv6Routing指针
 
 ```
 *IPv6Routing - 转换后的路由头部结构指针
+```
+
+<a name="IdentityMeta"></a>
+## type [IdentityMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/identity.go#L20-L25>)
+
+IdentityMeta 表示 HTTP 流量的客户端 / 用户标识，落在 http\_transports / http2\_transports 上。 两列恒非空：未命中身份规则时由写入方直接赋 IdentityAnonymous，ClickHouse 侧由 CHECK 约束 拒绝空串。
+
+```go
+type IdentityMeta struct {
+    // ClientID 客户端唯一标识（如客户端指纹、设备号或账号），未命中身份规则时为 anonymous
+    ClientID string `gorm:"column:client_id;type:String CODEC(ZSTD(3))" json:"clientId"`
+    // UserID 用户唯一标识（如登录用户 ID），未命中身份规则时为 anonymous
+    UserID string `gorm:"column:user_id;type:String CODEC(ZSTD(3))" json:"userId"`
+}
 ```
 
 <a name="LLCHeaders"></a>

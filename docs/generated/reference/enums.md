@@ -754,8 +754,18 @@
 | Key | 存储值 | 展示名 |
 | --- | --- | --- |
 | `api` | `api` | API 路径 |
+| `clientId` | `clientId` | 客户端标识 |
 | `fpTcpClientSig` | `fpTcpClientSig` | 客户端指纹签名 |
 | `fpTcpServerSig` | `fpTcpServerSig` | 服务端指纹签名 |
+| `userId` | `userId` | 用户标识 |
+
+## tagRuleKind
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `tag` | `tag` | 标签规则 |
+| `client_identity` | `client_identity` | 客户端标识规则 |
+| `user_identity` | `user_identity` | 用户标识规则 |
 
 ## tagRuleModel
 

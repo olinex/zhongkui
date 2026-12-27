@@ -10,6 +10,7 @@ import (
 
 	apithttp "zhongkuisec.com/zhongkui/internal/domain/apitree/http"
 	"zhongkuisec.com/zhongkui/internal/domain/tagengine"
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/models/api"
 	"zhongkuisec.com/zhongkui/internal/models/network"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
@@ -18,6 +19,7 @@ import (
 )
 
 // newStoredTransport 构造一条可落库的 HTTP 流量（含合法 IP、必要时间字段）。
+// 响应 HTTP 版本与标识列带非空约束，未识别的流量统一写入匿名标识。
 func newStoredTransport(at time.Time, path string) *network.HttpTransport {
 	clientIP, _ := serializer.NewIPAddr("192.168.1.100")
 	serverIP, _ := serializer.NewIPAddr("10.0.0.8")
@@ -26,12 +28,13 @@ func newStoredTransport(at time.Time, path string) *network.HttpTransport {
 		BaseMeta:      network.BaseMeta{Tenant: "default", Capture: "capture-a", Version: "1.0", SessionID: serializer.NewHexUUIDv4()},
 		TimestampMeta: network.TimestampMeta{Timestamp: at, CreatedAt: at},
 		TraceMeta:     network.TraceMeta{TraceID: serializer.NewHexUUIDv4()},
+		IdentityMeta:  network.IdentityMeta{ClientID: network.IdentityAnonymous, UserID: network.IdentityAnonymous},
 		HttpBase: network.HttpBase{
 			ClientIP:    *clientIP,
 			ServerIP:    *serverIP,
 			HttpVersion: "HTTP/1.1",
 		},
-		HttpResponseLine:   network.HttpResponseLine{RspStatusCode: 200},
+		HttpResponseLine:   network.HttpResponseLine{RspStatusCode: 200, RspHttpVersion: models.HTTPVersion11},
 		HttpURI:            network.HttpURI{Scheme: "https", Host: "api.example.com", Path: path, Queries: datatypes.JSON("{}")},
 		HttpRequestBody:    network.HttpRequestBody{Method: "GET"},
 		HttpRequestHeaders: network.HttpRequestHeaders{ReqHdrUserAgent: "curl/8.0"},
@@ -97,25 +100,39 @@ func TestApiIdentificationEndToEnd(t *testing.T) {
 		recognized.ApiBatch = result.Batch
 		So(raw.Create(recognized).Error, ShouldBeNil)
 
+		// 再落一条同 API、同标签的流量：阈值必须为正且严格大于才计命中，
+		// 窗口内需要至少两条命中记录才能在阈值 1 下触发事件
+		repeated := newStoredTransport(now, "/users/123")
+		repeated.Tags = []string{"A", "B"}
+		repeated.ApiID = recognized.ApiID
+		repeated.Api = recognized.Api
+		repeated.ApiConfidence = recognized.ApiConfidence
+		repeated.ApiBatch = recognized.ApiBatch
+		So(raw.Create(repeated).Error, ShouldBeNil)
+
 		// 4. 标签组合 + 窗口统计以 API 为聚合维度识别风险
-		conds := []tagengine.DetectionCondition{{
-			RuleID:        1,
-			RuleName:      "api-risk",
-			MatchAll:      false,
-			ConditionID:   10,
-			ConditionName: "api risky path",
-			Tenant:        "default",
-			Dimension:     "api",
-			Window:        serializer.DurationNS(30 * time.Minute),
-			Threshold:     0,
-			Expression:    "A AND B",
+		rules := []tagengine.DetectionRule{{
+			Tenant:   "default",
+			RuleID:   1,
+			RuleName: "api-risk",
+			Subject: tagengine.DetectionSubject{
+				Model:     models.TaggableModelKeyHttpTransport,
+				Dimension: models.DimensionAPI,
+			},
+			Conditions: []tagengine.DetectionCondition{{
+				ConditionID:   10,
+				ConditionName: "api risky path",
+				Window:        serializer.DurationNS(30 * time.Minute),
+				Threshold:     1,
+				Expression:    "A AND B",
+			}},
 		}}
-		events, err := tagengine.Detect(ctx, raw, conds, time.Now().UTC())
+		events, err := tagengine.Detect(ctx, raw, rules, time.Now().UTC())
 		So(err, ShouldBeNil)
 		So(events, ShouldHaveLength, 1)
 		So(events[0].Hits, ShouldHaveLength, 1)
 		So(events[0].Hits[0].Item, ShouldEqual, "GET "+result.Api)
-		So(events[0].Hits[0].Count, ShouldBeGreaterThanOrEqualTo, uint64(1))
+		So(events[0].Hits[0].Count, ShouldBeGreaterThan, uint64(1))
 		So(events[0].Hits[0].IDs, ShouldContain, recognized.ID)
 	})
 }

@@ -172,6 +172,8 @@ func insertHttpTransportRow(rawDB *database.DB, id serializer.HexUUID, tenant st
 		BaseMeta:      network.BaseMeta{Tenant: tenant, Capture: "capture-a", Version: "1.0", SessionID: serializer.NewHexUUIDv4()},
 		TimestampMeta: network.TimestampMeta{Timestamp: at, CreatedAt: at},
 		TraceMeta:     network.TraceMeta{TraceID: serializer.NewHexUUIDv4()},
+		// 标识列带非空 CHECK：未识别的流量按匿名标识落库
+		IdentityMeta: network.IdentityMeta{ClientID: network.IdentityAnonymous, UserID: network.IdentityAnonymous},
 		HttpBase: network.HttpBase{
 			ClientIP:    *clientIP,
 			ServerIP:    *serverIP,
@@ -333,6 +335,9 @@ func TestHttpTransportTenantIsolation(t *testing.T) {
 			So(total, ShouldEqual, 1)
 			So(items, ShouldHaveLength, 1)
 			So(items[0]["tenant"], ShouldEqual, "tenant-a")
+			// 标识列随流量输出：种子数据未命中身份规则，取值为匿名标识
+			So(items[0]["clientId"], ShouldEqual, network.IdentityAnonymous)
+			So(items[0]["userId"], ShouldEqual, network.IdentityAnonymous)
 		})
 
 		Convey("HTTP 详情伪造 tenant 命中不到他租户数据", func() {
@@ -349,6 +354,9 @@ func TestHttpTransportTenantIsolation(t *testing.T) {
 			}
 			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
 			So(resp.Data["tenant"], ShouldEqual, "tenant-a")
+			// 详情同样输出标识列
+			So(resp.Data["clientId"], ShouldEqual, network.IdentityAnonymous)
+			So(resp.Data["userId"], ShouldEqual, network.IdentityAnonymous)
 		})
 
 		Convey("网络堆栈列表同样按中间件租户隔离", func() {

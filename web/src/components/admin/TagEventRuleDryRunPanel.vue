@@ -4,13 +4,25 @@
       <v-progress-linear indeterminate color="primary" class="mt-1" />
     </div>
     <div v-else-if="result" class="dry-run-body">
-      <!-- 规则概要：名称 / 匹配策略 / 检测时间 -->
+      <!-- 规则概要：名称 / 主体 / 匹配策略 / 检测时间 -->
       <div class="result-block">
         <div class="result-label zk-label-caps">{{ $t("title.dryRunSummary") }}</div>
         <div class="summary-grid zk-panel--subtle">
           <div class="summary-item">
             <span class="zk-hint">{{ $t("model.tagEventRule.field.name") }}</span>
             <span>{{ result.ruleName || $t("model.__base.value.blank") }}</span>
+          </div>
+          <div class="summary-item">
+            <span class="zk-hint">{{ $t("model.tagEventRule.field.model") }}</span>
+            <span>{{ subjectModelLabel }}</span>
+          </div>
+          <div class="summary-item">
+            <span class="zk-hint">{{ $t("model.tagEventRule.field.dimension") }}</span>
+            <span>{{ subjectDimensionLabel }}</span>
+          </div>
+          <div class="summary-item">
+            <span class="zk-hint">{{ $t("model.tagEventRule.field.item") }}</span>
+            <span>{{ props.subject.item || $t("model.tagEventRule.content.itemUnlimited") }}</span>
           </div>
           <div class="summary-item">
             <span class="zk-hint">{{ $t("model.tagEventRule.field.matchAll") }}</span>
@@ -26,22 +38,25 @@
           </div>
         </div>
       </div>
-      <!-- 检测事件：命中则逐事件展开，未命中提示到头了 -->
+      <!-- 检测事件：按主体实例逐条展开（同一实例内命中的条件汇总为一条事件） -->
       <div class="result-block">
         <div class="result-label zk-label-caps">{{ $t("title.dryRunEvents") }}</div>
         <v-expansion-panels v-if="result.events?.length">
-          <v-expansion-panel v-for="ev in result.events" :key="`${ev.ruleID}-${ev.detectedAt}`">
+          <v-expansion-panel v-for="(ev, idx) in result.events" :key="`${ev.ruleID}-${idx}`">
             <expansion-panel-title
               icon="mdi-check-circle-outline"
               color="success"
-              :title="ev.ruleName"
-              :subtitle="$t('title.dryRunEventHits', { count: ev.hits.length })"
+              :title="eventSubjectText(ev)"
+              :subtitle="eventIdentityText(ev)"
             >
               <template #actions>
                 <span class="event-time zk-hint">
                   <v-icon size="x-small" class="me-1">mdi-clock-outline</v-icon>
                   {{ localeDatetimeFormat(DateTime.fromISO(ev.detectedAt)) }}
                 </span>
+                <v-chip size="x-small" class="ms-2">
+                  {{ $t("title.dryRunEventHits", { count: ev.hits.length }) }}
+                </v-chip>
               </template>
             </expansion-panel-title>
             <v-expansion-panel-text>
@@ -52,13 +67,6 @@
                   </template>
                   <template #title>
                     <span class="zk-editor-title">{{ hit.conditionName }}</span>
-                  </template>
-                  <template #subtitle>
-                    <span class="zk-hint">
-                      {{ hit.model }}
-                      {{ hit.dimension ? ` / ${hit.dimension}` : "" }}
-                      {{ hit.item ? ` / ${hit.item}` : "" }}
-                    </span>
                   </template>
                   <template #append>
                     <span class="zk-metric">{{ hit.count }}/{{ hit.threshold }}</span>
@@ -79,22 +87,25 @@
 
 <script setup lang="ts" name="tag-event-rule-dry-run-panel">
 // TagEventRuleDryRunPanel 标签事件规则试运行结果面板
-// 供创建/修改对话框内的「运行」按钮调用：读取表单当前草稿（规则名/全匹配/条件），
-// 调用后端 dry-run 接口，按「规则概要 + 检测事件」两分区展示检测结果。
+// 供创建/修改对话框内的「运行」按钮调用：读取表单当前草稿（规则名 / 主体 / 全匹配 / 条件集合），
+// 调用后端 dry-run 接口，按「规则概要 + 主体实例事件」两分区展示检测结果。
 import { DateTime } from "luxon";
 
 import { tagEventRuleDryRun } from "@/apis/tagEvent";
 import { getResponse } from "@/apis/base";
-import type { TagEventRuleConditionIn } from "@/apis/@types/admin";
+import type { TagEventRuleConditionIn, TagEventRuleSubjectIn } from "@/apis/@types/admin";
 import { useAppStore } from "@/stores/app";
-import { localeDatetimeFormat, localDurationFormat } from "@/utils/i18n";
-import type { TagEventRuleDryRunOut } from "@/pages/[language]/tag-event/@types";
+import { EnumClass, enumLabelOf } from "@/utils/enums";
+import i18n, { localeDatetimeFormat, localDurationFormat } from "@/utils/i18n";
+import type { TagEventOut, TagEventRuleDryRunOut } from "@/pages/[language]/tag-event/@types";
 
 const props = defineProps<{
   /** 规则名（草稿阶段可为空，后端兜底） */
   ruleName: string;
   /** 是否全条件匹配 */
   matchAll: boolean;
+  /** 规则主体（模型 / 维度 / 维度值 / 两个标识细分开关），与条件集合一起决定检测口径 */
+  subject: TagEventRuleSubjectIn;
   /** 当前表单条件草稿（含各条件的启用状态） */
   conditions: TagEventRuleConditionIn[];
 }>();
@@ -102,6 +113,47 @@ const props = defineProps<{
 const appStore = useAppStore();
 const loading = ref(false);
 const result = ref<TagEventRuleDryRunOut | null>(null);
+
+// 主体展示名：模型与维度经枚举类按当前语言翻译，未缓存时回退为原始取值
+const subjectModelLabel = computed((): string =>
+  props.subject.model
+    ? enumLabelOf(EnumClass.tagRuleModel, props.subject.model)
+    : i18n.global.t("model.__base.value.blank"),
+);
+
+const subjectDimensionLabel = computed((): string =>
+  props.subject.dimension
+    ? enumLabelOf(EnumClass.tagEventDimension, props.subject.dimension)
+    : i18n.global.t("model.__base.value.blank"),
+);
+
+// eventSubjectText 单个事件的实例标识：主体（模型 / 维度 / 维度值）在同一事件内一致，
+// 取首条命中明细即可，避免逐条命中重复展示主体
+const eventSubjectText = (ev: TagEventOut): string => {
+  const hit = ev.hits[0];
+  if (!hit) {
+    return ev.ruleName;
+  }
+  const parts = [
+    enumLabelOf(EnumClass.tagRuleModel, hit.model),
+    enumLabelOf(EnumClass.tagEventDimension, hit.dimension),
+  ];
+  if (hit.item) {
+    parts.push(hit.item);
+  }
+  return parts.join(" / ");
+};
+
+// eventIdentityText 事件的标识轴取值：标识恒非空，未参与细分或未提取到时为 anonymous
+const eventIdentityText = (ev: TagEventOut): string => {
+  const hit = ev.hits[0];
+  if (!hit) {
+    return "";
+  }
+  return `${i18n.global.t("model.tagEventRecordHit.field.clientId")}: ${hit.clientId} · ${i18n.global.t(
+    "model.tagEventRecordHit.field.userId",
+  )}: ${hit.userId}`;
+};
 
 const run = async (): Promise<void> => {
   if (props.conditions.length === 0) {
@@ -116,6 +168,7 @@ const run = async (): Promise<void> => {
         matchAll: props.matchAll,
         // dry-run 模拟检测与规则启用状态无关，固定按启用执行
         enabled: true,
+        ...props.subject,
         conditions: props.conditions,
       }),
       async (rsp) => {

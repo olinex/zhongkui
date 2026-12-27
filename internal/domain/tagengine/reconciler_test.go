@@ -90,15 +90,15 @@ func TestReconcile(t *testing.T) {
 			tenantTags, err := engine.Recognize(ctx, &reconcileModel{Tenant: "tenant-b", Method: "GET"})
 			So(err, ShouldBeNil)
 			So(tenantTags, ShouldResemble, []string{"tenant-old"})
-			So(cacheHas(engine, "default", targetType), ShouldBeTrue)
-			So(cacheHas(engine, "tenant-b", targetType), ShouldBeTrue)
+			So(cacheHas(engine, "default", targetType, models.TagRuleKindTag), ShouldBeTrue)
+			So(cacheHas(engine, "tenant-b", targetType, models.TagRuleKindTag), ShouldBeTrue)
 		}
 
 		Convey("空键失效全部分组缓存", func() {
 			warm()
 			So(engine.Reconcile(ctx, ""), ShouldBeNil)
-			So(cacheHas(engine, "default", targetType), ShouldBeFalse)
-			So(cacheHas(engine, "tenant-b", targetType), ShouldBeFalse)
+			So(cacheHas(engine, "default", targetType, models.TagRuleKindTag), ShouldBeFalse)
+			So(cacheHas(engine, "tenant-b", targetType, models.TagRuleKindTag), ShouldBeFalse)
 		})
 
 		Convey("精准键仅失效对应分组并重新加载最新规则", func() {
@@ -119,8 +119,8 @@ tags contains "new" if {
 			So(engine.Reconcile(ctx, ChangeKey("default", models.TaggableModelKey(targetType))), ShouldBeNil)
 
 			// 仅 default 组缓存被失效，tenant-b 组缓存保持（识别会重新填缓存，故先断言再识别）
-			So(cacheHas(engine, "default", targetType), ShouldBeFalse)
-			So(cacheHas(engine, "tenant-b", targetType), ShouldBeTrue)
+			So(cacheHas(engine, "default", targetType, models.TagRuleKindTag), ShouldBeFalse)
+			So(cacheHas(engine, "tenant-b", targetType, models.TagRuleKindTag), ShouldBeTrue)
 
 			fresh, err := engine.Recognize(ctx, &reconcileModel{Tenant: "default", Method: "GET"})
 			So(err, ShouldBeNil)
@@ -135,15 +135,15 @@ tags contains "new" if {
 		Convey("键无法解析时回退全量失效且不返回错误", func() {
 			warm()
 			So(engine.Reconcile(ctx, "not-a-change-key"), ShouldBeNil)
-			So(cacheHas(engine, "default", targetType), ShouldBeFalse)
-			So(cacheHas(engine, "tenant-b", targetType), ShouldBeFalse)
+			So(cacheHas(engine, "default", targetType, models.TagRuleKindTag), ShouldBeFalse)
+			So(cacheHas(engine, "tenant-b", targetType, models.TagRuleKindTag), ShouldBeFalse)
 		})
 	})
 }
 
-// cacheHas 检查引擎缓存中是否存在指定租户下的分组。
-func cacheHas(engine *Engine, tenant, targetType string) bool {
-	_, ok := engine.cache.Load(groupKey(tenant, models.ModelKey(targetType)))
+// cacheHas 检查引擎缓存中是否存在指定租户、模型与规则类别的分组。
+func cacheHas(engine *Engine, tenant, targetType string, kind models.TagRuleKind) bool {
+	_, ok := engine.cache.Load(groupKey(tenant, models.ModelKey(targetType), kind))
 	return ok
 }
 

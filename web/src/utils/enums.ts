@@ -15,6 +15,8 @@ export const EnumClass = {
   datasourceType: "datasourceType",
   datasourceStruct: "datasourceStruct",
   tagRuleModel: "tagRuleModel",
+  // 标签规则类别（归属 internal/models）：tag / client_identity / user_identity
+  tagRuleKind: "tagRuleKind",
   tagEventDimension: "tagEventDimension",
   templateScope: "templateScope",
   notificationSource: "notificationSource",

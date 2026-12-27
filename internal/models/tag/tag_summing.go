@@ -18,8 +18,9 @@ import (
 //   - minute: 按分钟对齐的时间窗口
 //   - model:  目标模型类型键（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport），
 //     标识标签由哪个模型的识别规则产出，与 TagRule.Model 取值一致
-//   - dimension: 标签维度类型（如 "fpTcpClientSig"、"fpTcpServerSig"）
-//   - item:      标签维度类型对应的具体值（如指纹签名串）
+//   - dimension: 标签维度类型（如 "fpTcpClientSig"、"fpTcpServerSig"、"api"、"clientId"、"userId"）
+//   - item:      标签维度类型对应的具体值（如指纹签名串、用户标识值）
+//   - client_id / user_id: 命中记录的客户端 / 用户标识，供按标识细分统计（未细分时仅作为透传列）
 //   - tags:   风险标签组合（去重排序后的标签数组）
 //
 // 聚合指标:
@@ -39,10 +40,17 @@ type TagSumming struct {
 	// Model 可打标模型键，标识标签由哪个模型的识别规则产出（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport），
 	// 取值来自 models.TaggableModelKey 子集
 	Model models.TaggableModelKey `gorm:"type:String CODEC(ZSTD(3))" json:"model"`
-	// Dimension 标签维度类型，标识标签命中的指纹维度（如 "fpTcpClientSig"、"fpTcpServerSig"）
+	// Dimension 标签维度类型，标识标签命中的维度（如 "fpTcpClientSig"、"fpTcpServerSig"、"api"、
+	// "clientId"、"userId"）
 	Dimension models.Dimension `gorm:"type:String CODEC(ZSTD(3))" json:"dimension"`
-	// Item 标签维度类型对应的具体值（如具体的指纹签名串）
+	// Item 标签维度类型对应的具体值（如具体的指纹签名串、标识值）
 	Item string `gorm:"type:String CODEC(ZSTD(3))" json:"item"`
+	// ClientID 命中记录的客户端标识（anonymous 或提取值），
+	// 供标签事件条件按客户端标识细分统计；聚合键的一部分
+	ClientID string `gorm:"column:client_id;type:String CODEC(ZSTD(3))" json:"clientId"`
+	// UserID 命中记录的用户标识（anonymous 或提取值），
+	// 供标签事件条件按用户标识细分统计；聚合键的一部分
+	UserID string `gorm:"column:user_id;type:String CODEC(ZSTD(3))" json:"userId"`
 	// Cnt 命中次数，SummingMergeTree 引擎会自动对相同排序键的 cnt 值求和
 	Cnt uint `gorm:"type:UInt32" json:"cnt"`
 	// IDs 该聚合分组对应的原始记录 ID 列表（如 http_transports.id）。

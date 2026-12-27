@@ -27,12 +27,15 @@ func insertTransport(rawDB *database.DB, tenant, api string, tags []string, at t
 		BaseMeta:      network.BaseMeta{Tenant: tenant, Capture: "capture-a", Version: "1.0", SessionID: serializer.NewHexUUIDv4()},
 		TimestampMeta: network.TimestampMeta{Timestamp: at, CreatedAt: at},
 		TraceMeta:     network.TraceMeta{TraceID: serializer.NewHexUUIDv4()},
+		// 标识列带非空 CHECK：未识别标识的流量按匿名落库
+		IdentityMeta: network.IdentityMeta{ClientID: network.IdentityAnonymous, UserID: network.IdentityAnonymous},
 		HttpBase: network.HttpBase{
 			ClientIP:    *clientIP,
 			ServerIP:    *serverIP,
 			HttpVersion: "HTTP/1.1",
 		},
-		HttpResponseLine: network.HttpResponseLine{RspStatusCode: 200},
+		// rsp_http_version 带非空 CHECK，必须显式填充
+		HttpResponseLine: network.HttpResponseLine{RspStatusCode: 200, RspHttpVersion: "HTTP/1.1"},
 		HttpURI: network.HttpURI{
 			Scheme:  "https",
 			Host:    "api.example.com",

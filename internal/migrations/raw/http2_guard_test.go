@@ -263,7 +263,7 @@ func TestHttp2TagSummingsMVExists(t *testing.T) {
 		"toStartOfMinute(timestamp) AS minute",
 		"arraySort(arrayDistinct(tags)) AS tags",
 		"WHERE length(tags) > 0",
-		"GROUP BY tenant, minute, model, dimension, item, tags",
+		"GROUP BY tenant, minute, model, dimension, item, client_id, user_id, tags",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("http2_transports_2_tag_summings_mv 缺少 %q", want)
@@ -283,7 +283,8 @@ func TestHttp2TagSummingsMVModel(t *testing.T) {
 	}
 }
 
-// TestHttp2TagSummingsMVDimensions 校验维度展开与 h1 视图一致：两个指纹签名维度与 API 维度（方法 + 空格 + 模板）。
+// TestHttp2TagSummingsMVDimensions 校验维度展开与 h1 视图一致：两个指纹签名维度、API 维度（方法 + 空格 + 模板）
+// 与两个标识维度（clientId / userId，取值即流量上的标识列）。
 func TestHttp2TagSummingsMVDimensions(t *testing.T) {
 	body := materializedViewBody(t, "http2_transports_2_tag_summings_mv")
 	for _, want := range []string{
@@ -291,6 +292,8 @@ func TestHttp2TagSummingsMVDimensions(t *testing.T) {
 		"('fpTcpClientSig', fp_tcp_client_sig)",
 		"('fpTcpServerSig', fp_tcp_server_sig)",
 		"('api', if(api = '', '', concat(method, ' ', api)))",
+		"('clientId', client_id)",
+		"('userId', user_id)",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("http2_transports_2_tag_summings_mv 缺少维度展开 %q", want)

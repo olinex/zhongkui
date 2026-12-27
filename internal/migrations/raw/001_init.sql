@@ -862,11 +862,15 @@ CREATE TABLE IF NOT EXISTS http_transports (
 	api String COMMENT 'the API path template (with endpoint) the transport is recognized as, empty when not recognized' CODEC(ZSTD(3)),
 	api_confidence Float64 COMMENT 'the recognition confidence between 0 and 1, 0 when not recognized' CODEC(ZSTD(3)),
 	api_batch UInt32 COMMENT 'the API tree batch used by the recognition, for correlation with http_api_nodes and http_api_meta' CODEC(ZSTD(3)),
+	client_id String COMMENT 'the client identity extracted by the tenant identity rules, anonymous when not identified' CODEC(ZSTD(3)),
+	user_id String COMMENT 'the user identity extracted by the tenant identity rules, anonymous when not identified' CODEC(ZSTD(3)),
 	tags Array(String) COMMENT 'the deduplicated and sorted risk tags of the transport',
 	tag_rules String COMMENT 'the tag rule provenance of the transport: tag -> rule ids, stored as a JSON text' CODEC(ZSTD(3)),
 	CONSTRAINT ck_http_transports_http_version_not_empty CHECK http_version != '',
 	CONSTRAINT ck_http_transports_rsp_http_version_not_empty CHECK rsp_http_version != '',
 	CONSTRAINT ck_http_transports_method_not_empty CHECK method != '',
+	CONSTRAINT ck_http_transports_client_id_not_empty CHECK client_id != '',
+	CONSTRAINT ck_http_transports_user_id_not_empty CHECK user_id != '',
 	INDEX idx_http_transports_id id TYPE bloom_filter(0.01) GRANULARITY 4,
 	INDEX idx_http_transports_client_ip client_ip TYPE bloom_filter(0.02) GRANULARITY 4,
 	INDEX idx_http_transports_server_ip server_ip TYPE bloom_filter(0.02) GRANULARITY 4,
@@ -957,6 +961,8 @@ CREATE TABLE IF NOT EXISTS http2_transports (
 	api String COMMENT 'the API path template (with endpoint) the stream is recognized as, empty when not recognized' CODEC(ZSTD(3)),
 	api_confidence Float64 COMMENT 'the recognition confidence between 0 and 1, 0 when not recognized' CODEC(ZSTD(3)),
 	api_batch UInt32 COMMENT 'the API tree batch used by the recognition, for correlation with http_api_nodes and http_api_meta' CODEC(ZSTD(3)),
+	client_id String COMMENT 'the client identity extracted by the tenant identity rules, anonymous when not identified' CODEC(ZSTD(3)),
+	user_id String COMMENT 'the user identity extracted by the tenant identity rules, anonymous when not identified' CODEC(ZSTD(3)),
 	fp_tcp_client_os String COMMENT 'the passive fingerprint guessed OS of the TCP client' CODEC(ZSTD(3)),
 	fp_tcp_client_os_quality Float64 COMMENT 'the match quality of the client OS fingerprint' CODEC(ZSTD(3)),
 	fp_tcp_client_sig String COMMENT 'the passive fingerprint signature of the TCP client' CODEC(ZSTD(3)),
@@ -968,6 +974,8 @@ CREATE TABLE IF NOT EXISTS http2_transports (
 	tag_rules String COMMENT 'the tag rule provenance of the stream: tag -> rule ids, stored as a JSON text' CODEC(ZSTD(3)),
 	INDEX idx_http2_transports_id id TYPE bloom_filter(0.01) GRANULARITY 4,
 	CONSTRAINT ck_http2_transports_method_not_empty CHECK method != '',
+	CONSTRAINT ck_http2_transports_client_id_not_empty CHECK client_id != '',
+	CONSTRAINT ck_http2_transports_user_id_not_empty CHECK user_id != '',
 	INDEX idx_http2_transports_client_ip client_ip TYPE bloom_filter(0.02) GRANULARITY 4,
 	INDEX idx_http2_transports_server_ip server_ip TYPE bloom_filter(0.02) GRANULARITY 4,
 	INDEX idx_http2_transports_tcp_stream_id tcp_stream_id TYPE bloom_filter(0.01) GRANULARITY 4,
@@ -1048,24 +1056,33 @@ CREATE TABLE IF NOT EXISTS tag_summings (
 	model String COMMENT 'the target model type key of the tags, e.g. zhongkuisec.com/zhongkui/internal/models/network.HttpTransport' CODEC(ZSTD(3)),
 	dimension String COMMENT 'the tag dimension type, e.g. fpTcpClientSig' CODEC(ZSTD(3)),
 	item String COMMENT 'the concrete value of the tag dimension' CODEC(ZSTD(3)),
+	client_id String COMMENT 'the client identity of the aggregation group, anonymous when the transport was not identified' CODEC(ZSTD(3)),
+	user_id String COMMENT 'the user identity of the aggregation group, anonymous when the transport was not identified' CODEC(ZSTD(3)),
 	tags Array(String) COMMENT 'the deduplicated and sorted tag array of the aggregation',
 	tag_rules String COMMENT 'reserved for the shared tags column group; always empty for summaries' CODEC(ZSTD(3)),
 	cnt UInt32 COMMENT 'the hit count of the tags, summed by SummingMergeTree',
 	ids Array(UUID) COMMENT 'the record id list of the aggregation group, collected by the materialized view via groupArray(id), concatenated on SummingMergeTree merges',
 	CONSTRAINT ck_tag_summings_model_not_empty CHECK model != '',
-	CONSTRAINT ck_tag_summings_dimension_not_empty CHECK dimension != ''
+	CONSTRAINT ck_tag_summings_dimension_not_empty CHECK dimension != '',
+	CONSTRAINT ck_tag_summings_client_id_not_empty CHECK client_id != '',
+	CONSTRAINT ck_tag_summings_user_id_not_empty CHECK user_id != ''
 ) ENGINE = SummingMergeTree()
-ORDER BY (tenant, minute, model, dimension, item, tags)
+ORDER BY (tenant, minute, model, dimension, item, client_id, user_id, tags)
 PARTITION BY toDate(minute)
 TTL toDateTime(minute) + INTERVAL 30 DAY DELETE;
 
--- Tag aggregation materialized view: aggregates HttpTransport tag hit counts by tenant + minute + target model + dimension + value + tag combination
+-- Tag aggregation materialized view: aggregates HttpTransport tag hit counts by tenant + minute + target model + dimension + value + client identity + user identity + tag combination
 -- tenant is passed through from http_transports.tenant to isolate tenant aggregations
--- dimension/item are expanded from the client/server fingerprint columns and the API recognition result: dimension is the
--- camelCase field identifier (fpTcpClientSig/fpTcpServerSig/api, matching the gorm JSON field names), item is the field value
--- (for api the item is the request method concatenated with the API path template, e.g. "GET /api.example.com:443/users/<int>")
+-- dimension/item are expanded from the client/server fingerprint columns, the API recognition result and the identity
+-- columns: dimension is the camelCase field identifier (fpTcpClientSig/fpTcpServerSig/api/clientId/userId, matching the
+-- gorm JSON field names), item is the field value (for api the item is the request method concatenated with the API path
+-- template, e.g. "GET /api.example.com:443/users/<int>"; for clientId / userId the item is the identity value, where the
+-- anonymous fallback groups all unidentified transports into one item)
 -- rows with empty fingerprint values and rows without a recognized API are filtered before the ARRAY JOIN expansion
--- (arrayFilter applies to the tuple array)
+-- (arrayFilter applies to the tuple array); client_id / user_id are never empty (anonymous fallback), so the identity
+-- dimensions always expand
+-- client_id / user_id are also passed through to the target and grouped, so the identity axes stay available for the
+-- event detection sub-grouping (see tag_event_conditions.subdivide_client_id / subdivide_user_id)
 -- rows with no tags after deduplication are excluded to avoid meaningless empty-tag statistics
 -- ids collects the original http_transports IDs under each aggregation group; it has the same length as cnt and is
 -- concatenated during merges, preserving traceability from aggregations back to original records
@@ -1078,6 +1095,8 @@ SELECT
 	'zhongkuisec.com/zhongkui/internal/models/network.HttpTransport' AS model,
 	sig.1 AS dimension,
 	sig.2 AS item,
+	client_id,
+	user_id,
 	arraySort(arrayDistinct(tags)) AS tags,
 	toUInt32(count()) AS cnt,
 	groupArray(id) AS ids
@@ -1085,19 +1104,24 @@ FROM http_transports
 ARRAY JOIN arrayFilter(x -> x.2 != '', [
 	('fpTcpClientSig', fp_tcp_client_sig),
 	('fpTcpServerSig', fp_tcp_server_sig),
-	('api', if(api = '', '', concat(method, ' ', api)))
+	('api', if(api = '', '', concat(method, ' ', api))),
+	('clientId', client_id),
+	('userId', user_id)
 ]) AS sig
 WHERE length(tags) > 0
-GROUP BY tenant, minute, model, dimension, item, tags;
+GROUP BY tenant, minute, model, dimension, item, client_id, user_id, tags;
 
 -- Tag aggregation materialized view for plaintext HTTP/2 streams: same structure as
 -- http_transports_2_tag_summings_mv, differing only in the source table and the model literal
 -- (zhongkuisec.com/zhongkui/internal/models/network.Http2Transport), so h1 and h2 tag hits stay
 -- in separate model groups of tag_summings and never mix in dimension / fingerprint / tag statistics.
--- dimension/item are expanded from the client/server fingerprint columns and the API recognition result:
--- for api the item is the request method concatenated with the API path template (h2 takes method from the
--- :method pseudo header and api from the same recognition result as h1)
+-- dimension/item are expanded from the client/server fingerprint columns, the API recognition result and the identity
+-- columns: for api the item is the request method concatenated with the API path template (h2 takes method from the
+-- :method pseudo header and api from the same recognition result as h1); for clientId / userId the item is the identity
+-- value, where the anonymous fallback groups all unidentified streams into one item
 -- rows with empty fingerprint values and rows without a recognized API are filtered before the ARRAY JOIN expansion
+-- client_id / user_id are also passed through to the target and grouped, so the identity axes stay available for the
+-- event detection sub-grouping
 -- rows with no tags after deduplication are excluded to avoid meaningless empty-tag statistics
 CREATE MATERIALIZED VIEW IF NOT EXISTS http2_transports_2_tag_summings_mv
 TO tag_summings
@@ -1108,6 +1132,8 @@ SELECT
 	'zhongkuisec.com/zhongkui/internal/models/network.Http2Transport' AS model,
 	sig.1 AS dimension,
 	sig.2 AS item,
+	client_id,
+	user_id,
 	arraySort(arrayDistinct(tags)) AS tags,
 	toUInt32(count()) AS cnt,
 	groupArray(id) AS ids
@@ -1115,10 +1141,12 @@ FROM http2_transports
 ARRAY JOIN arrayFilter(x -> x.2 != '', [
 	('fpTcpClientSig', fp_tcp_client_sig),
 	('fpTcpServerSig', fp_tcp_server_sig),
-	('api', if(api = '', '', concat(method, ' ', api)))
+	('api', if(api = '', '', concat(method, ' ', api))),
+	('clientId', client_id),
+	('userId', user_id)
 ]) AS sig
 WHERE length(tags) > 0
-GROUP BY tenant, minute, model, dimension, item, tags;
+GROUP BY tenant, minute, model, dimension, item, client_id, user_id, tags;
 
 -- Generic dimension rollup: daily aggregates of tag_summings for every dimension
 -- (fingerprints, api and future dimensions), retained for 180 days.

@@ -8,8 +8,9 @@
 TagEventRuleVersion 表示标签事件规则的历史版本快照。
 规则内容变更（更新/回滚）前，将当前内容以新版本号快照入库；
 版本号按规则内 1..N 递增，同一规则最多保留 MaxTagEventRuleVersions 条历史版本。
-除规则头字段外，全部条件业务字段以 JSON 文本（Conditions）快照，
-供回滚时重建规则及其条件集合；快照同时记录所属租户，保证数据可溯源与隔离。
+快照只包含规则头字段（名称、描述、match_all、suppress_window）与全部条件业务字段
+（以 JSON 文本 Conditions 存储）：规则主体创建后不可变，故不进入版本快照，
+回滚只恢复规则头与条件集合；快照同时记录所属租户，保证数据可溯源与隔离。
 
 ## 归属域
 
@@ -30,7 +31,7 @@ TagEventRuleVersion 表示标签事件规则的历史版本快照。
 | match_all | BOOLEAN | 是 | - | MatchAll 快照时是否要求规则下所有条件均命中才触发事件；为 false 时任一条件命中即触发 |
 | suppress_window | BIGINT | 是 | - | SuppressWindow 快照时的规则级抑制窗口（纳秒），0 表示不抑制 显式零值必须原样落库，故模型不设 default tag |
 | description | VARCHAR(256) | 是 | - | Description 快照时的规则描述 |
-| conditions | TEXT | 是 | - | Conditions 快照时全部条件业务字段（model/dimension/item/name/window/threshold/expression/enabled/description）的 JSON 文本快照 |
+| conditions | TEXT | 是 | - | Conditions 快照时全部条件业务字段（name/window/threshold/expression/enabled/description）的 JSON 文本快照； 规则主体不可变，不进入快照 |
 
 ## 索引与外键
 

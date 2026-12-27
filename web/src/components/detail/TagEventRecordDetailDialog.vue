@@ -50,6 +50,8 @@
                 <th>{{ $t("model.tagEventRecordHit.field.model") }}</th>
                 <th>{{ $t("model.tagEventRecordHit.field.dimension") }}</th>
                 <th>{{ $t("model.tagEventRecordHit.field.item") }}</th>
+                <th>{{ $t("model.tagEventRecordHit.field.clientId") }}</th>
+                <th>{{ $t("model.tagEventRecordHit.field.userId") }}</th>
                 <th>{{ $t("model.tagEventRecordHit.field.count") }}</th>
                 <th>{{ $t("model.tagEventRecordHit.field.threshold") }}</th>
                 <th>{{ $t("model.tagEventRecordHit.field.window") }}</th>
@@ -62,6 +64,8 @@
                 <td>{{ enumLabelOf(EnumClass.tagRuleModel, hit.model) }}</td>
                 <td>{{ enumLabelOf(EnumClass.tagEventDimension, hit.dimension) }}</td>
                 <td>{{ hit.item }}</td>
+                <td>{{ hit.clientId }}</td>
+                <td>{{ hit.userId }}</td>
                 <td>{{ hit.count }}</td>
                 <td>{{ hit.threshold }}</td>
                 <td>{{ localDurationFormat(hit.window) }}</td>

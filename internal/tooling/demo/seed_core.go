@@ -484,6 +484,7 @@ func (w *coreWriter) writeTagSamples() error {
 }
 
 // writeEventRules 创建标签事件规则及其条件，并记录条件 ID 供命中明细引用。
+// 规则即主体：主体字段写在规则上，条件只写自身字段（名称、窗口、阈值、表达式、启用与描述）。
 func (w *coreWriter) writeEventRules() error {
 	w.eventRules = make([]*tag.TagEventRule, 0, len(w.plan.EventRules))
 	w.conditionIDs = make([][]uint, len(w.plan.EventRules))
@@ -497,6 +498,11 @@ func (w *coreWriter) writeEventRules() error {
 			Name:                plan.Name,
 			Enabled:             plan.Enabled,
 			MatchAll:            plan.MatchAll,
+			Model:               plan.Model,
+			Dimension:           plan.Dimension,
+			Item:                plan.Item,
+			SubdivideClientID:   plan.SubdivideClientID,
+			SubdivideUserID:     plan.SubdivideUserID,
 			NotificationGroupID: &group.ID,
 			SuppressWindow:      serializer.DurationNS(plan.SuppressWindow),
 			Description:         plan.Description,
@@ -507,9 +513,6 @@ func (w *coreWriter) writeEventRules() error {
 		ids := make([]uint, 0, len(plan.Conditions))
 		for _, condition := range plan.Conditions {
 			row := &tag.TagEventCondition{
-				Model:          condition.Model,
-				Dimension:      condition.Dimension,
-				Item:           condition.Item,
 				TagEventRuleID: rule.ID,
 				Name:           condition.Name,
 				Window:         serializer.DurationNS(condition.Window),
@@ -530,7 +533,8 @@ func (w *coreWriter) writeEventRules() error {
 	return nil
 }
 
-// writeEventRecords 创建事件记录及其命中明细：命中明细的阈值、窗口与维度取自对应条件。
+// writeEventRecords 创建事件记录及其命中明细：命中明细的主体快照取自规则主体，
+// 条件的阈值、窗口与名称取自对应条件。
 func (w *coreWriter) writeEventRecords() error {
 	for i, plan := range w.plan.EventRecords {
 		if plan.RuleIndex < 0 || plan.RuleIndex >= len(w.plan.EventRules) {
@@ -547,9 +551,9 @@ func (w *coreWriter) writeEventRecords() error {
 			hits = append(hits, tag.TagEventRecordHit{
 				ConditionID:   w.conditionIDs[plan.RuleIndex][hit.ConditionIndex],
 				ConditionName: condition.Name,
-				Model:         condition.Model,
-				Dimension:     condition.Dimension,
-				Item:          condition.Item,
+				Model:         rulePlan.Model,
+				Dimension:     rulePlan.Dimension,
+				Item:          rulePlan.Item,
 				Count:         uint64(hit.Count),
 				Threshold:     condition.Threshold,
 				Window:        serializer.DurationNS(condition.Window),

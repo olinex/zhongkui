@@ -73,6 +73,8 @@ func insertHttp2TransportRow(rawDB *database.DB, id serializer.HexUUID, tenant s
 		BaseMeta:      network.BaseMeta{Tenant: tenant, Capture: "capture-a", Version: "1.0", SessionID: serializer.NewHexUUIDv4()},
 		TimestampMeta: network.TimestampMeta{Timestamp: at, CreatedAt: at},
 		TraceMeta:     network.TraceMeta{TraceID: serializer.NewHexUUIDv4()},
+		// 标识列带非空 CHECK：未识别的流量按匿名标识落库
+		IdentityMeta: network.IdentityMeta{ClientID: network.IdentityAnonymous, UserID: network.IdentityAnonymous},
 		Http2Connection: network.Http2Connection{
 			ClientIP:    *clientIP,
 			ClientPort:  51234,
@@ -262,6 +264,9 @@ func TestHttp2TransportTenantIsolationAndProjection(t *testing.T) {
 			So(items, ShouldHaveLength, 1)
 			So(items[0]["tenant"], ShouldEqual, "tenant-a")
 			So(items[0]["authority"], ShouldEqual, "api.example.com")
+			// 标识列随流量输出：种子数据未命中身份规则，取值为匿名标识
+			So(items[0]["clientId"], ShouldEqual, network.IdentityAnonymous)
+			So(items[0]["userId"], ShouldEqual, network.IdentityAnonymous)
 		})
 
 		Convey("列表缺少 createdAt 范围时拒绝查询", func() {
@@ -334,6 +339,9 @@ func TestHttp2TransportTenantIsolationAndProjection(t *testing.T) {
 			So(resp.Data["reqBody"], ShouldEqual, "body/request/tenant-a.req.bin")
 			So(resp.Data["rspBody"], ShouldEqual, "body/response/tenant-a.rsp.bin")
 			So(resp.Data["clientSettings"], ShouldEqual, `{"MAX_FRAME_SIZE":["16384"]}`)
+			// 详情同样输出标识列
+			So(resp.Data["clientId"], ShouldEqual, network.IdentityAnonymous)
+			So(resp.Data["userId"], ShouldEqual, network.IdentityAnonymous)
 			reqHeaders, ok := resp.Data["reqHeaders"].(string)
 			So(ok, ShouldBeTrue)
 			So(reqHeaders, ShouldNotBeEmpty)

@@ -18,6 +18,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/adapter/http/response"
 	"zhongkuisec.com/zhongkui/internal/adapter/http/views"
 	"zhongkuisec.com/zhongkui/internal/models"
+	"zhongkuisec.com/zhongkui/internal/models/network"
 	"zhongkuisec.com/zhongkui/internal/models/tag"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
@@ -83,7 +84,10 @@ func seedTagSummingWithModel(rawDB *database.DB, tenant string, model models.Tag
 		Model:     model,
 		Dimension: models.Dimension(tagAPIDimension),
 		Item:      "GET " + tagStatsTestAPI,
-		Cnt:       cnt,
+		// 标识列带非空 CHECK：未细分的种子数据统一写入匿名标识
+		ClientID: network.IdentityAnonymous,
+		UserID:   network.IdentityAnonymous,
+		Cnt:      cnt,
 	}
 	row.Tags = tags
 	if err := rawDB.Create(row).Error; err != nil {

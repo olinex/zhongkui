@@ -69,6 +69,10 @@
       "action": "string",
       "value": "string"
     },
+    "kind": {
+      "action": "string",
+      "value": "string"
+    },
     "enabled": {
       "action": "string",
       "value": false
@@ -130,6 +134,7 @@
 | updatedAtDate | views.updatedAtDateTagRuleListGetFilterByItem | - | - | - | - |
 | name | views.nameTagRuleListGetFilterByItem | - | - | - | - |
 | model | views.modelTagRuleListGetFilterByItem | - | - | - | - |
+| kind | views.kindTagRuleListGetFilterByItem | - | - | - | - |
 | enabled | views.enabledTagRuleListGetFilterByItem | - | - | - | - |
 
 ### filterBy.createdAt（views.createdAtTagRuleListGetFilterByItem）
@@ -188,6 +193,13 @@
 | action | string | 是 | required,oneof=eq | - | - |
 | value | string | - | enum=tagRuleModel | - | - |
 
+### filterBy.kind（views.kindTagRuleListGetFilterByItem）
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
+| action | string | 是 | required,oneof=eq | - | - |
+| value | string | - | enum=tagRuleKind | - | - |
+
 ### filterBy.enabled（views.enabledTagRuleListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
@@ -208,6 +220,7 @@
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| kind | models.TagRuleKind | - | - | tagRuleKind：tag、client_identity、user_identity | - |
 | enabled | bool | - | - | - | - |
 
 ## 响应示例

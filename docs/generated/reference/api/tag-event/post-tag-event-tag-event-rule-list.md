@@ -65,6 +65,14 @@
       "action": "string",
       "value": "string"
     },
+    "model": {
+      "action": "string",
+      "value": "string"
+    },
+    "dimension": {
+      "action": "string",
+      "value": "string"
+    },
     "enabled": {
       "action": "string",
       "value": false
@@ -129,6 +137,11 @@
 | updatedAtTime | views.updatedAtTimeTagEventRuleListGetFilterByItem | - | - | - | - |
 | updatedAtDate | views.updatedAtDateTagEventRuleListGetFilterByItem | - | - | - | - |
 | name | views.nameTagEventRuleListGetFilterByItem | - | - | - | - |
+| model | views.modelTagEventRuleListGetFilterByItem | - | - | - | - |
+| dimension | views.dimensionTagEventRuleListGetFilterByItem | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | enabled | views.enabledTagEventRuleListGetFilterByItem | - | - | - | - |
 | matchAll | views.matchAllTagEventRuleListGetFilterByItem | - | - | - | - |
 
@@ -181,6 +194,20 @@
 | action | string | 是 | required,oneof=eq neq pfx npfx ipfx inpfx sfx nsfx isfx insfx ctn nctn ictn inctn | - | - |
 | value | string | - | - | - | - |
 
+### filterBy.model（views.modelTagEventRuleListGetFilterByItem）
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
+| action | string | 是 | required,oneof=eq | - | - |
+| value | string | - | enum=tagRuleModel | - | - |
+
+### filterBy.dimension（views.dimensionTagEventRuleListGetFilterByItem）
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
+| action | string | 是 | required,oneof=eq | - | - |
+| value | string | - | enum=tagEventDimension | - | - |
+
 ### filterBy.enabled（views.enabledTagEventRuleListGetFilterByItem）
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
@@ -202,10 +229,21 @@
 | id | uint | - | - | - | - |
 | createdAt | time.Time | - | - | - | - |
 | updatedAt | time.Time | - | - | - | - |
+| model | models.TaggableModelKey | - | - | tagRuleModel：zhongkuisec.com/zhongkui/internal/models/network.Http2Transport、zhongkuisec.com/zhongkui/internal/models/network.HttpTransport | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
+| dimension | models.Dimension | - | - | tagEventDimension：api、clientId、fpTcpClientSig、fpTcpServerSig、userId | - |
+| item | string | - | - | - | - |
+| subdivideClientID | bool | - | - | - | - |
+| subdivideUserID | bool | - | - | - | - |
 | name | string | - | - | - | - |
 | description | string | - | - | - | - |
 | matchAll | bool | - | - | - | - |
 | suppressWindow | serializer.DurationNS | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | enabled | bool | - | - | - | - |
 
 ## 响应示例

@@ -4792,6 +4792,10 @@ func (s *Http2TransportListGetSearchIn) ResolveSelectColumns() []string {
 			add("api_confidence")
 		case "apiBatch":
 			add("api_batch")
+		case "clientId":
+			add("client_id")
+		case "userId":
+			add("user_id")
 		case "fpTcpClientOs":
 			add("fp_tcp_client_os")
 		case "fpTcpClientOsQuality":
@@ -5015,6 +5019,8 @@ func (s *Http2TransportListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"api",
 			"apiConfidence",
 			"apiBatch",
+			"clientId",
+			"userId",
 			"fpTcpClientOs",
 			"fpTcpClientOsQuality",
 			"fpTcpClientSig",
@@ -5973,6 +5979,10 @@ func (s *HttpTransportListGetSearchIn) ResolveSelectColumns() []string {
 			add("api_confidence")
 		case "apiBatch":
 			add("api_batch")
+		case "clientId":
+			add("client_id")
+		case "userId":
+			add("user_id")
 		case "clientConsumed":
 			add("client_consumed")
 		case "clientStartPayloadOffset":
@@ -6364,6 +6374,8 @@ func (s *HttpTransportListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"api",
 			"apiConfidence",
 			"apiBatch",
+			"clientId",
+			"userId",
 			"clientConsumed",
 			"clientStartPayloadOffset",
 			"clientEndPayloadOffset",
@@ -17163,6 +17175,48 @@ func (i *nameTagEventRuleListGetFilterByItem) GetValue() any {
 	return i.Value
 }
 
+type modelTagEventRuleListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq"`
+	Value  string `mapstructure:"value" binding:"enum=tagRuleModel"`
+}
+
+func (i *modelTagEventRuleListGetFilterByItem) GetName() string {
+	return "model"
+}
+
+func (i *modelTagEventRuleListGetFilterByItem) GetColumn() string {
+	return "model"
+}
+
+func (i *modelTagEventRuleListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *modelTagEventRuleListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
+type dimensionTagEventRuleListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq"`
+	Value  string `mapstructure:"value" binding:"enum=tagEventDimension"`
+}
+
+func (i *dimensionTagEventRuleListGetFilterByItem) GetName() string {
+	return "dimension"
+}
+
+func (i *dimensionTagEventRuleListGetFilterByItem) GetColumn() string {
+	return "dimension"
+}
+
+func (i *dimensionTagEventRuleListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *dimensionTagEventRuleListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
 type enabledTagEventRuleListGetFilterByItem struct {
 	Action string `mapstructure:"action" binding:"required,oneof=eq"`
 	Value  bool   `mapstructure:"value" binding:""`
@@ -17213,6 +17267,8 @@ type TagEventRuleListGetFilterBy struct {
 	UpdatedAtTime *updatedAtTimeTagEventRuleListGetFilterByItem `mapstructure:"updatedAtTime"`
 	UpdatedAtDate *updatedAtDateTagEventRuleListGetFilterByItem `mapstructure:"updatedAtDate"`
 	Name          *nameTagEventRuleListGetFilterByItem          `mapstructure:"name"`
+	Model         *modelTagEventRuleListGetFilterByItem         `mapstructure:"model"`
+	Dimension     *dimensionTagEventRuleListGetFilterByItem     `mapstructure:"dimension"`
 	Enabled       *enabledTagEventRuleListGetFilterByItem       `mapstructure:"enabled"`
 	MatchAll      *matchAllTagEventRuleListGetFilterByItem      `mapstructure:"matchAll"`
 }
@@ -17300,6 +17356,12 @@ func (s *TagEventRuleListGetSearchIn) GetFilterBy() map[string]utils.FilterByIte
 	if s.FilterBy.Name != nil {
 		items["name"] = s.FilterBy.Name
 	}
+	if s.FilterBy.Model != nil {
+		items["model"] = s.FilterBy.Model
+	}
+	if s.FilterBy.Dimension != nil {
+		items["dimension"] = s.FilterBy.Dimension
+	}
 	if s.FilterBy.Enabled != nil {
 		items["enabled"] = s.FilterBy.Enabled
 	}
@@ -17334,6 +17396,16 @@ func (s *TagEventRuleListGetSearchIn) ResolveSelectColumns() []string {
 			add("created_at")
 		case "updatedAt":
 			add("updated_at")
+		case "model":
+			add("model")
+		case "dimension":
+			add("dimension")
+		case "item":
+			add("item")
+		case "subdivideClientID":
+			add("subdivide_client_id")
+		case "subdivideUserID":
+			add("subdivide_user_id")
 		case "name":
 			add("name")
 		case "description":
@@ -17455,6 +17527,20 @@ func (s *TagEventRuleListGetSearchIn) GetOptions() *utils.SearchOptions {
 				},
 			},
 			{
+				Name: "model",
+				Type: "string",
+				Actions: []string{
+					"eq",
+				},
+			},
+			{
+				Name: "dimension",
+				Type: "string",
+				Actions: []string{
+					"eq",
+				},
+			},
+			{
 				Name: "enabled",
 				Type: "bool",
 				Actions: []string{
@@ -17473,6 +17559,11 @@ func (s *TagEventRuleListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"id",
 			"createdAt",
 			"updatedAt",
+			"model",
+			"dimension",
+			"item",
+			"subdivideClientID",
+			"subdivideUserID",
 			"name",
 			"description",
 			"matchAll",
@@ -17693,6 +17784,27 @@ func (i *modelTagRuleListGetFilterByItem) GetValue() any {
 	return i.Value
 }
 
+type kindTagRuleListGetFilterByItem struct {
+	Action string `mapstructure:"action" binding:"required,oneof=eq"`
+	Value  string `mapstructure:"value" binding:"enum=tagRuleKind"`
+}
+
+func (i *kindTagRuleListGetFilterByItem) GetName() string {
+	return "kind"
+}
+
+func (i *kindTagRuleListGetFilterByItem) GetColumn() string {
+	return "kind"
+}
+
+func (i *kindTagRuleListGetFilterByItem) GetAction() string {
+	return i.Action
+}
+
+func (i *kindTagRuleListGetFilterByItem) GetValue() any {
+	return i.Value
+}
+
 type enabledTagRuleListGetFilterByItem struct {
 	Action string `mapstructure:"action" binding:"required,oneof=eq"`
 	Value  bool   `mapstructure:"value" binding:""`
@@ -17723,6 +17835,7 @@ type TagRuleListGetFilterBy struct {
 	UpdatedAtDate *updatedAtDateTagRuleListGetFilterByItem `mapstructure:"updatedAtDate"`
 	Name          *nameTagRuleListGetFilterByItem          `mapstructure:"name"`
 	Model         *modelTagRuleListGetFilterByItem         `mapstructure:"model"`
+	Kind          *kindTagRuleListGetFilterByItem          `mapstructure:"kind"`
 	Enabled       *enabledTagRuleListGetFilterByItem       `mapstructure:"enabled"`
 }
 
@@ -17812,6 +17925,9 @@ func (s *TagRuleListGetSearchIn) GetFilterBy() map[string]utils.FilterByItem {
 	if s.FilterBy.Model != nil {
 		items["model"] = s.FilterBy.Model
 	}
+	if s.FilterBy.Kind != nil {
+		items["kind"] = s.FilterBy.Kind
+	}
 	if s.FilterBy.Enabled != nil {
 		items["enabled"] = s.FilterBy.Enabled
 	}
@@ -17849,6 +17965,8 @@ func (s *TagRuleListGetSearchIn) ResolveSelectColumns() []string {
 			add("description")
 		case "model":
 			add("model")
+		case "kind":
+			add("kind")
 		case "enabled":
 			add("enabled")
 		}
@@ -17969,6 +18087,13 @@ func (s *TagRuleListGetSearchIn) GetOptions() *utils.SearchOptions {
 				},
 			},
 			{
+				Name: "kind",
+				Type: "string",
+				Actions: []string{
+					"eq",
+				},
+			},
+			{
 				Name: "enabled",
 				Type: "bool",
 				Actions: []string{
@@ -17983,6 +18108,7 @@ func (s *TagRuleListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"name",
 			"description",
 			"model",
+			"kind",
 			"enabled",
 		},
 		KeywordFields: []string{

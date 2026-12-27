@@ -66,7 +66,7 @@
 ### network
 
 - [`http2_transports`](./network/http2_transports.md) — Http2Transport 表示明文 HTTP/2（h2c）一条流的完整落库模型，对应 http2_transports 表。
-- [`http_transports`](./network/http_transports.md) — HttpTransport 表示HTTP传输层信息 完整的HTTP传输数据模型，组合了所有HTTP相关的元数据和内容信息 该结构体对应数据库中的http_transport表，用于存储完整的HTTP会话数据  结构组成:   - BaseMeta:             基础元数据，包含租户、捕获器、版本和会话ID   - TimestampMeta:        时间元数据，包含采集时间与入库时间   - TraceMeta:            跟踪元数据，包含链路追踪 ID   - HttpBase:             HTTP基础信息，包含客户端/服务器IP端口、协议版本与 TCP 流标识   - TcpFingerprint:       TCP指纹信息，包含客户端/服务端OS、签名与MTU特征   - HttpURI:              HTTP URI信息，包含URL的各个组成部分   - HttpResponseLine:     HTTP响应行信息，包含响应状态码、原因短语与响应协议版本   - HttpTiming:           HTTP时序信息，包含请求/响应耗时、TTFB 与事务总耗时   - HttpRequestBody:      HTTP请求正文信息，包含请求方法、主体和长度信息   - HttpRequestHeaders:   HTTP请求头信息，以宽表形式存储所有标准请求头字段   - HttpResponseBody:     HTTP响应正文信息，包含响应主体和长度信息   - HttpResponseHeaders:  HTTP响应头信息，以宽表形式存储所有标准响应头字段   - HttpExtraHeaders:     宽表未覆盖的剩余请求/响应头，以 JSON 对象全量留存   - HttpFingerprint:      Http指纹信息，包含浏览器、服务端与设备类别猜测   - ApiMeta:              API 识别结果，包含 API 归属与识别所依据的树批次   - AppTailer:            应用层尾部信息，包含双向消费字节数与载荷偏移   - TagsMeta:             风险标签元数据  使用场景:   - HTTP流量分析和监控   - Web应用性能分析   - API调用追踪和调试   - 安全审计和入侵检测
+- [`http_transports`](./network/http_transports.md) — HttpTransport 表示HTTP传输层信息 完整的HTTP传输数据模型，组合了所有HTTP相关的元数据和内容信息 该结构体对应数据库中的http_transport表，用于存储完整的HTTP会话数据  结构组成:   - BaseMeta:             基础元数据，包含租户、捕获器、版本和会话ID   - TimestampMeta:        时间元数据，包含采集时间与入库时间   - TraceMeta:            跟踪元数据，包含链路追踪 ID   - HttpBase:             HTTP基础信息，包含客户端/服务器IP端口、协议版本与 TCP 流标识   - TcpFingerprint:       TCP指纹信息，包含客户端/服务端OS、签名与MTU特征   - HttpURI:              HTTP URI信息，包含URL的各个组成部分   - HttpResponseLine:     HTTP响应行信息，包含响应状态码、原因短语与响应协议版本   - HttpTiming:           HTTP时序信息，包含请求/响应耗时、TTFB 与事务总耗时   - HttpRequestBody:      HTTP请求正文信息，包含请求方法、主体和长度信息   - HttpRequestHeaders:   HTTP请求头信息，以宽表形式存储所有标准请求头字段   - HttpResponseBody:     HTTP响应正文信息，包含响应主体和长度信息   - HttpResponseHeaders:  HTTP响应头信息，以宽表形式存储所有标准响应头字段   - HttpExtraHeaders:     宽表未覆盖的剩余请求/响应头，以 JSON 对象全量留存   - HttpFingerprint:      Http指纹信息，包含浏览器、服务端与设备类别猜测   - ApiMeta:              API 识别结果，包含 API 归属与识别所依据的树批次   - IdentityMeta:         客户端 / 用户标识，包含身份规则提取的 client_id 与 user_id   - AppTailer:            应用层尾部信息，包含双向消费字节数与载荷偏移   - TagsMeta:             风险标签元数据  使用场景:   - HTTP流量分析和监控   - Web应用性能分析   - API调用追踪和调试   - 安全审计和入侵检测
 - [`network_stacks`](./network/network_stacks.md) — NetworkStack 表示网络协议栈中的一个帧，包含协议类型、头部信息等。
 - [`packet_dot11s`](./network/packet_dot11s.md) — PacketDot11 表示 IEEE 802.11 链路层数据包 组合链路无关基座与 802.11 链路头部，用于存储无法继续解析内层协议的无线帧； RadioTap / Prism 首层的抓包同样装配为本模型，其抓包头保留在 layer_stack 中。
 - [`packet_ethernets`](./network/packet_ethernets.md) — PacketEthernet 表示完整的以太网数据包 该结构体组合了链路无关基座 PacketLink 与 EthernetHeaders 以太网头部信息， 用于存储和分析原始的网络数据包。
@@ -82,11 +82,11 @@
 ### tag
 
 - [`dimension_summings`](./tag/dimension_summings.md) — DimensionSumming 表示按天聚合的通用维度汇总模型，对应 ClickHouse 的 AggregatingMergeTree 表。
-- [`tag_event_conditions`](./tag/tag_event_conditions.md) — TagEventCondition 表示标签事件条件，是标签事件规则（TagEventRule）中单条触发条件的判定逻辑。
+- [`tag_event_conditions`](./tag/tag_event_conditions.md) — TagEventCondition 表示标签事件条件，是标签事件规则（TagEventRule）中同一主体上的判定口径。
 - [`tag_event_record_hits`](./tag/tag_event_record_hits.md) — TagEventRecordHit 表示一条标签事件记录的一条命中明细，记录某条事件条件 （TagEventCondition）在时间窗口内对特定维度值的命中统计。
 - [`tag_event_records`](./tag/tag_event_records.md) — TagEventRecord 表示一条标签事件记录，由标签事件规则（TagEventRule）触发产生。
 - [`tag_event_rule_versions`](./tag/tag_event_rule_versions.md) — TagEventRuleVersion 表示标签事件规则的历史版本快照。
-- [`tag_event_rules`](./tag/tag_event_rules.md) — TagEventRule 表示标签事件规则，是基于已识别标签的高层次识别规则。
+- [`tag_event_rules`](./tag/tag_event_rules.md) — TagEventRule 表示标签事件规则，是「一个主体 + 一组判定条件」的高层次识别规则。
 - [`tag_rule_samples`](./tag/tag_rule_samples.md) — TagRuleSample 表示标签识别规则的验证样例数据。
 - [`tag_rule_versions`](./tag/tag_rule_versions.md) — TagRuleVersion 表示标签识别规则的历史版本快照。
 - [`tag_rules`](./tag/tag_rules.md) — TagRule 表示标签识别规则。

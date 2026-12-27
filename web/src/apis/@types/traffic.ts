@@ -49,6 +49,9 @@ export interface TrafficListItem {
   host?: string | null;
   path?: string | null;
   clientIp?: string | null;
+  // 标识提取结果（仅 h1 / h2）：由身份规则识别，未命中时为 anonymous
+  clientId?: string | null;
+  userId?: string | null;
   serverIp?: string | null;
   clientPort?: number | null;
   serverPort?: number | null;

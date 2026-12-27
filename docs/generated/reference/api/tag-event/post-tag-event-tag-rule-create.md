@@ -19,6 +19,7 @@
   "name": "string",
   "description": "string",
   "model": "string",
+  "kind": "tag",
   "rego": "string",
   "enabled": true
 }
@@ -31,5 +32,6 @@
 | name | string | 是 | required,min=1,max=128,alphanumspecial=_- | - | - |
 | description | string | - | max=512 | - | - |
 | model | models.TaggableModelKey | 是 | required,max=255,enum=tagRuleModel | - | - |
+| kind | models.TagRuleKind | - | enum=tagRuleKind | - | tag |
 | rego | string | 是 | required,max=65536 | - | - |
 | enabled | bool | - | - | - | true |

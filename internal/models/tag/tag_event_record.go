@@ -70,6 +70,12 @@ type TagEventRecordHit struct {
 	Dimension models.Dimension `gorm:"column:dimension;type:VARCHAR(128)"`
 	// Item 维度具体值
 	Item string `gorm:"column:item;type:VARCHAR(255)"`
+	// ClientID 命中分组所属的客户端标识；取值恒非空，未提取到标识或该条件未开启客户端标识细分时为
+	// network.IdentityAnonymous（anonymous），不以 NULL / 空串表达「无值」。
+	ClientID string `gorm:"column:client_id;type:VARCHAR(255);not null;default:'anonymous'"`
+	// UserID 命中分组所属的用户标识；取值恒非空，未提取到标识或该条件未开启用户标识细分时为
+	// network.IdentityAnonymous（anonymous）
+	UserID string `gorm:"column:user_id;type:VARCHAR(255);not null;default:'anonymous'"`
 	// Count 分组命中次数
 	Count uint64 `gorm:"column:count;type:BIGINT"`
 	// Threshold 条件阈值

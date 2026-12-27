@@ -1,7 +1,12 @@
 // 一致性设计（写路径）：
-//   - 任何规则写操作（创建/更新/回滚）都必须先通过逐条件表达式校验；
+//   - 规则即主体：主体（模型 / 维度 / 维度值 / 两个标识细分开关）只在创建时写入，
+//     创建后不可变且同租户内唯一（数据库唯一索引 uq_tag_event_rules_tenant_subject 兜底）；
+//   - 任何规则写操作（创建/更新/回滚）都必须先通过条件集合校验（至少一条、条件名必填且不重复、
+//     窗口与阈值范围、表达式可解析）；
+//   - 创建与更新都在同一事务内写规则头并全量替换条件集合；
 //   - 更新/回滚前先将当前内容（规则头 + 全部条件 JSON 快照）保存为一条新版本记录
 //     （版本号 = MAX + 1），超出 MaxTagEventRuleVersions 上限时自动裁剪最旧版本。
+//     主体不可变，故不进入版本快照，回滚只恢复规则头与条件集合。
 package tag
 
 import (
@@ -45,24 +50,20 @@ func invalidTagEventRuleError(errs []TagEventRuleValidationError) *response.Code
 }
 
 // TagEventRuleConditionIn 定义单条标签事件条件的请求输入结构。
+// 条件只描述在规则主体上的判定口径：主体（目标模型 / 标签维度 / 维度值 / 标识细分开关）
+// 由 TagEventRuleCreateIn 上提承载，条件不重复填写。
 // 表达式为标签标识符的布尔组合（AND / OR / NOT / 括号），标签由 TagRule 识别产生。
 // Window 上限 7 天（纳秒），Threshold 上限 1000000：防止异常值导致检测查询扫描
 // 过大的时间范围或产生无意义计数，与前端 tagEventConditionSchema 保持一致。
 //
-// Model 与 Dimension 均为必填：tag_summings 把同一条流量按维度（fpTcpClientSig /
-// fpTcpServerSig / api）展开为多行且每行带同一份标签，不带维度条件的计数会把同一条
-// 请求重复计入（最多 3 次），阈值失去意义；维度取值又由目标模型的元信息定义，故模型同样必填。
-// Item 允许为空，仅在同一维度内按具体取值收窄，不会重复计数。
+// 校验分工：
+//   - 单字段必填与取值范围由 binding tag 声明式校验，失败返回 1002，其详情键形如
+//     `Conditions[0].Name`，已携带条件下标，前端可直接定位到出错的条件；
+//   - 跨条件（同一规则内名称不得重复）与语义（表达式必须能被布尔表达式解析器解析）
+//     无法用 binding 表达，由 validateTagEventRuleConditions 逐条判定，
+//     失败按 TagEventRuleValidationError{Index, Message} 返回 1201。
 type TagEventRuleConditionIn struct {
-	// Model 目标模型类型键，必填（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport），
-	// 取值来自枚举类 tagRuleModel
-	Model models.TaggableModelKey `json:"model" binding:"required,max=255,enum=tagRuleModel"`
-	// Dimension 标签维度类型，必填（如 "fpTcpClientSig"）；
-	// 取值来自枚举类 tagEventDimension
-	Dimension models.Dimension `json:"dimension" binding:"required,max=128,enum=tagEventDimension"`
-	// Item 标签维度具体值过滤条件，为空表示该维度全部取值（如具体的指纹签名串）
-	Item string `json:"item" binding:"max=255"`
-	// Name 条件名称，必填，长度 1~255
+	// Name 条件名称，必填，长度 1~255，同一规则内不得重复
 	Name string `json:"name" binding:"required,min=1,max=255"`
 	// Window 时间窗口，必须大于 0 且不超过 7 天（604800000000000 纳秒）
 	Window serializer.DurationNS `json:"window" binding:"gt=0,lte=604800000000000"`
@@ -77,8 +78,26 @@ type TagEventRuleConditionIn struct {
 }
 
 // TagEventRuleCreateIn 定义创建标签事件规则的请求输入结构。
-// 租户取自请求上下文，规则名无需在租户内唯一（条件维度进一步区分触发语义）。
+// 规则即主体：主体字段在创建时确定且不可变，同租户内主体唯一；租户取自请求上下文。
+//
+// Model 与 Dimension 均为必填：tag_summings 把同一条流量按维度（fpTcpClientSig /
+// fpTcpServerSig / api）展开为多行且每行带同一份标签，不带维度过滤的计数会把同一条
+// 请求重复计入（最多 3 次），阈值失去意义；维度取值又由目标模型的元信息定义，
+// 故模型同样必填。Item 允许为空，表示该维度值不限（事件按实际维度值分实例）。
 type TagEventRuleCreateIn struct {
+	// Model 规则主体的目标模型类型键，必填（如
+	// zhongkuisec.com/zhongkui/internal/models/network.HttpTransport），取值来自枚举类 tagRuleModel
+	Model models.TaggableModelKey `json:"model" binding:"required,max=255,enum=tagRuleModel"`
+	// Dimension 规则主体的标签维度类型，必填（如 "fpTcpClientSig"）；取值来自枚举类 tagEventDimension
+	Dimension models.Dimension `json:"dimension" binding:"required,max=128,enum=tagEventDimension"`
+	// Item 规则主体的标签维度具体值（如具体的指纹签名串），为空表示该维度值不限
+	Item string `json:"item" binding:"max=255"`
+	// SubdivideClientID 是否按客户端标识细分事件实例：开启后实例键在（维度, item）之上
+	// 再叠加流量的 client_id 轴，检测 SQL 增加分组列，命中明细携带该标识值
+	SubdivideClientID bool `json:"subdivideClientID" default:"false"`
+	// SubdivideUserID 是否按用户标识细分事件实例：开启后实例键再叠加 user_id 轴，
+	// 命中明细携带该标识值。两个开关相互独立，可同时开启
+	SubdivideUserID bool `json:"subdivideUserID" default:"false"`
 	// Name 规则名称，必填，长度 1~255
 	Name string `json:"name" binding:"required,min=1,max=255"`
 	// Description 规则描述，最长 256 字符
@@ -95,12 +114,13 @@ type TagEventRuleCreateIn struct {
 	// NotificationTargetID 规则直绑的通知目标 ID，nil 表示未直绑目标。
 	// 与 NotificationGroupID 互斥；非 nil 时将直接向该目标发送而绕过通知组。
 	NotificationTargetID *uint `json:"notificationTargetID"`
-	// Conditions 条件列表，至少一条
+	// Conditions 条件列表，至少一条（同一规则内条件名不得重复）
 	Conditions []*TagEventRuleConditionIn `json:"conditions" binding:"required,min=1,dive"`
 }
 
 // TagEventRuleUpdateIn 定义更新标签事件规则的请求输入结构。
-// 规则名称不可变，仅允许调整描述、匹配策略、启用状态、通知绑定与条件集合。
+// 规则名称与主体均不可变（主体不可变：需要更换主体时只能新建规则），
+// 仅允许调整描述、匹配策略、启用状态、通知绑定与条件集合。
 type TagEventRuleUpdateIn struct {
 	// Description 规则描述，最长 256 字符
 	Description string `json:"description" binding:"max=256"`
@@ -115,20 +135,15 @@ type TagEventRuleUpdateIn struct {
 	NotificationGroupID *uint `json:"notificationGroupID"`
 	// NotificationTargetID 规则直绑的通知目标 ID，nil 表示未直绑目标。与 NotificationGroupID 互斥。
 	NotificationTargetID *uint `json:"notificationTargetID"`
-	// Conditions 条件列表，至少一条（更新后完全替换既有条件）
+	// Conditions 条件列表，至少一条（更新后完全替换既有条件，主体保持不变）
 	Conditions []*TagEventRuleConditionIn `json:"conditions" binding:"required,min=1,dive"`
 }
 
 // TagEventRuleConditionOut 定义单条标签事件条件的输出结构。
-// 嵌入 BaseItemOut 携带审计字段，业务字段与 TagEventRuleConditionIn 一一对应。
+// 嵌入 BaseItemOut 携带审计字段，业务字段与 TagEventRuleConditionIn 一一对应：
+// 条件只含自身判定口径，主体字段由所属规则的输出结构承载。
 type TagEventRuleConditionOut struct {
 	utils.BaseItemOut
-	// Model 目标模型类型键，取值来自枚举类 tagRuleModel
-	Model models.TaggableModelKey `json:"model"`
-	// Dimension 标签维度类型，取值来自枚举类 tagEventDimension
-	Dimension models.Dimension `json:"dimension"`
-	// Item 标签维度具体值过滤条件，为空表示该维度全部取值
-	Item string `json:"item"`
 	// Name 条件名称
 	Name string `json:"name"`
 	// Window 时间窗口
@@ -144,9 +159,19 @@ type TagEventRuleConditionOut struct {
 }
 
 // TagEventRuleBaseDetailOut 定义标签事件规则的基础详情输出结构。
-// 包含规则的标识字段与审计字段，用于列表和详情场景的公共部分。
+// 包含规则的标识字段、主体字段与审计字段，用于列表和详情场景的公共部分。
 type TagEventRuleBaseDetailOut struct {
 	utils.BaseItemOut
+	// Model 规则主体的目标模型类型键，取值来自枚举类 tagRuleModel
+	Model models.TaggableModelKey `json:"model"`
+	// Dimension 规则主体的标签维度类型，取值来自枚举类 tagEventDimension
+	Dimension models.Dimension `json:"dimension"`
+	// Item 规则主体的标签维度具体值，为空表示该维度值不限
+	Item string `json:"item"`
+	// SubdivideClientID 是否按客户端标识细分事件实例
+	SubdivideClientID bool `json:"subdivideClientID"`
+	// SubdivideUserID 是否按用户标识细分事件实例
+	SubdivideUserID bool `json:"subdivideUserID"`
 	// Name 规则名称
 	Name string `json:"name"`
 	// Description 规则描述
@@ -220,8 +245,19 @@ type TagEventRuleValidateOut struct {
 }
 
 // TagEventRuleDryRunIn 定义标签事件规则 dry-run 的请求输入结构。
-// 针对一条候选规则（不落库），在指定时间点执行一次事件检测并返回命中事件。
+// 针对一条候选规则（不落库，结构与创建入参一致：主体 + 条件集合），
+// 在指定时间点执行一次事件检测并按主体实例聚合输出命中事件。
 type TagEventRuleDryRunIn struct {
+	// Model 规则主体的目标模型类型键，必填，取值来自枚举类 tagRuleModel
+	Model models.TaggableModelKey `json:"model" binding:"required,max=255,enum=tagRuleModel"`
+	// Dimension 规则主体的标签维度类型，必填，取值来自枚举类 tagEventDimension
+	Dimension models.Dimension `json:"dimension" binding:"required,max=128,enum=tagEventDimension"`
+	// Item 规则主体的标签维度具体值，为空表示该维度值不限
+	Item string `json:"item" binding:"max=255"`
+	// SubdivideClientID 是否按客户端标识细分事件实例
+	SubdivideClientID bool `json:"subdivideClientID" default:"false"`
+	// SubdivideUserID 是否按用户标识细分事件实例
+	SubdivideUserID bool `json:"subdivideUserID" default:"false"`
 	// Name 候选规则名称，必填，长度 1~255
 	Name string `json:"name" binding:"required,min=1,max=255"`
 	// MatchAll 是否要求所有条件均命中才触发事件，默认 false
@@ -336,7 +372,8 @@ func TagEventRuleDetailGet(c *gin.Context, deps views.Deps) {
 }
 
 // TagEventRuleCreate 处理创建标签事件规则的请求。
-// 创建前逐条件校验表达式语法；规则归属当前请求租户，条件在同一事务内随规则一并落库。
+// 创建前校验条件集合（表达式语法等），并校验同租户同主体唯一性；
+// 规则与条件在同一事务内落库，主体字段只写入规则头。
 func TagEventRuleCreate(c *gin.Context, deps views.Deps) {
 	tenant, ok := middlewares.RequireTenant(c)
 	if !ok {
@@ -354,8 +391,16 @@ func TagEventRuleCreate(c *gin.Context, deps views.Deps) {
 	if !validateTagEventRuleNotification(c, deps, tenant, in.NotificationGroupID, in.NotificationTargetID) {
 		return
 	}
+	if !validateTagEventRuleConditions(c, in.Conditions) {
+		return
+	}
 	instance := &tag.TagEventRule{
 		TenantName:           tenant,
+		Model:                in.Model,
+		Dimension:            in.Dimension,
+		Item:                 in.Item,
+		SubdivideClientID:    in.SubdivideClientID,
+		SubdivideUserID:      in.SubdivideUserID,
 		Name:                 in.Name,
 		Description:          in.Description,
 		MatchAll:             in.MatchAll,
@@ -364,14 +409,20 @@ func TagEventRuleCreate(c *gin.Context, deps views.Deps) {
 		NotificationGroupID:  in.NotificationGroupID,
 		NotificationTargetID: in.NotificationTargetID,
 	}
-	// 逐条件表达式校验：任何非法表达式都拒绝创建，让客户及早得知规则是否正确
-	if !validateTagEventRuleConditions(c, in.Conditions) {
+	db := deps.Core.Database(c)
+	// 主体唯一性：同租户同主体内至多一条规则；唯一索引是兜底，这里先查以给出可读拒绝原因
+	if err := ensureTagEventRuleSubjectUnique(db, instance); err != nil {
+		abortTagRuleWriteError(c, err)
 		return
 	}
 	conds := newTagEventRuleConditions(in.Conditions)
-	db := deps.Core.Database(c)
 	if err := db.Transaction(func(tx *database.DB) error {
 		if err := tx.Create(instance).Error; err != nil {
+			// 并发创建同主体规则时由唯一索引 uq_tag_event_rules_tenant_subject 拦截，
+			// 冲突统一规约为「同主体规则已存在」（1207）
+			if errors.Is(err, gorm.ErrDuplicatedKey) {
+				return response.CreateTagEventRuleSubjectConflictError()
+			}
 			return errors.WithStack(err)
 		}
 		for _, cond := range conds {
@@ -382,14 +433,15 @@ func TagEventRuleCreate(c *gin.Context, deps views.Deps) {
 		}
 		return nil
 	}); err != nil {
-		response.CreateAccidentError(err).AbortWithGinH(c)
+		abortTagRuleWriteError(c, err)
 		return
 	}
 	response.SimpleOK.AbortWithGinH(c)
 }
 
 // TagEventRuleUpdate 处理更新标签事件规则的请求。
-// 更新前先将当前内容（含全部条件）快照为新版本；随后逐条件校验并重建条件集合。
+// 更新前先将当前内容（含全部条件）快照为新版本；随后校验条件集合并全量替换。
+// 主体字段不在入参中（主体不可变），仅规则头与条件集合可调整。
 // 仅允许更新当前租户内的规则。
 func TagEventRuleUpdate(c *gin.Context, deps views.Deps) {
 	tenant, ok := middlewares.RequireTenant(c)
@@ -672,7 +724,7 @@ func TagEventRuleVersionRollback(c *gin.Context, deps views.Deps) {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
 	}
-	// 从目标版本快照解析条件并逐条件校验表达式语法
+	// 从目标版本快照解析条件并校验条件集合；主体不可变，故快照中不含主体字段
 	targetConds, err := unmarshalConditions(target.Conditions)
 	if err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
@@ -681,11 +733,6 @@ func TagEventRuleVersionRollback(c *gin.Context, deps views.Deps) {
 	condIns := make([]*TagEventRuleConditionIn, 0, len(targetConds))
 	for _, cond := range targetConds {
 		condIns = append(condIns, &TagEventRuleConditionIn{
-			// 快照条件中的模型是写入时已校验的存储值，回放为入参结构后由
-			// validateTagEventRuleConditions 的 enum 绑定复验（历史快照可能已不在注册表中）
-			Model:       models.TaggableModelKey(cond.Model),
-			Dimension:   cond.Dimension,
-			Item:        cond.Item,
 			Name:        cond.Name,
 			Window:      cond.Window,
 			Threshold:   cond.Threshold,
@@ -697,7 +744,7 @@ func TagEventRuleVersionRollback(c *gin.Context, deps views.Deps) {
 	if !validateTagEventRuleConditions(c, condIns) {
 		return
 	}
-	// 构造回滚后的规则头与条件集合
+	// 构造回滚后的规则头与条件集合（主体保持创建时取值）
 	candidate := instance
 	candidate.Name = target.Name
 	candidate.MatchAll = target.MatchAll
@@ -755,7 +802,7 @@ func TagEventRuleDryRun(c *gin.Context, deps views.Deps) {
 		response.CreateBadBodyError(err).AbortWithGinH(c)
 		return
 	}
-	// 先校验全部条件表达式，失败直接返回，避免无效表达式进入检测
+	// 先校验条件集合，失败直接返回，避免无效条件进入检测
 	if !validateTagEventRuleConditions(c, in.Conditions) {
 		return
 	}
@@ -773,22 +820,15 @@ func TagEventRuleDryRun(c *gin.Context, deps views.Deps) {
 		response.SimpleOK.AbortWithGinW(c, out)
 		return
 	}
-	// 仅启用条件参与检测；RuleID 置 0 表示 dry-run 候选规则
+	// 仅启用条件参与检测；条件 ID 用下标 + 1 派生，同一候选规则内唯一
 	conds := make([]tagengine.DetectionCondition, 0, len(in.Conditions))
 	for index, cond := range in.Conditions {
 		if !cond.Enabled {
 			continue
 		}
 		conds = append(conds, tagengine.DetectionCondition{
-			RuleID:        0,
-			RuleName:      in.Name,
-			MatchAll:      in.MatchAll,
 			ConditionID:   uint(index + 1),
 			ConditionName: cond.Name,
-			Tenant:        tenant,
-			Model:         cond.Model,
-			Dimension:     cond.Dimension,
-			Item:          cond.Item,
 			Window:        cond.Window,
 			Threshold:     cond.Threshold,
 			Expression:    cond.Expression,
@@ -798,7 +838,24 @@ func TagEventRuleDryRun(c *gin.Context, deps views.Deps) {
 		response.SimpleOK.AbortWithGinW(c, out)
 		return
 	}
-	events, err := tagengine.Detect(c, deps.Raw.Database(c), conds, now)
+	// 候选规则：RuleID 置 0 表示未落库；主体原样透传，使 dry-run 的实例聚合与
+	// 规则落库后一致；抑制窗口不参与检测（0 = 不抑制）
+	rules := []tagengine.DetectionRule{{
+		Tenant:   tenant,
+		RuleID:   0,
+		RuleName: in.Name,
+		MatchAll: in.MatchAll,
+		Subject: tagengine.DetectionSubject{
+			Model:             in.Model,
+			Dimension:         in.Dimension,
+			Item:              in.Item,
+			SubdivideClientID: in.SubdivideClientID,
+			SubdivideUserID:   in.SubdivideUserID,
+		},
+		Conditions: conds,
+	}}
+	// 条件级统计仅用于检测任务埋点，dry-run 只输出按实例聚合的事件
+	events, _, err := tagengine.DetectWithStats(c, deps.Raw.Database(c), rules, now)
 	if err != nil {
 		response.CreateAccidentError(err).AbortWithGinH(c)
 		return
@@ -818,11 +875,16 @@ func newTagEventRuleBaseDetailOut(rule *tag.TagEventRule) TagEventRuleBaseDetail
 			CreatedAt: rule.CreatedAt,
 			UpdatedAt: rule.UpdatedAt,
 		},
-		Name:           rule.Name,
-		Description:    rule.Description,
-		MatchAll:       rule.MatchAll,
-		SuppressWindow: rule.SuppressWindow,
-		Enabled:        rule.Enabled,
+		Model:             rule.Model,
+		Dimension:         rule.Dimension,
+		Item:              rule.Item,
+		SubdivideClientID: rule.SubdivideClientID,
+		SubdivideUserID:   rule.SubdivideUserID,
+		Name:              rule.Name,
+		Description:       rule.Description,
+		MatchAll:          rule.MatchAll,
+		SuppressWindow:    rule.SuppressWindow,
+		Enabled:           rule.Enabled,
 	}
 }
 
@@ -834,9 +896,6 @@ func newTagEventRuleConditionOut(cond *tag.TagEventCondition) TagEventRuleCondit
 			CreatedAt: cond.CreatedAt,
 			UpdatedAt: cond.UpdatedAt,
 		},
-		Model:       cond.Model,
-		Dimension:   cond.Dimension,
-		Item:        cond.Item,
 		Name:        cond.Name,
 		Window:      cond.Window,
 		Threshold:   cond.Threshold,
@@ -847,14 +906,11 @@ func newTagEventRuleConditionOut(cond *tag.TagEventCondition) TagEventRuleCondit
 }
 
 // newTagEventRuleConditions 将请求输入的条件列表转换为标签事件条件模型列表。
-// 归属字段（TagEventRuleID）由调用方在落库前填充；租户随所属规则承载，条件不冗余存储。
+// 归属字段（TagEventRuleID）由调用方在落库前填充；租户与主体随所属规则承载，条件不冗余存储。
 func newTagEventRuleConditions(in []*TagEventRuleConditionIn) []*tag.TagEventCondition {
 	conds := make([]*tag.TagEventCondition, 0, len(in))
 	for _, cond := range in {
 		conds = append(conds, &tag.TagEventCondition{
-			Model:       cond.Model,
-			Dimension:   cond.Dimension,
-			Item:        cond.Item,
 			Name:        cond.Name,
 			Window:      cond.Window,
 			Threshold:   cond.Threshold,
@@ -866,12 +922,39 @@ func newTagEventRuleConditions(in []*TagEventRuleConditionIn) []*tag.TagEventCon
 	return conds
 }
 
-// validateTagEventRuleConditions 逐条件校验表达式语法。
-// 全部合法返回 true；任一非法时构造逐条件错误详情（Index=条件下标、Message=错误消息）
+// 条件集合语义校验的 i18n 消息键（登记在 locales 的 [error] 表）。
+// 单字段的必填与取值范围由 binding tag 声明式校验（失败为 1002，详情键带条件下标），
+// 此处只承载 binding 无法表达的跨条件与语义约束。
+const (
+	// msgTagEventRuleConditionNameDuplicated 同一规则内条件名重复
+	msgTagEventRuleConditionNameDuplicated = "error.tagEventRuleConditionNameDuplicated"
+)
+
+// localizeTagEventRuleMessage 按请求语言翻译条件校验提示；键未登记时回退为消息键本身。
+func localizeTagEventRuleMessage(c *gin.Context, msgID string) string {
+	return (&response.DetailContext{MsgID: msgID}).Localize(response.GetLocalizer(c))
+}
+
+// validateTagEventRuleConditions 校验 binding 无法表达的条件集合约束：
+//   - 同一规则内条件名不得重复（跨元素约束）；
+//   - 表达式能被标签布尔表达式解析器解析（语义约束）。
+//
+// 单字段的必填与取值范围已由 TagEventRuleConditionIn 的 binding tag 声明式校验，
+// 空集合由 Conditions 的 `required,min=1` 拦截，故此处不再重复判定。
+// 全部合法返回 true；任一失败时构造逐条件错误详情（Index=条件下标、Message=失败原因）
 // 并中断请求后返回 false。
 func validateTagEventRuleConditions(c *gin.Context, conds []*TagEventRuleConditionIn) bool {
 	errs := make([]TagEventRuleValidationError, 0)
+	nameIndexOf := make(map[string]int, len(conds))
 	for index, cond := range conds {
+		if _, dup := nameIndexOf[cond.Name]; dup {
+			errs = append(errs, TagEventRuleValidationError{
+				Index:   index,
+				Message: localizeTagEventRuleMessage(c, msgTagEventRuleConditionNameDuplicated),
+			})
+		} else {
+			nameIndexOf[cond.Name] = index
+		}
 		if _, err := tagengine.TranslateExpression(cond.Expression); err != nil {
 			errs = append(errs, TagEventRuleValidationError{Index: index, Message: err.Error()})
 		}
@@ -881,6 +964,23 @@ func validateTagEventRuleConditions(c *gin.Context, conds []*TagEventRuleConditi
 	}
 	invalidTagEventRuleError(errs).AbortWithGinH(c)
 	return false
+}
+
+// ensureTagEventRuleSubjectUnique 校验规则主体的唯一性：同租户下
+// （模型, 维度, 维度值, 两个细分开关）完全相同的规则至多一条。
+// 数据库唯一索引 uq_tag_event_rules_tenant_subject 是兜底，写路径先查以给出可读拒绝原因。
+func ensureTagEventRuleSubjectUnique(db *database.DB, rule *tag.TagEventRule) error {
+	var count int64
+	if err := db.Model(&tag.TagEventRule{}).
+		Where("tenant_name = ? AND model = ? AND dimension = ? AND item = ? AND subdivide_client_id = ? AND subdivide_user_id = ?",
+			rule.TenantName, rule.Model, rule.Dimension, rule.Item, rule.SubdivideClientID, rule.SubdivideUserID).
+		Count(&count).Error; err != nil {
+		return errors.WithStack(err)
+	}
+	if count > 0 {
+		return response.CreateTagEventRuleSubjectConflictError()
+	}
+	return nil
 }
 
 // validateTagEventRuleNotification 校验规则的通知绑定：
@@ -922,11 +1022,9 @@ func validateTagEventRuleNotification(c *gin.Context, deps views.Deps, tenant st
 }
 
 // tagEventConditionSnapshot 标签事件条件的 JSON 快照结构。
-// json tag 与 TagEventRuleConditionOut 的业务字段一致，仅记录业务字段，不含审计字段。
+// json tag 与 TagEventRuleConditionOut 的业务字段一致，仅记录条件自身的业务字段，
+// 不含审计字段与主体字段（主体不可变，故不进入版本快照）。
 type tagEventConditionSnapshot struct {
-	Model       string                `json:"model"`
-	Dimension   models.Dimension      `json:"dimension"`
-	Item        string                `json:"item"`
 	Name        string                `json:"name"`
 	Window      serializer.DurationNS `json:"window"`
 	Threshold   int                   `json:"threshold"`
@@ -940,9 +1038,6 @@ func marshalConditions(conds []*tag.TagEventCondition) (string, error) {
 	snapshots := make([]*tagEventConditionSnapshot, 0, len(conds))
 	for _, cond := range conds {
 		snapshots = append(snapshots, &tagEventConditionSnapshot{
-			Model:       string(cond.Model),
-			Dimension:   cond.Dimension,
-			Item:        cond.Item,
 			Name:        cond.Name,
 			Window:      cond.Window,
 			Threshold:   cond.Threshold,

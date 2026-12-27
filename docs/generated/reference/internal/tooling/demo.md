@@ -46,7 +46,7 @@
 
 
 <a name="GenerateTenantName"></a>
-## func [GenerateTenantName](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L525>)
+## func [GenerateTenantName](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L529>)
 
 ```go
 func GenerateTenantName(now time.Time) string
@@ -76,7 +76,7 @@ ListDemoTenants 列出 core 库中全部 demo\- 前缀的租户名称（按名�
 - error: 连接缺失或查询失败
 
 <a name="TenantNameValid"></a>
-## func [TenantNameValid](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L537>)
+## func [TenantNameValid](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L541>)
 
 ```go
 func TenantNameValid(name string) bool
@@ -87,7 +87,7 @@ TenantNameValid 校验演示租户名：demo\- 前缀、长度 3..32、仅小写
 名称形状直接复用租户创建接口的入参结构体与 validator 规则（长度、字符集、 可作为 URL 路径参数），本函数只额外补充演示数据自身的约定：demo\- 前缀、 前缀后至少一个字符、且全部小写。
 
 <a name="AIDocPlan"></a>
-## type [AIDocPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L401-L410>)
+## type [AIDocPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L405-L414>)
 
 AIDocPlan 知识库文档。
 
@@ -105,7 +105,7 @@ type AIDocPlan struct {
 ```
 
 <a name="AIMemoryPlan"></a>
-## type [AIMemoryPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L437-L448>)
+## type [AIMemoryPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L441-L452>)
 
 AIMemoryPlan AI 长期记忆。
 
@@ -125,7 +125,7 @@ type AIMemoryPlan struct {
 ```
 
 <a name="AIMessagePlan"></a>
-## type [AIMessagePlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L423-L434>)
+## type [AIMessagePlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L427-L438>)
 
 AIMessagePlan AI 会话消息。
 
@@ -145,7 +145,7 @@ type AIMessagePlan struct {
 ```
 
 <a name="AISessionPlan"></a>
-## type [AISessionPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L413-L420>)
+## type [AISessionPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L417-L424>)
 
 AISessionPlan AI 会话。
 
@@ -322,20 +322,14 @@ type Deps struct {
 ```
 
 <a name="EventConditionPlan"></a>
-## type [EventConditionPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L345-L364>)
+## type [EventConditionPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L355-L368>)
 
-EventConditionPlan 标签事件条件。
+EventConditionPlan 标签事件条件：只描述在规则主体上的判定口径。
 
 ```go
 type EventConditionPlan struct {
     // Name 条件名称。
     Name string
-    // Model 可打标模型键，取值来自 models.TaggableModelKey 子集。
-    Model models.TaggableModelKey
-    // Dimension 标签维度过滤条件，取值来自枚举类 tagEventDimension。
-    Dimension models.Dimension
-    // Item 维度具体值过滤条件。
-    Item string
     // Window 统计时间窗口。
     Window time.Duration
     // Threshold 触发阈值。
@@ -350,7 +344,7 @@ type EventConditionPlan struct {
 ```
 
 <a name="EventHitPlan"></a>
-## type [EventHitPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L379-L384>)
+## type [EventHitPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L383-L388>)
 
 EventHitPlan 事件命中明细。
 
@@ -364,7 +358,7 @@ type EventHitPlan struct {
 ```
 
 <a name="EventRecordPlan"></a>
-## type [EventRecordPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L367-L376>)
+## type [EventRecordPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L371-L380>)
 
 EventRecordPlan 标签事件记录。
 
@@ -382,9 +376,9 @@ type EventRecordPlan struct {
 ```
 
 <a name="EventRulePlan"></a>
-## type [EventRulePlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L327-L342>)
+## type [EventRulePlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L327-L352>)
 
-EventRulePlan 标签事件规则。
+EventRulePlan 标签事件规则：规则即主体，条件只描述在该主体上的判定口径。
 
 ```go
 type EventRulePlan struct {
@@ -400,6 +394,16 @@ type EventRulePlan struct {
     SuppressWindow time.Duration
     // TargetGroupName 绑定的通知目标组名称。
     TargetGroupName string
+    // Model 规则主体的可打标模型键，取值来自 models.TaggableModelKey 子集。
+    Model models.TaggableModelKey
+    // Dimension 规则主体的标签维度，取值来自枚举类 tagEventDimension。
+    Dimension models.Dimension
+    // Item 规则主体的维度具体值，空串表示维度值不限。
+    Item string
+    // SubdivideClientID 是否按客户端标识细分事件实例。
+    SubdivideClientID bool
+    // SubdivideUserID 是否按用户标识细分事件实例。
+    SubdivideUserID bool
     // Conditions 触发条件列表。
     Conditions []EventConditionPlan
 }
@@ -482,7 +486,7 @@ type Options struct {
 ```
 
 <a name="PeriodicPlanPlan"></a>
-## type [PeriodicPlanPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L451-L468>)
+## type [PeriodicPlanPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L455-L472>)
 
 PeriodicPlanPlan 周期计划。
 
@@ -574,7 +578,7 @@ type Plan struct {
 ```
 
 <a name="BuildPlan"></a>
-### func [BuildPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L564>)
+### func [BuildPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L568>)
 
 ```go
 func BuildPlan(opts Options) (*Plan, error)
@@ -583,7 +587,7 @@ func BuildPlan(opts Options) (*Plan, error)
 BuildPlan 依据选项确定性地规划全部演示数据，并在返回前完成合法性校验。
 
 <a name="Plan.Validate"></a>
-### func \(\*Plan\) [Validate](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L2516>)
+### func \(\*Plan\) [Validate](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L2526>)
 
 ```go
 func (p *Plan) Validate() error
@@ -714,7 +718,7 @@ const (
 ```
 
 <a name="ParseScale"></a>
-### func [ParseScale](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L512>)
+### func [ParseScale](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L516>)
 
 ```go
 func ParseScale(s string) (Scale, error)
@@ -723,7 +727,7 @@ func ParseScale(s string) (Scale, error)
 ParseScale 解析规模取值：空串按 ScaleMedium。
 
 <a name="SkillPlan"></a>
-## type [SkillPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L387-L398>)
+## type [SkillPlan](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L391-L402>)
 
 SkillPlan 自定义技能。
 

@@ -28,6 +28,8 @@ TagEventRecordHit 表示一条标签事件记录的一条命中明细，记录�
 | model | VARCHAR(255) | 是 | - | Model 可打标模型键，取值来自 models.TaggableModelKey 子集 |
 | dimension | VARCHAR(128) | 是 | - | Dimension 标签维度类型 |
 | item | VARCHAR(255) | 是 | - | Item 维度具体值 |
+| client_id | VARCHAR(255) | 否 | 'anonymous' | ClientID 命中分组所属的客户端标识；取值恒非空，未提取到标识或该条件未开启客户端标识细分时为 network.IdentityAnonymous（anonymous），不以 NULL / 空串表达「无值」。 |
+| user_id | VARCHAR(255) | 否 | 'anonymous' | UserID 命中分组所属的用户标识；取值恒非空，未提取到标识或该条件未开启用户标识细分时为 network.IdentityAnonymous（anonymous） |
 | count | BIGINT | 是 | - | Count 分组命中次数 |
 | threshold | INT | 是 | - | Threshold 条件阈值 |
 | window | BIGINT | 是 | - | Window 条件时间窗口 |

@@ -12,6 +12,22 @@
         :project-fields="projectFields"
         model-name="tagEventRule"
       >
+        <!-- 主体列：模型 / 维度经枚举类按当前语言渲染，维度值留空表示该维度值不限 -->
+        <template #cell-model="{ value }">
+          {{
+            enumLabelOf(EnumClass.tagRuleModel, String(value ?? "")) ||
+            $t("model.__base.value.blank")
+          }}
+        </template>
+        <template #cell-dimension="{ value }">
+          {{
+            enumLabelOf(EnumClass.tagEventDimension, String(value ?? "")) ||
+            $t("model.__base.value.blank")
+          }}
+        </template>
+        <template #cell-item="{ value }">
+          {{ value || $t("model.tagEventRule.content.itemUnlimited") }}
+        </template>
         <!-- 启用态：开关即时写入（乐观更新，失败回退） -->
         <template #cell-enabled="{ item }">
           <enabled-switch-cell
@@ -132,9 +148,71 @@
               </v-col>
             </v-row>
             <v-divider class="my-2" />
+            <!-- 主体区块：规则即主体，模型 / 维度 / 维度值与两个细分开关决定事件实例的归属 -->
+            <v-row density="compact" class="align-center">
+              <v-col>
+                <v-label>{{ $t("model.tagEventRule.field.subject") }}</v-label>
+              </v-col>
+            </v-row>
+            <v-row density="compact">
+              <v-col cols="6">
+                <v-select
+                  v-model="createModel"
+                  v-bind="createModelProps"
+                  :items="modelOptions"
+                  :item-title="modelOptionTitle"
+                  :label="$t('model.tagEventRule.field.model')"
+                />
+              </v-col>
+              <v-col cols="6">
+                <v-select
+                  v-model="createDimension"
+                  v-bind="createDimensionProps"
+                  :items="dimensionOptions(createModel)"
+                  :label="$t('model.tagEventRule.field.dimension')"
+                />
+              </v-col>
+            </v-row>
+            <v-row density="compact">
+              <v-col cols="12">
+                <v-text-field
+                  v-model="createItem"
+                  v-bind="createItemProps"
+                  :label="$t('model.tagEventRule.field.item')"
+                  :hint="$t('model.tagEventRule.content.itemUnlimited')"
+                  persistent-hint
+                />
+              </v-col>
+            </v-row>
+            <v-row density="compact">
+              <v-col cols="6">
+                <v-switch
+                  v-model="createSubdivideClientID"
+                  v-bind="createSubdivideClientIDProps"
+                  :label="$t('model.tagEventRule.field.subdivideClientID')"
+                  color="primary"
+                />
+              </v-col>
+              <v-col cols="6">
+                <v-switch
+                  v-model="createSubdivideUserID"
+                  v-bind="createSubdivideUserIDProps"
+                  :label="$t('model.tagEventRule.field.subdivideUserID')"
+                  color="primary"
+                />
+              </v-col>
+            </v-row>
+            <v-row density="compact">
+              <v-col cols="12">
+                <v-alert type="info" :text="$t('model.tagEventRule.content.subjectImmutableHint')" />
+              </v-col>
+            </v-row>
+            <v-divider class="my-2" />
+            <!-- 条件区块：只描述在所述主体上的判定口径 -->
             <v-row density="compact" class="align-center">
               <v-col>
                 <v-label>{{ $t("model.tagEventRule.field.conditions") }}</v-label>
+                <div class="zk-hint">{{ $t("model.tagEventRule.content.conditionsHint") }}</div>
               </v-col>
               <v-col cols="auto">
                 <v-btn
@@ -167,43 +245,24 @@
                 />
               </v-card-title>
               <v-card-text>
+                <!-- 后端逐条返回的条件校验失败（错误码 1201）按下标落到对应条件上 -->
+                <v-alert
+                  v-if="cond.backendErrors.length > 0"
+                  type="error"
+                  :text="cond.backendErrors.join('；')"
+                  class="mb-2"
+                />
                 <v-row density="compact">
                   <v-col cols="6">
                     <v-text-field
                       v-model="cond.name"
                       :label="$t('model.tagEventCondition.field.name')"
-                      :error-messages="cond.touched ? cond.fieldErrors.name : ''"
+                      :error-messages="
+                        cond.touched ? conditionNameErrors(cond, createConditions) : ''
+                      "
                       @update:model-value="markTouched(cond)"
                     />
                   </v-col>
-                  <v-col cols="6">
-                    <v-select
-                      v-model="cond.model"
-                      :items="modelOptions"
-                      :label="$t('model.tagEventCondition.field.model')"
-                      :error-messages="cond.touched ? cond.fieldErrors.model : ''"
-                    />
-                  </v-col>
-                </v-row>
-                <v-row density="compact">
-                  <v-col cols="6">
-                    <v-select
-                      :model-value="cond.dimension"
-                      :items="dimensionOptions(cond.model)"
-                      :label="$t('model.tagEventCondition.field.dimension')"
-                      :error-messages="cond.touched ? cond.fieldErrors.dimension : ''"
-                      @update:model-value="onDimensionChange(cond, $event)"
-                    />
-                  </v-col>
-                  <v-col cols="6">
-                    <v-text-field
-                      v-model="cond.item"
-                      :label="$t('model.tagEventCondition.field.item')"
-                      :error-messages="cond.touched ? cond.fieldErrors.item : ''"
-                    />
-                  </v-col>
-                </v-row>
-                <v-row density="compact">
                   <v-col cols="6">
                     <v-text-field
                       v-model.number="cond.window"
@@ -213,6 +272,8 @@
                       @update:model-value="markTouched(cond)"
                     />
                   </v-col>
+                </v-row>
+                <v-row density="compact">
                   <v-col cols="6">
                     <v-text-field
                       v-model.number="cond.threshold"
@@ -220,6 +281,15 @@
                       :label="$t('model.tagEventCondition.field.threshold')"
                       :error-messages="cond.touched ? cond.fieldErrors.threshold : ''"
                       @update:model-value="markTouched(cond)"
+                    />
+                  </v-col>
+                  <v-col cols="6" class="d-flex align-center">
+                    <v-switch
+                      v-model="cond.enabled"
+                      :label="$t('model.tagEventCondition.field.enabled')"
+                      color="primary"
+                      density="compact"
+                      hide-details
                     />
                   </v-col>
                 </v-row>
@@ -262,13 +332,6 @@
                     </v-btn>
                   </v-col>
                 </v-row>
-                <v-switch
-                  v-model="cond.enabled"
-                  :label="$t('model.tagEventCondition.field.enabled')"
-                  color="primary"
-                  density="compact"
-                  hide-details
-                />
               </v-card-text>
             </v-card>
             <v-divider class="my-2" />
@@ -277,6 +340,7 @@
                 <v-btn
                   color="primary"
                   size="small"
+                  :disabled="!createSubjectReady"
                   :loading="createDryRunRef?.loading"
                   @click="createDryRunRef?.run()"
                 >
@@ -288,6 +352,7 @@
               ref="createDryRunRef"
               :rule-name="createName"
               :match-all="createMatchAll"
+              :subject="createDryRunSubject"
               :conditions="createDryRunConditions"
             />
           </v-form>
@@ -367,9 +432,69 @@
               </v-col>
             </v-row>
             <v-divider class="my-2" />
+            <!-- 主体只读展示：主体创建后不可变，需要更换主体只能新建规则 -->
+            <v-row density="compact" class="align-center">
+              <v-col>
+                <v-label>{{ $t("model.tagEventRule.field.subject") }}</v-label>
+              </v-col>
+            </v-row>
+            <v-row density="compact">
+              <v-col cols="6">
+                <v-select
+                  :model-value="editSubject.model"
+                  :items="modelOptions"
+                  :item-title="modelOptionTitle"
+                  :label="$t('model.tagEventRule.field.model')"
+                  disabled
+                />
+              </v-col>
+              <v-col cols="6">
+                <v-select
+                  :model-value="editSubject.dimension"
+                  :items="dimensionOptions(editSubject.model)"
+                  :label="$t('model.tagEventRule.field.dimension')"
+                  disabled
+                />
+              </v-col>
+            </v-row>
+            <v-row density="compact">
+              <v-col cols="12">
+                <v-text-field
+                  :model-value="editSubject.item"
+                  :label="$t('model.tagEventRule.field.item')"
+                  :placeholder="$t('model.tagEventRule.content.itemUnlimited')"
+                  disabled
+                />
+              </v-col>
+            </v-row>
+            <v-row density="compact">
+              <v-col cols="6">
+                <v-switch
+                  :model-value="editSubject.subdivideClientID"
+                  :label="$t('model.tagEventRule.field.subdivideClientID')"
+                  color="primary"
+                  disabled
+                />
+              </v-col>
+              <v-col cols="6">
+                <v-switch
+                  :model-value="editSubject.subdivideUserID"
+                  :label="$t('model.tagEventRule.field.subdivideUserID')"
+                  color="primary"
+                  disabled
+                />
+              </v-col>
+            </v-row>
+            <v-row density="compact">
+              <v-col cols="12">
+                <v-alert type="info" :text="$t('model.tagEventRule.content.subjectImmutableHint')" />
+              </v-col>
+            </v-row>
+            <v-divider class="my-2" />
             <v-row density="compact" class="align-center">
               <v-col>
                 <v-label>{{ $t("model.tagEventRule.field.conditions") }}</v-label>
+                <div class="zk-hint">{{ $t("model.tagEventRule.content.conditionsHint") }}</div>
               </v-col>
               <v-col cols="auto">
                 <v-btn
@@ -403,47 +528,23 @@
                 />
               </v-card-title>
               <v-card-text>
+                <!-- 后端逐条返回的条件校验失败（错误码 1201）按下标落到对应条件上 -->
+                <v-alert
+                  v-if="cond.backendErrors.length > 0"
+                  type="error"
+                  :text="cond.backendErrors.join('；')"
+                  class="mb-2"
+                />
                 <v-row density="compact">
                   <v-col cols="6">
                     <v-text-field
                       v-model="cond.name"
                       :label="$t('model.tagEventCondition.field.name')"
                       :disabled="!editable"
-                      :error-messages="cond.touched ? cond.fieldErrors.name : ''"
+                      :error-messages="cond.touched ? conditionNameErrors(cond, editConditions) : ''"
                       @update:model-value="markTouched(cond)"
                     />
                   </v-col>
-                  <v-col cols="6">
-                    <v-select
-                      v-model="cond.model"
-                      :items="modelOptions"
-                      :label="$t('model.tagEventCondition.field.model')"
-                      :disabled="!editable"
-                      :error-messages="cond.touched ? cond.fieldErrors.model : ''"
-                    />
-                  </v-col>
-                </v-row>
-                <v-row density="compact">
-                  <v-col cols="6">
-                    <v-select
-                      :model-value="cond.dimension"
-                      :items="dimensionOptions(cond.model)"
-                      :label="$t('model.tagEventCondition.field.dimension')"
-                      :disabled="!editable"
-                      :error-messages="cond.touched ? cond.fieldErrors.dimension : ''"
-                      @update:model-value="onDimensionChange(cond, $event)"
-                    />
-                  </v-col>
-                  <v-col cols="6">
-                    <v-text-field
-                      v-model="cond.item"
-                      :label="$t('model.tagEventCondition.field.item')"
-                      :disabled="!editable"
-                      :error-messages="cond.touched ? cond.fieldErrors.item : ''"
-                    />
-                  </v-col>
-                </v-row>
-                <v-row density="compact">
                   <v-col cols="6">
                     <v-text-field
                       v-model.number="cond.window"
@@ -454,6 +555,8 @@
                       @update:model-value="markTouched(cond)"
                     />
                   </v-col>
+                </v-row>
+                <v-row density="compact">
                   <v-col cols="6">
                     <v-text-field
                       v-model.number="cond.threshold"
@@ -462,6 +565,16 @@
                       :disabled="!editable"
                       :error-messages="cond.touched ? cond.fieldErrors.threshold : ''"
                       @update:model-value="markTouched(cond)"
+                    />
+                  </v-col>
+                  <v-col cols="6" class="d-flex align-center">
+                    <v-switch
+                      v-model="cond.enabled"
+                      :label="$t('model.tagEventCondition.field.enabled')"
+                      color="primary"
+                      density="compact"
+                      hide-details
+                      :disabled="!editable"
                     />
                   </v-col>
                 </v-row>
@@ -504,14 +617,6 @@
                     </v-btn>
                   </v-col>
                 </v-row>
-                <v-switch
-                  v-model="cond.enabled"
-                  :label="$t('model.tagEventCondition.field.enabled')"
-                  color="primary"
-                  density="compact"
-                  hide-details
-                  :disabled="!editable"
-                />
               </v-card-text>
             </v-card>
             <v-divider class="my-2" />
@@ -525,7 +630,7 @@
                   "
                   color="primary"
                   size="small"
-                  :disabled="!editable"
+                  :disabled="!editable || !editSubject.model || !editSubject.dimension"
                 >
                   {{ $t("action.dryRun") }}
                 </v-btn>
@@ -535,6 +640,7 @@
               ref="editDryRunRef"
               :rule-name="proxy.name"
               :match-all="editMatchAll"
+              :subject="editDryRunSubject"
               :conditions="editDryRunConditions"
             />
           </v-form>
@@ -640,7 +746,13 @@ import type {
   NotificationGroupListOut,
   NotificationTargetListOut,
 } from "@/apis/@types/notification";
-import type { BatchResultOut, TagEventRuleConditionIn } from "@/apis/@types/admin";
+import type {
+  BatchResultOut,
+  TagEventRuleConditionIn,
+  TagEventRuleSubjectIn,
+} from "@/apis/@types/admin";
+import type { ErrorResponse } from "@/apis/@types/base";
+import { CustomCode } from "@/apis/@types/base";
 import { getResponse, getSimpleResponse } from "@/apis/base";
 import { Perm } from "@/perms";
 import type { BatchActions, ItemActions } from "@/components/@types/table";
@@ -661,6 +773,7 @@ import { useForm } from "vee-validate";
 import type {
   TagEventRuleDetailOut,
   TagEventRuleValidateOut,
+  TagEventRuleValidationErrorOut,
   TagEventRuleVersionOut,
   TagRuleDetailOut,
   TagRuleListOut,
@@ -670,9 +783,6 @@ import type {
 interface ConditionDraft {
   key: number;
   name: string;
-  model: string;
-  dimension: string;
-  item: string;
   /** 抑制窗口，单位为分钟（提交时转换为 duration 字符串） */
   window: number;
   threshold: number | null;
@@ -687,6 +797,8 @@ interface ConditionDraft {
   touched: boolean;
   /** 各字段的 yup 校验错误信息（expression 除外，由 localError 独立展示） */
   fieldErrors: Record<string, string>;
+  /** 后端条件集合校验（1201）按条件下标返回的失败原因，条件内容变更后清空 */
+  backendErrors: string[];
 }
 
 const appStore = useAppStore();
@@ -704,9 +816,15 @@ const rollbackConfirmRef = useTemplateRef("rollbackConfirmRef");
 // title 为按当前语言翻译的 label）
 const modelOptions = computed(() => enumOptionsOf(EnumClass.tagRuleModel));
 
-// 页面依赖 tagRuleModel 枚举类（模型下拉选项）；仅需确保缓存，store 响应式驱动下拉刷新
+// modelOptionTitle 模型下拉展示名：按 tagRuleModel 枚举类取值解析 label（语言切换即时生效）
+const modelOptionTitle = (option: { title: string; value: string }): string =>
+  enumLabelOf(EnumClass.tagRuleModel, option.value);
+
+// 页面依赖 tagRuleModel 枚举类（模型下拉选项与主体列）；仅需确保缓存，store 响应式驱动下拉刷新
 onMounted(() => {
   void ensureEnum(EnumClass.tagRuleModel);
+  // 主体列与维度下拉的展示名来自 tagEventDimension 枚举类
+  void ensureEnum(EnumClass.tagEventDimension);
 });
 
 let condKeySeq = 1;
@@ -715,9 +833,6 @@ const newCondition = (): ConditionDraft =>
   reactive({
     key: condKeySeq++,
     name: "",
-    model: "",
-    dimension: "",
-    item: "",
     window: 5,
     threshold: null,
     expression: "",
@@ -729,6 +844,7 @@ const newCondition = (): ConditionDraft =>
     validating: false,
     touched: false,
     fieldErrors: {},
+    backendErrors: [],
   });
 
 // 用户编辑过字段或触发校验后，条件进入 touched 状态，错误才展示
@@ -770,13 +886,6 @@ const dimensionOptions = (model: string): Array<{ title: string; value: string }
     title: enumLabelOf(EnumClass.tagEventDimension, d.value),
     value: d.value,
   }));
-
-// 维度必填（tag_summings 按维度展开同一流量，不限制维度会重复计数），下拉不提供清除；
-// 仍兜底把 null 落回空串，交由 required 校验提示补选
-const onDimensionChange = (cond: ConditionDraft, value: string | null): void => {
-  cond.dimension = value ?? "";
-  markTouched(cond);
-};
 
 // ---- 通知方式（规则绑定通知组/通知目标）----
 // 租户默认通知组（__default__）与直投目标互斥，二者至多由一个编码字符串决定：
@@ -868,40 +977,58 @@ const validateConditionFields = (cond: ConditionDraft): void => {
 };
 
 // 条件数据变化时（含加载编辑数据）实时校验字段约束；
-// 含 expression 以同步其 required/max 约束（语法由 watchConditionExpression 负责）
+// 含 expression 以同步其 required/max 约束（语法由 watchConditionExpression 负责）。
+// 字段一变性即清空后端逐条错误：上一次 1201 的失败原因不再对应当前内容。
 const watchConditionFields = (cond: ConditionDraft): void => {
   watch(
-    () => [
-      cond.name,
-      cond.model,
-      cond.dimension,
-      cond.item,
-      cond.window,
-      cond.threshold,
-      cond.enabled,
-      cond.description,
-      cond.expression,
-    ],
-    () => validateConditionFields(cond),
-    { immediate: true },
-  );
-  // 模型变化（或编辑加载时 immediate）→ 拉取该模型的元信息（dimension 可选项）
-  watch(
-    () => cond.model,
-    (model) => {
-      void loadModelMetadata(model);
+    () => [cond.name, cond.window, cond.threshold, cond.enabled, cond.description, cond.expression],
+    () => {
+      cond.backendErrors = [];
+      validateConditionFields(cond);
     },
     { immediate: true },
   );
 };
 
+// conditionNameErrors 条件名错误：字段约束（必填 / 长度）与同一规则内重名合并展示
+const conditionNameErrors = (cond: ConditionDraft, list: ConditionDraft[]): string[] => {
+  const messages: string[] = [];
+  if (cond.fieldErrors.name) {
+    messages.push(cond.fieldErrors.name);
+  }
+  const name = cond.name.trim();
+  if (name && list.some((c) => c !== cond && c.name.trim() === name)) {
+    messages.push(i18n.global.t("model.tagEventRule.content.conditionNameDuplicated"));
+  }
+  return messages;
+};
+
+// hasDuplicatedConditionNames 同一规则内是否存在重名条件（后端亦按 1201 拒绝）
+const hasDuplicatedConditionNames = (list: ConditionDraft[]): boolean => {
+  const names = new Set<string>();
+  for (const cond of list) {
+    const name = cond.name.trim();
+    if (!name) {
+      continue;
+    }
+    if (names.has(name)) {
+      return true;
+    }
+    names.add(name);
+  }
+  return false;
+};
+
+// conditionsValid 条件集合可用性：至少一条、各字段合法、表达式可解析且条件名不重复
+const conditionsValid = (list: ConditionDraft[]): boolean =>
+  list.length > 0 &&
+  list.every((c) => Object.keys(c.fieldErrors).length === 0 && c.localValid) &&
+  !hasDuplicatedConditionNames(list);
+
 const toConditionIn = (c: ConditionDraft): TagEventRuleConditionIn => ({
   // 单行文本字段统一去除首尾空白，避免误输入空白导致查询失败或数据异常
   // （expression 为表达式、description 为多行文本域，空白具有语义，豁免 trim）
   name: c.name.trim(),
-  model: c.model?.trim(),
-  dimension: c.dimension?.trim(),
-  item: c.item?.trim(),
   window: minutesToDurationString(c.window),
   threshold: c.threshold ?? 0,
   expression: c.expression,
@@ -924,6 +1051,39 @@ const [createSuppressWindow, createSuppressWindowProps] = createForm.defineField
   vuetifyCfg,
 );
 const [createEnabled, createEnabledProps] = createForm.defineField("enabled", vuetifyCfg);
+
+// 主体字段：模型 / 维度 / 维度值 / 两个标识细分开关，创建时确定且不可变
+const [createModel, createModelProps] = createForm.defineField("model", vuetifyCfg);
+const [createDimension, createDimensionProps] = createForm.defineField("dimension", vuetifyCfg);
+const [createItem, createItemProps] = createForm.defineField("item", vuetifyCfg);
+const [createSubdivideClientID, createSubdivideClientIDProps] = createForm.defineField(
+  "subdivideClientID",
+  vuetifyCfg,
+);
+const [createSubdivideUserID, createSubdivideUserIDProps] = createForm.defineField(
+  "subdivideUserID",
+  vuetifyCfg,
+);
+
+// 模型切换后维度可选项随之变化：拉取新模型的元信息，并清空已不在合法维度内的旧取值
+watch(createModel, async (model) => {
+  await loadModelMetadata(model);
+  if (
+    createDimension.value &&
+    !dimensionOptions(model).some((option) => option.value === createDimension.value)
+  ) {
+    createDimension.value = "";
+  }
+});
+
+// 编辑对话框的主体只读回显：主体创建后不可变，更新入参不含主体字段
+const editSubject = reactive<TagEventRuleSubjectIn>({
+  model: "",
+  dimension: "",
+  item: "",
+  subdivideClientID: false,
+  subdivideUserID: false,
+});
 
 const [editDescription, editDescriptionProps] = updateForm.defineField("description", vuetifyCfg);
 const [editMatchAll, editMatchAllProps] = updateForm.defineField("matchAll", vuetifyCfg);
@@ -1034,11 +1194,7 @@ const removeCreateCondition = (idx: number): void => {
   createConditions.value.splice(idx, 1);
 };
 
-const createConditionsValid = computed<boolean>(
-  () =>
-    createConditions.value.length > 0 &&
-    createConditions.value.every((c) => Object.keys(c.fieldErrors).length === 0 && c.localValid),
-);
+const createConditionsValid = computed<boolean>(() => conditionsValid(createConditions.value));
 
 const openCreateDialogAction = (): void => {
   // 复位用原子 API resetForm：完整枚举全部 defineField 字段，值 + 校验状态一次性重置
@@ -1049,6 +1205,11 @@ const openCreateDialogAction = (): void => {
       matchAll: false,
       suppressWindow: 60,
       enabled: true,
+      model: "",
+      dimension: "",
+      item: "",
+      subdivideClientID: false,
+      subdivideUserID: false,
     },
   });
   createNotificationDelivery.value = DEFAULT_DELIVERY;
@@ -1060,12 +1221,71 @@ const openCreateDialogAction = (): void => {
   createDialogRef.value?.open({});
 };
 
+// createSubjectReady 主体是否已选定（模型与维度必填）：试运行与创建都依赖该主体
+const createSubjectReady = computed<boolean>(
+  () => Boolean(createModel.value) && Boolean(createDimension.value),
+);
+
+// applyConditionValidationErrors 将后端 1201 的逐条失败详情按条件下标落到对应条件上；
+// 无有效条目时返回 false，交由调用方回退到摘要提示。
+const applyConditionValidationErrors = (list: ConditionDraft[], details: unknown): boolean => {
+  if (!Array.isArray(details)) {
+    return false;
+  }
+  list.forEach((cond) => {
+    cond.backendErrors = [];
+  });
+  let applied = false;
+  for (const item of details as TagEventRuleValidationErrorOut[]) {
+    if (
+      typeof item !== "object" ||
+      item === null ||
+      typeof item.index !== "number" ||
+      typeof item.message !== "string"
+    ) {
+      continue;
+    }
+    const cond = list[item.index];
+    if (!cond) {
+      continue;
+    }
+    cond.backendErrors = [...cond.backendErrors, item.message];
+    cond.touched = true;
+    applied = true;
+  }
+  return applied;
+};
+
+// notifyWriteFailure 规则写操作的失败提示：
+// 1201 逐条落到条件行，1207 给出「主体已存在」的处置指引，其余沿用后端摘要。
+const notifyWriteFailure = (rsp: ErrorResponse, list: ConditionDraft[]): void => {
+  if (
+    rsp.code === CustomCode.CodeTagEventRuleInvalid &&
+    applyConditionValidationErrors(list, rsp.details)
+  ) {
+    appStore.notify({
+      text: i18n.global.t("notice.tagEventRuleConditionInvalid"),
+      timeout: 3000,
+      color: "error",
+    });
+    return;
+  }
+  appStore.notify({
+    text:
+      rsp.code === CustomCode.CodeTagEventRuleSubjectConflict
+        ? i18n.global.t("notice.tagEventRuleSubjectConflict")
+        : rsp.summary,
+    timeout: 3000,
+    color: "error",
+  });
+};
+
 const createAction = createForm.handleSubmit(async (values) => {
   if (!createConditionsValid.value) {
     // 提交失败：展示各条件字段的校验错误
     markConditionsTouched(createConditions.value);
     appStore.notify({
-      text: i18n.global.t("notice.expressionInvalid"),
+      text: i18n.global.t("notice.tagEventRuleConditionInvalid"),
       timeout: 3000,
       color: "error",
     });
@@ -1073,12 +1293,17 @@ const createAction = createForm.handleSubmit(async (values) => {
   }
   await getSimpleResponse(
     tagEventRuleCreate({
-      // 名称单行文本提交前去除首尾空白，避免误输入空白创建出看似相同实则不同的记录
+      // 名称与主体单行文本提交前去除首尾空白，避免误输入空白创建出看似相同实则不同的记录
       name: (values.name as string).trim(),
       description: values.description,
       matchAll: values.matchAll,
       suppressWindow: values.suppressWindow * 60e9,
       enabled: values.enabled,
+      model: (values.model as string).trim(),
+      dimension: (values.dimension as string).trim(),
+      item: ((values.item as string) ?? "").trim(),
+      subdivideClientID: Boolean(values.subdivideClientID),
+      subdivideUserID: Boolean(values.subdivideUserID),
       conditions: createConditions.value.map(toConditionIn),
       ...deliveryToPayload(createNotificationDelivery.value),
     }),
@@ -1090,13 +1315,7 @@ const createAction = createForm.handleSubmit(async (values) => {
         color: "success",
       });
     },
-    async (rsp) => {
-      appStore.notify({
-        text: rsp.summary,
-        timeout: 3000,
-        color: "error",
-      });
-    },
+    async (rsp) => notifyWriteFailure(rsp, createConditions.value),
   );
 });
 
@@ -1115,13 +1334,18 @@ const removeEditCondition = (idx: number): void => {
   editConditions.value.splice(idx, 1);
 };
 
-const editConditionsValid = computed<boolean>(
-  () =>
-    editConditions.value.length > 0 &&
-    editConditions.value.every((c) => Object.keys(c.fieldErrors).length === 0 && c.localValid),
-);
+const editConditionsValid = computed<boolean>(() => conditionsValid(editConditions.value));
 
-// ---- 试运行入参：直接取自表单当前草稿，随表单编辑实时变化 ----
+// ---- 试运行入参：主体取自表单当前草稿（编辑态取自规则详情），条件随表单编辑实时变化 ----
+const createDryRunSubject = computed<TagEventRuleSubjectIn>(() => ({
+  model: (createModel.value ?? "").trim(),
+  dimension: (createDimension.value ?? "").trim(),
+  item: (createItem.value ?? "").trim(),
+  subdivideClientID: Boolean(createSubdivideClientID.value),
+  subdivideUserID: Boolean(createSubdivideUserID.value),
+}));
+const editDryRunSubject = computed<TagEventRuleSubjectIn>(() => ({ ...editSubject }));
+
 const createDryRunConditions = computed<TagEventRuleConditionIn[]>(() =>
   createConditions.value.map(toConditionIn),
 );
@@ -1154,12 +1378,16 @@ const detailGetAction = async (item: Record<string, any>): Promise<void> => {
             ? `group:${rsp.data.notificationGroupID}`
             : DEFAULT_DELIVERY;
       void loadNotificationOptions();
+      // 主体只读回显：维度下拉的可选项依赖该模型的元信息，缓存到达后随响应式刷新
+      editSubject.model = rsp.data.model;
+      editSubject.dimension = rsp.data.dimension;
+      editSubject.item = rsp.data.item;
+      editSubject.subdivideClientID = rsp.data.subdivideClientID;
+      editSubject.subdivideUserID = rsp.data.subdivideUserID;
+      void loadModelMetadata(rsp.data.model);
       editConditions.value = (rsp.data.conditions ?? []).map((c) => {
         const cond = newCondition();
         cond.name = c.name;
-        cond.model = c.model;
-        cond.dimension = c.dimension;
-        cond.item = c.item;
         cond.window = durationToMinutes(c.window);
         cond.threshold = c.threshold;
         cond.expression = c.expression;
@@ -1190,13 +1418,14 @@ const itemUpdateAction = () => {
       // 提交失败：展示各条件字段的校验错误
       markConditionsTouched(editConditions.value);
       appStore.notify({
-        text: i18n.global.t("notice.expressionInvalid"),
+        text: i18n.global.t("notice.tagEventRuleConditionInvalid"),
         timeout: 3000,
         color: "error",
       });
       return;
     }
     await getSimpleResponse(
+      // 更新入参不含主体字段：主体创建后不可变，需要更换主体只能新建规则
       tagEventRuleUpdate(editRuleID, {
         description: values.description,
         matchAll: values.matchAll,
@@ -1213,13 +1442,7 @@ const itemUpdateAction = () => {
           color: "success",
         });
       },
-      async (rsp) => {
-        appStore.notify({
-          text: rsp.summary,
-          timeout: 3000,
-          color: "error",
-        });
-      },
+      async (rsp) => notifyWriteFailure(rsp, editConditions.value),
     );
   })();
 };

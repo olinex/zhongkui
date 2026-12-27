@@ -265,3 +265,107 @@ func TestLinkLayerPacketTables(t *testing.T) {
 		}
 	}
 }
+
+// identityColumns 是 HTTP1 / HTTP2 传输表与标签聚合表上的标识列：由租户身份规则提取，
+// 恒非空（缺省 anonymous），不允许以空串表达「未提取到标识」。
+var identityColumns = []string{"client_id", "user_id"}
+
+// tagSummingsOrderByColumns 是 tag_summings 排序键的完整契约：标识列落在 item 之后、tags 之前，
+// 使同一（维度, item）下不同标识的聚合行各自独立累加，不因排序键缺列而被 SummingMergeTree 合并。
+var tagSummingsOrderByColumns = []string{
+	"tenant",
+	"minute",
+	"model",
+	"dimension",
+	"item",
+	"client_id",
+	"user_id",
+	"tags",
+}
+
+// hasNotEmptyConstraint 判断建表语句中是否存在拒绝空串的 CHECK 约束（约束名不限，只看被校验列）。
+func hasNotEmptyConstraint(body, column string) bool {
+	pattern := regexp.MustCompile(`(?mi)^\s*CONSTRAINT\s+\S+\s+CHECK\s+` + regexp.QuoteMeta(column) + `\s*!=\s*''`)
+	return pattern.MatchString(body)
+}
+
+// orderByFields 提取 ORDER BY 括号内的排序列，兼容多行与单行两种写法。
+func orderByFields(body string) []string {
+	columns := orderByColumns(body)
+	fields := make([]string, 0, len(columns))
+	for _, column := range strings.Split(strings.Join(columns, ","), ",") {
+		if field := strings.TrimSpace(column); field != "" {
+			fields = append(fields, field)
+		}
+	}
+	return fields
+}
+
+// TestTransportTablesIdentityColumns 校验 h1 / h2 传输表都声明 client_id / user_id 并以 CHECK 拒绝空串：
+// 未命中身份规则时必须落 anonymous 而不是空值，否则标识维度聚合与事件细分会出现无意义的空 item。
+func TestTransportTablesIdentityColumns(t *testing.T) {
+	tables := parseCreateTables(t)
+
+	for _, table := range []string{"http_transports", "http2_transports"} {
+		body, ok := tables[table]
+		if !ok {
+			t.Errorf("缺少建表语句: %s", table)
+			continue
+		}
+		for _, column := range identityColumns {
+			if !hasColumn(body, column) {
+				t.Errorf("%s 缺少 %s 列", table, column)
+			}
+			if !hasNotEmptyConstraint(body, column) {
+				t.Errorf("%s 的 %s 缺少拒绝空串的 CHECK 约束", table, column)
+			}
+		}
+	}
+}
+
+// TestTagSummingsIdentityColumnsAndOrderBy 校验 tag_summings 的标识列、非空约束与排序键契约。
+func TestTagSummingsIdentityColumnsAndOrderBy(t *testing.T) {
+	tables := parseCreateTables(t)
+
+	body, ok := tables["tag_summings"]
+	if !ok {
+		t.Fatal("缺少建表语句: tag_summings")
+	}
+	for _, column := range identityColumns {
+		if !hasColumn(body, column) {
+			t.Errorf("tag_summings 缺少 %s 列", column)
+		}
+		if !hasNotEmptyConstraint(body, column) {
+			t.Errorf("tag_summings 的 %s 缺少拒绝空串的 CHECK 约束", column)
+		}
+	}
+
+	fields := orderByFields(body)
+	if strings.Join(fields, ",") != strings.Join(tagSummingsOrderByColumns, ",") {
+		t.Errorf("tag_summings 的 ORDER BY 应为 %v，实际为 %v", tagSummingsOrderByColumns, fields)
+	}
+}
+
+// TestTagSummingsMVDimensionsPassThroughIdentity 校验两个标签聚合物化视图都展开标识维度并透传标识列：
+// dimension='clientId' / 'userId' 的 item 即标识值，标识列同时进入 SELECT 与 GROUP BY，
+// 使事件检测可按标识轴细分而不必回查原始流量表。
+func TestTagSummingsMVDimensionsPassThroughIdentity(t *testing.T) {
+	passThrough := regexp.MustCompile(`(?s)sig\.2 AS item,\s*client_id,\s*user_id,\s*arraySort\(arrayDistinct\(tags\)\) AS tags`)
+
+	for _, view := range []string{"http_transports_2_tag_summings_mv", "http2_transports_2_tag_summings_mv"} {
+		body := materializedViewBody(t, view)
+		for _, want := range []string{
+			"('clientId', client_id)",
+			"('userId', user_id)",
+			"WHERE length(tags) > 0",
+			"GROUP BY tenant, minute, model, dimension, item, client_id, user_id, tags",
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s 缺少 %q", view, want)
+			}
+		}
+		if !passThrough.MatchString(body) {
+			t.Errorf("%s 未在 tags 之前透传 client_id / user_id", view)
+		}
+	}
+}

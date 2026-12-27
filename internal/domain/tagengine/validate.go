@@ -9,6 +9,7 @@ import (
 	"github.com/open-policy-agent/opa/ast"
 
 	// 项目内部
+	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/models/tag"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
@@ -17,8 +18,10 @@ import (
 const (
 	// regoPackageRef 契约包名对应的完整引用，OPA 解析 package zki 后路径为 data.zki
 	regoPackageRef = "data." + base.GlobalPrefix
-	// regoTagsRuleName 规则契约要求的标签规则名
+	// regoTagsRuleName 标签规则（kind=tag）契约要求的输出规则名
 	regoTagsRuleName = "tags"
+	// regoIdentityRuleName 身份规则（kind=client_identity / user_identity）契约要求的输出规则名
+	regoIdentityRuleName = "identity"
 	// regoModuleName 校验使用的 Rego 模块文件名
 	regoModuleName = "rule.rego"
 
@@ -26,6 +29,8 @@ const (
 	// 翻译文案维护在 internal/pkg/translate/locales/ 的 zh-Hans.toml 与 en.toml。
 	// regoInvalidKey 规则不符合标签识别契约的消息键
 	regoInvalidKey = "tagrule.rego-invalid"
+	// regoIdentityInvalidKey 规则不符合身份识别契约（缺 identity 输出规则）的消息键
+	regoIdentityInvalidKey = "tagrule.identity-rego-invalid"
 	// lintFieldNotExistKey input.<field> 引用字段不存在的告警消息键（翻译模板含 %s 字段名，由 Args 提供）
 	lintFieldNotExistKey = "tagrule.lint-field-not-exist"
 	// lintFieldHintKey 字段 lint 告警的提示消息键
@@ -41,18 +46,48 @@ const (
 
 type unwrapper interface{ Unwrap() error }
 
-// ValidateRego 校验 Rego 规则源码是否符合标签识别契约。
+// regoContract 描述一类规则（models.TagRuleKind）的 Rego 契约：
+// 模块必须产出的输出规则名、引擎评估该契约的查询路径、契约不满足时的错误消息键，
+// 以及是否要求输出值必须是字符串字面量（仅标签规则有此限制）。
+type regoContract struct {
+	// ruleName 契约要求模块产出的输出规则名
+	ruleName string
+	// query 引擎评估该契约的查询路径
+	query string
+	// invalidKey 契约不满足时的 i18n 消息键
+	invalidKey string
+	// literalValue 是否要求输出值必须是字符串字面量（标签规则的标签值限制）
+	literalValue bool
+}
+
+// regoContractFor 返回 kind 对应的 Rego 契约。
+// 标签契约同时覆盖空值与未登记取值：kind 列的缺省值为 tag，且 dry-run 等候选规则
+// 在写入前可能尚未设置 kind，按标签契约校验与既有行为一致。
+func regoContractFor(kind models.TagRuleKind) regoContract {
+	switch kind {
+	case models.TagRuleKindClientIdentity, models.TagRuleKindUserIdentity:
+		// 身份规则的值允许是动态字符串（流量字段 / crypto.reveal / codec.parse / sqlite.query），
+		// 故不做字面量限制；crypto.reveal 的字段名仍必须是字面量（见 revealFieldsOfModule）。
+		return regoContract{ruleName: regoIdentityRuleName, query: regoIdentityQuery, invalidKey: regoIdentityInvalidKey}
+	default:
+		return regoContract{ruleName: regoTagsRuleName, query: regoQuery, invalidKey: regoInvalidKey, literalValue: true}
+	}
+}
+
+// ValidateRego 校验 Rego 规则源码是否符合标签识别契约（等价于 kind=tag 的契约校验）。
 //
 // 校验内容:
 //  1. Rego 语法正确，解析失败返回带行号定位的错误；
 //  2. 包名必须为 zki；
 //  3. 模块必须产出 tags 规则（contains / 整体赋值 / 部分集赋值均可）；
-//  4. 语义合法，例如同一规则名不得同时存在完整赋值与部分定义（CompileModulesWithOpt）。
+//  4. 语义合法，例如同一规则名不得同时存在完整赋值与部分定义（CompileModulesWithOpt）；
+//  5. 标签值必须是字符串字面量，crypto.reveal 的字段名必须是字面量。
 //
 // 注意：OPA v1.19.0 的 ast.ParseModule 默认按 Rego v0 语法解析，
 // 而契约要求的 tags contains 属于 Rego v1 语法，因此这里显式指定
 // RegoV1 模式解析，以支持 contains 规则形式；语义编译同样需显式 RegoV1。
 func ValidateRego(source string) error {
+	contract := regoContractFor(models.TagRuleKindTag)
 	module, err := ast.ParseModuleWithOpts(regoModuleName, source, ast.ParserOptions{RegoVersion: ast.RegoV1})
 	if err != nil {
 		return errors.WithStack(err)
@@ -60,14 +95,14 @@ func ValidateRego(source string) error {
 	if module == nil || module.Package == nil || module.Package.Path.String() != regoPackageRef {
 		return ErrInvalidRego
 	}
-	hasTags := false
+	hasOutput := false
 	for _, rule := range module.Rules {
-		if rule.Head.Name.String() == regoTagsRuleName {
-			hasTags = true
+		if rule.Head.Name.String() == contract.ruleName {
+			hasOutput = true
 			break
 		}
 	}
-	if !hasTags {
+	if !hasOutput {
 		return ErrInvalidRego
 	}
 	// 语义编译：捕获解析阶段检测不到的冲突，
@@ -79,8 +114,10 @@ func ValidateRego(source string) error {
 	}
 	// crypto.reveal 的字段名必须是字面量：动态字段名无法在写入期按操作人权限授权，
 	// 也无法落入规则声明集合，属非法用法。
-	if errs := tagValueErrors(module); len(errs) > 0 {
-		return errors.WithStack(ErrInvalidRego)
+	if contract.literalValue {
+		if errs := tagValueErrors(module); len(errs) > 0 {
+			return errors.WithStack(ErrInvalidRego)
+		}
 	}
 	if _, errs := revealFieldsOfModule(module); len(errs) > 0 {
 		return errors.WithStack(ErrInvalidRego)
@@ -110,25 +147,34 @@ type RegoError struct {
 	Args []any `json:"-"`
 }
 
-// InspectRego 校验 Rego 规则源码是否符合标签识别契约，返回结构化错误列表与是否合法。
+// InspectRego 校验 Rego 规则源码是否符合标签识别契约（等价于 kind=tag）。
 // 与 ValidateRego 的校验语义一致，但错误带行号/列号，供 validate / dry-run 接口输出。
 func InspectRego(source string) ([]RegoError, bool) {
+	return InspectRegoFor(source, models.TagRuleKindTag)
+}
+
+// InspectRegoFor 按规则类别校验 Rego 规则源码是否符合对应契约，返回结构化错误列表与是否合法。
+// 各 kind 只校验自己的输出规则名（tag 为 tags，两类身份规则为 identity）；
+// 身份规则不限制输出值的形态，其余校验（语法、包名、输出规则存在、语义编译、
+// crypto.reveal 字面量字段名）与标签规则一致。
+func InspectRegoFor(source string, kind models.TagRuleKind) ([]RegoError, bool) {
+	contract := regoContractFor(kind)
 	module, err := ast.ParseModuleWithOpts(regoModuleName, source, ast.ParserOptions{RegoVersion: ast.RegoV1})
 	if err != nil {
 		return extractRegoErrors(err), false
 	}
 	if module == nil || module.Package == nil || module.Package.Path.String() != regoPackageRef {
-		return []RegoError{{Message: regoInvalidKey}}, false
+		return []RegoError{{Message: contract.invalidKey}}, false
 	}
-	hasTags := false
+	hasOutput := false
 	for _, rule := range module.Rules {
-		if rule.Head.Name.String() == regoTagsRuleName {
-			hasTags = true
+		if rule.Head.Name.String() == contract.ruleName {
+			hasOutput = true
 			break
 		}
 	}
-	if !hasTags {
-		return []RegoError{{Message: regoInvalidKey}}, false
+	if !hasOutput {
+		return []RegoError{{Message: contract.invalidKey}}, false
 	}
 	if _, err := ast.CompileModulesWithOpt(map[string]string{regoModuleName: source}, ast.CompileOpts{
 		ParserOptions: ast.ParserOptions{RegoVersion: ast.RegoV1},
@@ -137,8 +183,11 @@ func InspectRego(source string) ([]RegoError, bool) {
 	}
 	// 标签值必须是字符串字面量：禁止 crypto.reveal / 函数调用 / input 引用生成标签，
 	// 否则可把解密后的明文或其他动态数据当作标签带出系统。
-	if errs := tagValueErrors(module); len(errs) > 0 {
-		return errs, false
+	// 身份规则的输出值是动态标识（本就要落库的提取结果），不做该限制。
+	if contract.literalValue {
+		if errs := tagValueErrors(module); len(errs) > 0 {
+			return errs, false
+		}
 	}
 	// crypto.reveal 只接受字面量字段名：写入期需据此逐字段授权并落库，
 	// 动态字段名无法授权，直接在语法/契约层拒绝。
@@ -308,29 +357,45 @@ func tagHeadUsesLiteral(head *ast.Head) bool {
 	return literal
 }
 
-// ValidateRegoRules 校验一组候选规则的 Rego 合法性，作为 validate / dry-run /
-// 写路径校验统一复用的公共入口：逐条做语法与契约校验（InspectRego），
-// 全部通过后再对整组做语义编译校验（ValidateGroup），返回结构化错误列表与是否合法。
+// ValidateRegoRules 校验一组候选标签规则的 Rego 合法性（等价于 kind=tag），
+// 作为 validate / dry-run / 写路径校验统一复用的公共入口：逐条做语法与契约校验
+// （InspectRego），全部通过后再对整组做语义编译校验（ValidateGroup），
+// 返回结构化错误列表与是否合法。
 // 仅针对规则源码本身，不依赖数据库与验证样例，可对任意候选规则集合（含未落库的
 // dry-run 输入）复用；单条校验时传入单元素组即可。
 func ValidateRegoRules(ctx context.Context, rules []*tag.TagRule) ([]RegoError, bool) {
+	return ValidateRegoRulesFor(ctx, rules, models.TagRuleKindTag)
+}
+
+// ValidateRegoRulesFor 按规则类别校验一组候选规则的 Rego 合法性：
+// 逐条按该 kind 的契约做语法与契约校验（InspectRegoFor），
+// 全部通过后再对整组按该 kind 的查询路径做语义编译校验（ValidateGroupFor）。
+// 调用方须保证传入的规则同属一个 kind（组级校验只合并同 kind 的规则）。
+func ValidateRegoRulesFor(ctx context.Context, rules []*tag.TagRule, kind models.TagRuleKind) ([]RegoError, bool) {
 	for _, r := range rules {
-		if errs, ok := InspectRego(r.Rego); !ok {
+		if errs, ok := InspectRegoFor(r.Rego, kind); !ok {
 			return errs, false
 		}
 	}
-	if err := ValidateGroup(ctx, rules); err != nil {
+	if err := ValidateGroupFor(ctx, rules, kind); err != nil {
 		return extractRegoErrors(err), false
 	}
 	return nil, true
 }
 
-// ValidateGroup 校验一组规则能否作为一个整体语义编译通过。
+// ValidateGroup 校验一组标签规则能否作为一个整体语义编译通过（等价于 kind=tag）。
 // 用于拦截跨规则冲突（如两条规则同时对 tags 整体赋值，或
 // 一条规则 tags := 与另一条 tags contains 并存），
 // 在规则增删改/启停/回滚前基于"变更后的组"调用。
 func ValidateGroup(ctx context.Context, rules []*tag.TagRule) error {
-	if _, err := CompileGroup(ctx, rules); err != nil {
+	return ValidateGroupFor(ctx, rules, models.TagRuleKindTag)
+}
+
+// ValidateGroupFor 按规则类别校验一组规则能否作为一个整体语义编译通过。
+// 组级编译的查询路径由 kind 决定（tag 为 data.zki.tags，身份规则为 data.zki.identity），
+// 因此不同 kind 的规则必须分别成组校验，不得混在同一组内。
+func ValidateGroupFor(ctx context.Context, rules []*tag.TagRule, kind models.TagRuleKind) error {
+	if _, err := CompileGroupWithQuery(ctx, rules, RegoQueryFor(kind)); err != nil {
 		return errors.WithStack(err)
 	}
 	return nil

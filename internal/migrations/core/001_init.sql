@@ -582,6 +582,13 @@ CREATE TABLE IF NOT EXISTS tag_event_rules (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     tenant_name VARCHAR(32) NOT NULL REFERENCES tenants(name) ON DELETE CASCADE,
+    -- 规则主体：规则即主体，一个规则只绑定一个（模型, 维度, 维度值, 细分开关）组合，
+    -- 主体创建后不可变；item 为空表示该维度值不限，事件按实际维度值分实例。
+    model VARCHAR(255) NOT NULL CHECK (model <> ''),
+    dimension VARCHAR(128) NOT NULL CHECK (dimension <> ''),
+    item VARCHAR(255) NOT NULL DEFAULT '',
+    subdivide_client_id BOOLEAN NOT NULL DEFAULT false,
+    subdivide_user_id BOOLEAN NOT NULL DEFAULT false,
     name VARCHAR(255) NOT NULL,
     enabled BOOLEAN NOT NULL DEFAULT true,
     notification_group_id INT REFERENCES notification_groups(id) ON DELETE SET NULL,
@@ -591,15 +598,26 @@ CREATE TABLE IF NOT EXISTS tag_event_rules (
     suppress_window BIGINT NOT NULL DEFAULT 3600000000000
 );
 
+-- 同租户同主体唯一：模型 / 维度 / 维度值 / 两个细分开关完全相同即视为同一主体，
+-- 需要更换主体时只能新建规则（接口层据此返回冲突，此处为库侧兜底）。
+CREATE UNIQUE INDEX IF NOT EXISTS uq_tag_event_rules_tenant_subject
+    ON tag_event_rules (tenant_name, model, dimension, item, subdivide_client_id, subdivide_user_id);
+
 COMMENT ON COLUMN tag_event_rules.id IS 'the primary key of the tag event rule';
 COMMENT ON COLUMN tag_event_rules.created_at IS 'the creation time of the tag event rule';
 COMMENT ON COLUMN tag_event_rules.updated_at IS 'the last update time of the tag event rule';
 COMMENT ON COLUMN tag_event_rules.tenant_name IS 'the tenant the tag event rule belongs to';
+COMMENT ON COLUMN tag_event_rules.model IS 'the target model type key of the rule subject, required and immutable after creation, e.g. zhongkuisec.com/zhongkui/internal/models/network.HttpTransport';
+COMMENT ON COLUMN tag_event_rules.dimension IS 'the tag dimension type of the rule subject, required and immutable after creation: tag_summings expands one request across dimensions, e.g. fpTcpClientSig';
+COMMENT ON COLUMN tag_event_rules.item IS 'the concrete value of the rule subject dimension, empty means every value of that dimension so events are split by the actual value; immutable after creation';
+COMMENT ON COLUMN tag_event_rules.subdivide_client_id IS 'whether the event instances of the rule are subdivided by the client identity axis; false means no grouping on that axis; immutable after creation';
+COMMENT ON COLUMN tag_event_rules.subdivide_user_id IS 'whether the event instances of the rule are subdivided by the user identity axis; false means no grouping on that axis; immutable after creation';
 COMMENT ON COLUMN tag_event_rules.name IS 'the unique name of the tag event rule';
 COMMENT ON COLUMN tag_event_rules.enabled IS 'enable status of the tag event rule';
 COMMENT ON COLUMN tag_event_rules.notification_group_id IS 'the bound notification group id, null means not bound and the default group of the tenant is used';
 COMMENT ON COLUMN tag_event_rules.notification_target_id IS 'the directly-bound notification target id, null means not bound; used to notify a single target without a group';
 COMMENT ON COLUMN tag_event_rules.match_all IS 'whether all conditions must match to trigger the event; false (default) means any condition matches';
+COMMENT ON COLUMN tag_event_rules.suppress_window IS 'the suppression window in nanoseconds of the rule, one alert per subject instance within the window, 0 means no suppression';
 COMMENT ON COLUMN tag_event_rules.description IS 'the optional description of the tag event rule';
 
 CREATE TABLE IF NOT EXISTS tag_event_conditions (
@@ -607,9 +625,6 @@ CREATE TABLE IF NOT EXISTS tag_event_conditions (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     tag_event_rule_id INT NOT NULL REFERENCES tag_event_rules(id) ON DELETE CASCADE,
-    model VARCHAR(255) NOT NULL CHECK (model <> ''),
-    dimension VARCHAR(128) NOT NULL CHECK (dimension <> ''),
-    item VARCHAR(255) NOT NULL DEFAULT '',
     name VARCHAR(255) NOT NULL,
     "window" BIGINT NOT NULL,
     threshold INT NOT NULL,
@@ -621,10 +636,7 @@ CREATE TABLE IF NOT EXISTS tag_event_conditions (
 COMMENT ON COLUMN tag_event_conditions.id IS 'the primary key of the tag event condition';
 COMMENT ON COLUMN tag_event_conditions.created_at IS 'the creation time of the tag event condition';
 COMMENT ON COLUMN tag_event_conditions.updated_at IS 'the last update time of the tag event condition';
-COMMENT ON COLUMN tag_event_conditions.tag_event_rule_id IS 'the tag event rule this condition belongs to';
-COMMENT ON COLUMN tag_event_conditions.model IS 'the target model type key of the condition, required, e.g. zhongkuisec.com/zhongkui/internal/models/network.HttpTransport';
-COMMENT ON COLUMN tag_event_conditions.dimension IS 'the tag dimension type of the condition, required: tag_summings expands one request across dimensions, so an unrestricted dimension would count the same request multiple times, e.g. fpTcpClientSig';
-COMMENT ON COLUMN tag_event_conditions.item IS 'the concrete value filter within the dimension, empty means every value of that dimension, e.g. a fingerprint signature';
+COMMENT ON COLUMN tag_event_conditions.tag_event_rule_id IS 'the tag event rule this condition belongs to; the rule subject (model / dimension / item / subdivision switches) lives on that rule';
 COMMENT ON COLUMN tag_event_conditions.name IS 'the unique name of the tag event condition';
 COMMENT ON COLUMN tag_event_conditions."window" IS 'the time window of the condition';
 COMMENT ON COLUMN tag_event_conditions.threshold IS 'the threshold of the condition';
@@ -632,6 +644,8 @@ COMMENT ON COLUMN tag_event_conditions.expression IS 'the boolean expression of 
 COMMENT ON COLUMN tag_event_conditions.enabled IS 'enable status of the condition';
 COMMENT ON COLUMN tag_event_conditions.description IS 'the optional description of the tag event condition';
 
+-- 规则版本快照：只快照规则头与条件集合。规则主体（model / dimension / item / 两个细分开关）
+-- 创建后不可变，故不进入版本快照；回滚只恢复规则头与条件集合。
 CREATE TABLE IF NOT EXISTS tag_event_rule_versions (
     id SERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -661,7 +675,7 @@ COMMENT ON COLUMN tag_event_rule_versions.version IS 'the incremental version nu
 COMMENT ON COLUMN tag_event_rule_versions.name IS 'the name of the tag event rule at the snapshot time';
 COMMENT ON COLUMN tag_event_rule_versions.match_all IS 'whether all conditions must match to trigger the event at the snapshot time; false (default) means any condition matches';
 COMMENT ON COLUMN tag_event_rule_versions.description IS 'the description of the tag event rule at the snapshot time';
-COMMENT ON COLUMN tag_event_rule_versions.conditions IS 'the JSON text snapshot of all condition business fields at the snapshot time';
+COMMENT ON COLUMN tag_event_rule_versions.conditions IS 'the JSON text snapshot of all condition business fields at the snapshot time; the immutable rule subject is not part of the snapshot';
 COMMENT ON COLUMN tag_event_rule_versions.suppress_window IS 'the suppression window in nanoseconds of the rule at the snapshot time, 0 means no suppression';
 
 CREATE TABLE IF NOT EXISTS tag_event_records (
@@ -707,6 +721,9 @@ CREATE TABLE IF NOT EXISTS tag_event_record_hits (
     model VARCHAR(255) NOT NULL CHECK (model <> ''),
     dimension VARCHAR(128) NOT NULL CHECK (dimension <> ''),
     item VARCHAR(255) NOT NULL DEFAULT '',
+    -- 命中分组的标识值：恒非空，未提取到标识或该条件未按对应轴细分时写 anonymous。
+    client_id VARCHAR(255) NOT NULL DEFAULT 'anonymous' CHECK (client_id <> ''),
+    user_id VARCHAR(255) NOT NULL DEFAULT 'anonymous' CHECK (user_id <> ''),
     count BIGINT NOT NULL,
     threshold INT NOT NULL,
     "window" BIGINT NOT NULL,
@@ -722,6 +739,8 @@ COMMENT ON COLUMN tag_event_record_hits.condition_name IS 'the name of the tag e
 COMMENT ON COLUMN tag_event_record_hits.model IS 'the target model type key of the hit condition, always filled from the condition';
 COMMENT ON COLUMN tag_event_record_hits.dimension IS 'the tag dimension type of the hit condition, always filled from the condition';
 COMMENT ON COLUMN tag_event_record_hits.item IS 'the concrete value of the triggered hit group; empty when the condition does not narrow the dimension value';
+COMMENT ON COLUMN tag_event_record_hits.client_id IS 'the client identity of the hit group; always non-empty, anonymous when the identity was not extracted or the condition is not subdivided by the client identity axis';
+COMMENT ON COLUMN tag_event_record_hits.user_id IS 'the user identity of the hit group; always non-empty, anonymous when the identity was not extracted or the condition is not subdivided by the user identity axis';
 COMMENT ON COLUMN tag_event_record_hits.count IS 'the hit count of the condition within the window';
 COMMENT ON COLUMN tag_event_record_hits.threshold IS 'the threshold of the condition';
 COMMENT ON COLUMN tag_event_record_hits."window" IS 'the time window of the condition in nanoseconds';
@@ -738,11 +757,21 @@ CREATE TABLE IF NOT EXISTS tag_rules (
     name VARCHAR(128) NOT NULL,
     description VARCHAR(512) NOT NULL DEFAULT '',
     model VARCHAR(255) NOT NULL CHECK (model <> ''),
+    -- 规则类别：tag 普通标签规则，client_identity / user_identity 两类身份提取规则。
+    -- kind 创建后不可变；身份规则在同一（租户, 模型, kind）内至多一条，见部分唯一索引
+    -- uq_tag_rules_tenant_name_model_kind。
+    kind VARCHAR(32) NOT NULL DEFAULT 'tag' CHECK (kind <> ''),
     rego TEXT NOT NULL,
     reveal_fields JSONB NOT NULL DEFAULT '[]'::jsonb,
     enabled BOOLEAN NOT NULL DEFAULT true,
     CONSTRAINT uq_tag_rules_tenant_name_model_name UNIQUE (tenant_name, model, name)
 );
+
+-- 身份规则唯一性：同一租户在同一模型下，每类身份规则至多一条。标签规则仍按
+-- (tenant_name, model, name) 唯一（同一模型可有多条不同名的标签规则），故部分唯一索引排除 kind = 'tag'。
+CREATE UNIQUE INDEX IF NOT EXISTS uq_tag_rules_tenant_name_model_kind
+    ON tag_rules (tenant_name, model, kind)
+    WHERE kind <> 'tag';
 
 COMMENT ON COLUMN tag_rules.id IS 'the primary key of the tag rule';
 COMMENT ON COLUMN tag_rules.created_at IS 'the creation time of the tag rule';
@@ -751,6 +780,7 @@ COMMENT ON COLUMN tag_rules.tenant_name IS 'the tenant the tag rule belongs to';
 COMMENT ON COLUMN tag_rules.name IS 'the unique name of the rule within its group';
 COMMENT ON COLUMN tag_rules.description IS 'the description of the rule';
 COMMENT ON COLUMN tag_rules.model IS 'the target model type key, e.g. zhongkuisec.com/zhongkui/internal/models/network.HttpTransport';
+COMMENT ON COLUMN tag_rules.kind IS 'the rule kind: tag for tag rules, client_identity / user_identity for identity extraction rules; immutable after creation';
 COMMENT ON COLUMN tag_rules.rego IS 'the rego rule source, contract: package zk producing tags set';
 COMMENT ON COLUMN tag_rules.reveal_fields IS 'the field names the rule may read via crypto.reveal, authorized per operator plaintext permission at write time';
 COMMENT ON COLUMN tag_rules.enabled IS 'is the rule enabled';

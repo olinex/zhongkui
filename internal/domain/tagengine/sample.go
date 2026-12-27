@@ -52,7 +52,7 @@ func NewTargetInstance(typeKey models.TaggableModelKey) (any, error) {
 	return newTargetInstance(target), nil
 }
 
-// ValidateGroupRuntime 对候选规则组执行运行期样例校验（第二层合法性）。
+// ValidateGroupRuntime 对候选标签规则组（kind=tag）执行运行期样例校验（第二层合法性）。
 // 依据组内规则的目标模型类型键（model）与所属租户（TenantName，缺失回退
 // base.DefaultTenant）从 tag_rule_samples 表读取全部验证样例，
 // 将每条样例 JSON 反序列化为目标模型实例，经 BuildInput 构建输入文档后
@@ -65,6 +65,15 @@ func NewTargetInstance(typeKey models.TaggableModelKey) (any, error) {
 //   - 该模型在该租户下无样例数据：返回 nil, ErrSampleNotProvisioned（降级，由调用方决定是否放行）；
 //   - 正常校验：返回出错样例列表（空表示全部通过）与 nil 错误。
 func ValidateGroupRuntime(ctx context.Context, db *database.DB, rules []*tag.TagRule) ([]SampleRuntimeError, error) {
+	return ValidateGroupRuntimeFor(ctx, db, rules, models.TagRuleKindTag)
+}
+
+// ValidateGroupRuntimeFor 按规则类别对候选规则组执行运行期样例校验。
+// 除组级编译的查询路径由 kind 决定（标签规则为 data.zki.tags，身份规则为 data.zki.identity）外，
+// 其余语义同 ValidateGroupRuntime：身份规则复用同一批 tag_rule_samples 输入文档评估，
+// 无样例时同样返回 ErrSampleNotProvisioned 降级放行。
+// 调用方须保证传入的规则同属一个 kind（组级校验只合并同 kind 的规则）。
+func ValidateGroupRuntimeFor(ctx context.Context, db *database.DB, rules []*tag.TagRule, kind models.TagRuleKind) ([]SampleRuntimeError, error) {
 	if len(rules) == 0 {
 		return nil, nil
 	}
@@ -88,7 +97,7 @@ func ValidateGroupRuntime(ctx context.Context, db *database.DB, rules []*tag.Tag
 	// 运行期样例校验启用 StrictBuiltinErrors：OPA 默认将 builtin 类型错误
 	// （如 count(42)）视为规则体不满足而吞掉，严格模式让其浮出为评估错误，
 	// 从而能捕捉"编译通过但作用到数据时运行期报错"的不合法规则。
-	group, err := CompileGroup(ctx, rules, rego.StrictBuiltinErrors(true))
+	group, err := CompileGroupWithQuery(ctx, rules, RegoQueryFor(kind), rego.StrictBuiltinErrors(true))
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -119,10 +128,18 @@ func ValidateGroupRuntime(ctx context.Context, db *database.DB, rules []*tag.Tag
 		// 为样例绑定敏感字段秘密表（含独立解密缓存），使含 crypto.reveal 的规则
 		// 在样例校验时可解密；运行时（S3 读取器与上限）由调用方 ctx 提供。
 		evalCtx := WithSensitiveTarget(evalBase, models.ModelKey(rules[0].Model), instance)
-		if _, err := group.Recognize(evalCtx, rego.EvalInput(input)); err != nil {
+		// 评估方式与组级编译的契约一致：标签契约取 tags，身份契约取 identity。
+		// 身份规则的输出不参与样例校验结论，只关注求值是否报错。
+		var evalErr error
+		if RegoQueryFor(kind) == regoQuery {
+			_, evalErr = group.Recognize(evalCtx, rego.EvalInput(input))
+		} else {
+			_, evalErr = group.RecognizeIdentity(evalCtx, rego.EvalInput(input))
+		}
+		if evalErr != nil {
 			issues = append(issues, SampleRuntimeError{
 				SampleName: sample.Name,
-				Error:      err.Error(),
+				Error:      evalErr.Error(),
 			})
 		}
 	}

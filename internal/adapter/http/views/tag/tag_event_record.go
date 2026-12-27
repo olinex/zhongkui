@@ -57,6 +57,10 @@ type TagEventRecordHitOut struct {
 	Dimension models.Dimension `json:"dimension"`
 	// Item 维度具体值
 	Item string `json:"item"`
+	// ClientID 命中分组所属的客户端标识；恒非空，未提取到标识或该条件未按客户端标识细分时为 anonymous
+	ClientID string `json:"clientId"`
+	// UserID 命中分组所属的用户标识；恒非空，未提取到标识或该条件未按用户标识细分时为 anonymous
+	UserID string `json:"userId"`
 	// Count 分组命中次数
 	Count uint64 `json:"count"`
 	// Threshold 条件阈值
@@ -232,10 +236,13 @@ func newTagEventRecordHitOut(hit *tag.TagEventRecordHit) TagEventRecordHitOut {
 		Model:         hit.Model,
 		Dimension:     hit.Dimension,
 		Item:          hit.Item,
-		Count:         hit.Count,
-		Threshold:     hit.Threshold,
-		Window:        hit.Window,
-		IDs:           hit.IDs,
+		// 标识值原样透传：NULL 表示该条件未按该轴细分，anonymous 表示按该轴分组且为匿名标识
+		ClientID:  hit.ClientID,
+		UserID:    hit.UserID,
+		Count:     hit.Count,
+		Threshold: hit.Threshold,
+		Window:    hit.Window,
+		IDs:       hit.IDs,
 	}
 }
 

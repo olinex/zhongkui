@@ -13,6 +13,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/domain/tagengine"
 	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/models/core"
+	"zhongkuisec.com/zhongkui/internal/models/network"
 	"zhongkuisec.com/zhongkui/internal/models/tag"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
@@ -43,6 +44,8 @@ func insertSuppressRule(db *database.DB, window time.Duration) uint {
 		Name:           "suppress-rule",
 		Enabled:        true,
 		SuppressWindow: serializer.DurationNS(window),
+		Model:          models.TaggableModelKeyHttpTransport,
+		Dimension:      models.DimensionFPTcpClientSig,
 	}
 	So(db.Create(rule).Error, ShouldBeNil)
 	return rule.ID
@@ -72,10 +75,10 @@ func setEventDetectedAt(db *database.DB, id uint, detectedAt time.Time) {
 }
 
 // eventStatus 查询事件当前状态。
-func eventStatus(db *database.DB, id uint) string {
+func eventStatus(db *database.DB, id uint) models.AlertStatus {
 	var status string
 	So(db.Model(&tag.TagEventRecord{}).Where("id = ?", id).Pluck("status", &status).Error, ShouldBeNil)
-	return status
+	return models.AlertStatus(status)
 }
 
 // notifyEventIDs 断言 fakeEnqueuer 投递的通知任务（可能多条）并聚合返回其事件 ID 列表。
@@ -91,34 +94,56 @@ func notifyEventIDs(enq *fakeEnqueuer) []uint {
 	return ids
 }
 
-// TestDedupKey 验证抑制指纹的稳定性与区分度。
+// TestDedupKey 验证抑制指纹的稳定性与区分度：指纹只由租户、规则与事件主体实例决定，
+// 与命中的条件集合无关。
 func TestDedupKey(t *testing.T) {
 	Convey("Test DedupKey", t, func() {
 		newEv := func(ns string, ruleID uint, hits ...tagengine.TagEventRecordHit) *tagengine.TagEventRecord {
 			return &tagengine.TagEventRecord{Tenant: ns, RuleID: ruleID, Hits: hits}
 		}
+		// 同一主体实例的命中明细：主体（模型、维度、item、标识）相同，条件不同
+		instance := func(condID uint) tagengine.TagEventRecordHit {
+			return tagengine.TagEventRecordHit{
+				ConditionID: condID, Model: "m", Dimension: "d", Item: "i",
+				ClientID: network.IdentityAnonymous, UserID: network.IdentityAnonymous,
+			}
+		}
 
 		Convey("单命中指纹稳定", func() {
-			ev := newEv("default", 1, tagengine.TagEventRecordHit{Model: "m", Dimension: "d", Item: "i"})
+			ev := newEv("default", 1, instance(1))
 			So(DedupKey(ev), ShouldEqual, DedupKey(ev))
 		})
 
-		Convey("多命中指纹与命中顺序无关", func() {
-			hitsA := []tagengine.TagEventRecordHit{
-				{Model: "m1", Dimension: "d1", Item: "i1"},
-				{Model: "m2", Dimension: "d2", Item: "i2"},
-			}
-			hitsB := []tagengine.TagEventRecordHit{
-				{Model: "m2", Dimension: "d2", Item: "i2"},
-				{Model: "m1", Dimension: "d1", Item: "i1"},
-			}
-			So(DedupKey(newEv("default", 1, hitsA...)), ShouldEqual, DedupKey(newEv("default", 1, hitsB...)))
+		Convey("同一主体实例命中多个条件时指纹相同", func() {
+			one := newEv("default", 1, instance(1))
+			two := newEv("default", 1, instance(1), instance(2))
+			So(DedupKey(one), ShouldEqual, DedupKey(two))
 		})
 
 		Convey("不同 tenant 或不同 ruleID 指纹不同", func() {
-			base := newEv("ns1", 1, tagengine.TagEventRecordHit{Model: "m", Dimension: "d", Item: "i"})
-			So(DedupKey(base), ShouldNotEqual, DedupKey(newEv("ns2", 1, tagengine.TagEventRecordHit{Model: "m", Dimension: "d", Item: "i"})))
-			So(DedupKey(base), ShouldNotEqual, DedupKey(newEv("ns1", 2, tagengine.TagEventRecordHit{Model: "m", Dimension: "d", Item: "i"})))
+			base := newEv("ns1", 1, instance(1))
+			So(DedupKey(base), ShouldNotEqual, DedupKey(newEv("ns2", 1, instance(1))))
+			So(DedupKey(base), ShouldNotEqual, DedupKey(newEv("ns1", 2, instance(1))))
+		})
+
+		Convey("不同主体实例指纹不同", func() {
+			base := newEv("default", 1, instance(1))
+			otherItem := newEv("default", 1, instance(1))
+			otherItem.Hits[0].Item = "i2"
+			otherDimension := newEv("default", 1, instance(1))
+			otherDimension.Hits[0].Dimension = "d2"
+			otherUser := newEv("default", 1, instance(1))
+			otherUser.Hits[0].UserID = "u1"
+			otherClient := newEv("default", 1, instance(1))
+			otherClient.Hits[0].ClientID = "c1"
+			for _, other := range []*tagengine.TagEventRecord{otherItem, otherDimension, otherUser, otherClient} {
+				So(DedupKey(base), ShouldNotEqual, DedupKey(other))
+			}
+		})
+
+		Convey("无命中明细时指纹按租户与规则稳定", func() {
+			So(DedupKey(newEv("default", 1)), ShouldEqual, DedupKey(newEv("default", 1)))
+			So(DedupKey(newEv("default", 1)), ShouldNotEqual, DedupKey(newEv("default", 2)))
 		})
 	})
 }
@@ -232,6 +257,9 @@ func insertSuppressRuleWithBinding(db *database.DB, groupID, targetID *uint) uin
 		Name:                 "suppress-rule",
 		Enabled:              true,
 		SuppressWindow:       serializer.DurationNS(time.Hour),
+		Model:                models.TaggableModelKeyHttpTransport,
+		Dimension:            models.DimensionAPI,
+		SubdivideClientID:    true,
 		NotificationGroupID:  groupID,
 		NotificationTargetID: targetID,
 	}

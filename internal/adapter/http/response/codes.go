@@ -45,12 +45,14 @@ const (
 	CodeAccessKeyTenantForbidden    = 1109 // 1109: 访问密钥未绑定当前租户（密钥范围不覆盖）
 
 	// 1200-1299 标签
-	CodeTagRuleInvalid            = 1200 // 1200: 标签规则校验失败（语法/契约/组级冲突）
-	CodeTagEventRuleInvalid       = 1201 // 1201: 标签事件规则校验失败（表达式非法）
-	CodeTagRuleRuntimeInvalid     = 1202 // 1202: 标签规则运行期样例校验失败（样例评估报错）
-	CodeTagRuleModelNotRegistered = 1203 // 1203: 标签规则目标模型未注册（引擎不识别，写入被拒绝）
-	CodeTagRuleSampleInputInvalid = 1204 // 1204: 标签规则样例输入无法反序列化为目标模型
-	CodeTagRuleRevealForbidden    = 1205 // 1205: 规则引用的敏感字段缺少明文查看权限（crypto.reveal 字段授权失败）
+	CodeTagRuleInvalid              = 1200 // 1200: 标签规则校验失败（语法/契约/组级冲突）
+	CodeTagEventRuleInvalid         = 1201 // 1201: 标签事件规则校验失败（表达式非法）
+	CodeTagRuleRuntimeInvalid       = 1202 // 1202: 标签规则运行期样例校验失败（样例评估报错）
+	CodeTagRuleModelNotRegistered   = 1203 // 1203: 标签规则目标模型未注册（引擎不识别，写入被拒绝）
+	CodeTagRuleSampleInputInvalid   = 1204 // 1204: 标签规则样例输入无法反序列化为目标模型
+	CodeTagRuleRevealForbidden      = 1205 // 1205: 规则引用的敏感字段缺少明文查看权限（crypto.reveal 字段授权失败）
+	CodeTagRuleKindConflict         = 1206 // 1206: 同一租户同模型下该类型的标识规则已存在（身份规则在 (租户, 模型, kind) 内至多一条）
+	CodeTagEventRuleSubjectConflict = 1207 // 1207: 同一租户下该主体（模型/维度/维度值/细分开关）的标签事件规则已存在
 
 	// 1300-1399 AI 助手
 	CodeAgentRunNotFound          = 1300 // 1300: 待恢复的运行现场不存在
@@ -202,4 +204,21 @@ func CreateLlmModelBoundError(name string) *CodeError {
 // CreateNotificationChannelBuiltinError 表示内置占位通知渠道禁止删除；name 为渠道名。
 func CreateNotificationChannelBuiltinError(name string) *CodeError {
 	return createMessageError(http.StatusBadRequest, CodeProtectedAccount, "notificationChannelBuiltin", name)
+}
+
+// CreateTagRuleKindConflictError 表示同一租户同模型下该类型的标识规则已存在。
+// 身份规则（kind=client_identity / user_identity）在 (租户, 模型, kind) 内至多一条，
+// 标签规则（kind=tag）不受该限制；数据库部分唯一索引是兜底，写路径先查以给出可读拒绝原因。
+// msgID 对应的键须在 en.toml / zh-Hans.toml 的 [error] 表中齐备。
+func CreateTagRuleKindConflictError() *CodeError {
+	return createMessageError(http.StatusBadRequest, CodeTagRuleKindConflict, "tagRuleKindConflict")
+}
+
+// CreateTagEventRuleSubjectConflictError 表示同一租户下该主体的标签事件规则已存在。
+// 规则即主体：（模型, 维度, 维度值, 两个标识细分开关）完全相同的规则在同租户内至多一条，
+// 需要更换主体时只能新建规则。数据库唯一索引 uq_tag_event_rules_tenant_subject 是兜底，
+// 写路径先查以给出可读拒绝原因。
+// msgID 对应的键须在 en.toml / zh-Hans.toml 的 [error] 表中齐备。
+func CreateTagEventRuleSubjectConflictError() *CodeError {
+	return createMessageError(http.StatusBadRequest, CodeTagEventRuleSubjectConflict, "tagEventRuleSubjectConflict")
 }

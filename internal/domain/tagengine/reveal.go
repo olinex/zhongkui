@@ -36,28 +36,27 @@ func RevealFields(source string) ([]string, []RegoError) {
 }
 
 // revealFieldsOfModule 从已解析模块中收集 crypto.reveal 的字段名并校验参数形态。
-// 参数非字面量时以所在表达式的位置输出一条结构化错误。
+// 遍历整个模块的 term（规则体表达式与规则头的键 / 值），使
+// `identity := crypto.reveal("x") if { ... }` 这类头部调用同样被收集与校验。
+// 参数非字面量时以调用所在位置输出一条结构化错误。
 func revealFieldsOfModule(module *ast.Module) ([]string, []RegoError) {
 	if module == nil {
 		return nil, nil
 	}
 	fields := make(map[string]struct{})
 	var errs []RegoError
-	ast.WalkExprs(module, func(expr *ast.Expr) bool {
-		ast.WalkTerms(expr, func(term *ast.Term) bool {
-			call, ok := term.Value.(ast.Call)
-			if !ok || call.Operator().String() != revealName {
-				return false
-			}
-			args := call.Operands()
-			literal, isLiteral := astStringOperand(args)
-			if !isLiteral {
-				errs = append(errs, newRevealFieldNotLiteralError(expr))
-				return false
-			}
-			fields[literal] = struct{}{}
+	ast.WalkTerms(module, func(term *ast.Term) bool {
+		call, ok := term.Value.(ast.Call)
+		if !ok || call.Operator().String() != revealName {
 			return false
-		})
+		}
+		args := call.Operands()
+		literal, isLiteral := astStringOperand(args)
+		if !isLiteral {
+			errs = append(errs, newRevealFieldNotLiteralError(term))
+			return false
+		}
+		fields[literal] = struct{}{}
 		return false
 	})
 	if len(errs) > 0 {
@@ -79,16 +78,16 @@ func astStringOperand(args []*ast.Term) (string, bool) {
 }
 
 // newRevealFieldNotLiteralError 构造「crypto.reveal 参数必须是字面量」的结构化错误。
-// 位置取包含该调用的表达式位置：嵌套调用难以拿到自身行列，定位到所属表达式即可。
-func newRevealFieldNotLiteralError(expr *ast.Expr) RegoError {
+// 位置取调用 term 自身位置：嵌套调用难以拿到所属表达式行列，定位到调用自身即可。
+func newRevealFieldNotLiteralError(term *ast.Term) RegoError {
 	re := RegoError{
 		Type:    "error",
 		Message: revealFieldNotLiteralKey,
 		Args:    []any{revealName},
 	}
-	if expr != nil && expr.Location != nil {
-		re.Line = expr.Location.Row
-		re.Column = expr.Location.Col
+	if term != nil && term.Location != nil {
+		re.Line = term.Location.Row
+		re.Column = term.Location.Col
 	}
 	return re
 }

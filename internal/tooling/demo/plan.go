@@ -323,7 +323,7 @@ type TagSamplePlan struct {
 	Description string
 }
 
-// EventRulePlan 标签事件规则。
+// EventRulePlan 标签事件规则：规则即主体，条件只描述在该主体上的判定口径。
 type EventRulePlan struct {
 	// Name 规则名称。
 	Name string
@@ -337,20 +337,24 @@ type EventRulePlan struct {
 	SuppressWindow time.Duration
 	// TargetGroupName 绑定的通知目标组名称。
 	TargetGroupName string
+	// Model 规则主体的可打标模型键，取值来自 models.TaggableModelKey 子集。
+	Model models.TaggableModelKey
+	// Dimension 规则主体的标签维度，取值来自枚举类 tagEventDimension。
+	Dimension models.Dimension
+	// Item 规则主体的维度具体值，空串表示维度值不限。
+	Item string
+	// SubdivideClientID 是否按客户端标识细分事件实例。
+	SubdivideClientID bool
+	// SubdivideUserID 是否按用户标识细分事件实例。
+	SubdivideUserID bool
 	// Conditions 触发条件列表。
 	Conditions []EventConditionPlan
 }
 
-// EventConditionPlan 标签事件条件。
+// EventConditionPlan 标签事件条件：只描述在规则主体上的判定口径。
 type EventConditionPlan struct {
 	// Name 条件名称。
 	Name string
-	// Model 可打标模型键，取值来自 models.TaggableModelKey 子集。
-	Model models.TaggableModelKey
-	// Dimension 标签维度过滤条件，取值来自枚举类 tagEventDimension。
-	Dimension models.Dimension
-	// Item 维度具体值过滤条件。
-	Item string
 	// Window 统计时间窗口。
 	Window time.Duration
 	// Threshold 触发阈值。
@@ -947,7 +951,7 @@ func buildTagSampleDoc(tenant string, input demoTagSampleInput) (string, error) 
 	return string(raw), nil
 }
 
-// buildEventRules 构造标签事件规则。
+// buildEventRules 构造标签事件规则：主体取自规则画像，条件只携带自身字段。
 func buildEventRules(count int) []EventRulePlan {
 	if count > len(demoEventRuleProfiles) {
 		count = len(demoEventRuleProfiles)
@@ -959,9 +963,6 @@ func buildEventRules(count int) []EventRulePlan {
 		for _, condition := range profile.Conditions {
 			conditions = append(conditions, EventConditionPlan{
 				Name:        clip(condition.Name, columnShortDescMax),
-				Model:       models.TaggableModelKeyHttpTransport,
-				Dimension:   models.Dimension(clip(condition.Dimension, columnNameMax)),
-				Item:        clip(condition.Item, columnShortDescMax),
 				Window:      condition.Window,
 				Threshold:   condition.Threshold,
 				Expression:  clip(condition.Expression, 1024),
@@ -970,13 +971,18 @@ func buildEventRules(count int) []EventRulePlan {
 			})
 		}
 		rules = append(rules, EventRulePlan{
-			Name:            clip(profile.Name, columnShortDescMax),
-			Description:     clip(profile.Description, columnShortDescMax),
-			Enabled:         true,
-			MatchAll:        profile.MatchAll,
-			SuppressWindow:  profile.SuppressWindow,
-			TargetGroupName: clip(profile.TargetGroupName, columnNameMax),
-			Conditions:      conditions,
+			Name:              clip(profile.Name, columnShortDescMax),
+			Description:       clip(profile.Description, columnShortDescMax),
+			Enabled:           true,
+			MatchAll:          profile.MatchAll,
+			SuppressWindow:    profile.SuppressWindow,
+			TargetGroupName:   clip(profile.TargetGroupName, columnNameMax),
+			Model:             models.TaggableModelKeyHttpTransport,
+			Dimension:         models.Dimension(clip(profile.Dimension, columnNameMax)),
+			Item:              clip(profile.Item, columnShortDescMax),
+			SubdivideClientID: profile.SubdivideClientID,
+			SubdivideUserID:   profile.SubdivideUserID,
+			Conditions:        conditions,
 		})
 	}
 	return rules
@@ -1527,6 +1533,8 @@ func buildHTTPTransports(count int, tenant string, capturers []CapturerPlan, tag
 				Language:       "zh-Hans",
 				DeviceGuess:    userAgent.Device,
 			},
+			// 标识列带非空 CHECK：演示数据不模拟身份规则提取，统一按匿名标识落库
+			IdentityMeta: network.IdentityMeta{ClientID: network.IdentityAnonymous, UserID: network.IdentityAnonymous},
 			AppTailer: network.AppTailer{
 				ClientConsumed:           reqBytes,
 				ClientStartPayloadOffset: 0,
@@ -1738,6 +1746,8 @@ func buildHTTP2Transports(count int, tenant string, capturers []CapturerPlan, ta
 					"MAX_CONCURRENT_STREAMS": {100},
 				}),
 			},
+			// 标识列带非空 CHECK：演示数据不模拟身份规则提取，统一按匿名标识落库
+			IdentityMeta: network.IdentityMeta{ClientID: network.IdentityAnonymous, UserID: network.IdentityAnonymous},
 			TcpFingerprint: network.TcpFingerprint{
 				ClientOS:        demoClientOSs[rng.Intn(len(demoClientOSs))],
 				ClientOSQuality: 0.62 + float64(rng.Intn(30))/100,
@@ -2943,12 +2953,15 @@ func validateTagSamples(samples []TagSamplePlan) error {
 	return nil
 }
 
-// validateEventRules 校验事件规则名称、窗口、阈值、表达式标签与通知组引用。
+// validateEventRules 校验事件规则名称、主体、窗口、阈值、表达式标签与通知组引用。
+// 同一租户内规则主体（模型、维度、维度值、两个细分开关）必须互不相同，
+// 否则写入会撞 uq_tag_event_rules_tenant_subject 唯一索引。
 func validateEventRules(rules []EventRulePlan, tagNames, groupNames map[string]struct{}) error {
 	if len(rules) == 0 {
 		return errors.New("event rules must not be empty")
 	}
 	names := make(map[string]struct{}, len(rules))
+	subjects := make(map[string]struct{}, len(rules))
 	for i, rule := range rules {
 		if rule.Name == "" {
 			return errors.Newf("event rule %d has an empty name", i)
@@ -2960,6 +2973,18 @@ func validateEventRules(rules []EventRulePlan, tagNames, groupNames map[string]s
 		if _, ok := groupNames[rule.TargetGroupName]; !ok {
 			return errors.Newf("event rule %q references unknown notification group %q", rule.Name, rule.TargetGroupName)
 		}
+		if rule.Model != models.TaggableModelKeyHttpTransport {
+			return errors.Newf("event rule %q has an invalid model %q", rule.Name, rule.Model)
+		}
+		if rule.Dimension == "" {
+			return errors.Newf("event rule %q has an empty dimension", rule.Name)
+		}
+		subject := fmt.Sprintf("%s|%s|%s|%t|%t",
+			rule.Model, rule.Dimension, rule.Item, rule.SubdivideClientID, rule.SubdivideUserID)
+		if _, ok := subjects[subject]; ok {
+			return errors.Newf("duplicate event rule subject %q (rule %q)", subject, rule.Name)
+		}
+		subjects[subject] = struct{}{}
 		if rule.SuppressWindow < 0 {
 			return errors.Newf("event rule %q has a negative suppression window", rule.Name)
 		}
@@ -2969,9 +2994,6 @@ func validateEventRules(rules []EventRulePlan, tagNames, groupNames map[string]s
 		for j, condition := range rule.Conditions {
 			if condition.Name == "" {
 				return errors.Newf("event rule %q condition %d has an empty name", rule.Name, j)
-			}
-			if condition.Model != models.TaggableModelKeyHttpTransport {
-				return errors.Newf("event rule %q condition %d has an invalid model %q", rule.Name, j, condition.Model)
 			}
 			if condition.Window <= 0 {
 				return errors.Newf("event rule %q condition %d window must be positive", rule.Name, j)

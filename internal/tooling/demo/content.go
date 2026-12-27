@@ -519,10 +519,6 @@ var demoTagSampleProfiles = []demoTagSampleProfile{
 type demoEventConditionProfile struct {
 	// Name 条件名称。
 	Name string
-	// Dimension 标签维度过滤条件。
-	Dimension string
-	// Item 维度具体值过滤条件，空串表示不限制。
-	Item string
 	// Expression 标签组合布尔表达式（AND / OR / NOT / 括号）。
 	Expression string
 	// Description 条件描述。
@@ -533,7 +529,7 @@ type demoEventConditionProfile struct {
 	Threshold int
 }
 
-// demoEventRuleProfile 描述一条标签事件规则。
+// demoEventRuleProfile 描述一条标签事件规则：规则即主体，全部条件共用规则主体的判定口径。
 type demoEventRuleProfile struct {
 	// Name 规则名称。
 	Name string
@@ -545,6 +541,14 @@ type demoEventRuleProfile struct {
 	SuppressWindow time.Duration
 	// TargetGroupName 绑定的通知目标组名称。
 	TargetGroupName string
+	// Dimension 规则主体的标签维度。
+	Dimension string
+	// Item 规则主体的维度具体值，空串表示维度值不限。
+	Item string
+	// SubdivideClientID 是否按客户端标识细分事件实例。
+	SubdivideClientID bool
+	// SubdivideUserID 是否按用户标识细分事件实例。
+	SubdivideUserID bool
 	// Conditions 条件列表（1~2 条）。
 	Conditions []demoEventConditionProfile
 }
@@ -552,17 +556,19 @@ type demoEventRuleProfile struct {
 // demoEventRuleProfiles 事件规则样例池，按顺序取前 N 条（3~5 条）。
 // 表达式只引用 demoTagRuleProfiles 中前若干条规则可能产出的标签名，
 // 保证小规模数据集的标签集合也能覆盖。
+// 同一租户内规则主体（维度、维度值、两个细分开关）互不相同，避免撞主体唯一索引。
 var demoEventRuleProfiles = []demoEventRuleProfile{
 	{
-		Name:            "扫描器集中探测",
-		Description:     "5 分钟内同一客户端指纹上出现大量扫描器探测标签",
-		MatchAll:        false,
-		SuppressWindow:  30 * time.Minute,
-		TargetGroupName: "默认通知组",
+		Name:              "扫描器集中探测",
+		Description:       "5 分钟内同一客户端指纹上出现大量扫描器探测标签",
+		MatchAll:          false,
+		SuppressWindow:    30 * time.Minute,
+		TargetGroupName:   "默认通知组",
+		Dimension:         "fpTcpClientSig",
+		SubdivideClientID: true,
 		Conditions: []demoEventConditionProfile{
 			{
 				Name:        "扫描器探测频次超限",
-				Dimension:   "fpTcpClientSig",
 				Expression:  "扫描器探测",
 				Description: "窗口内扫描器探测标签命中次数超过阈值",
 				Window:      5 * time.Minute,
@@ -576,10 +582,11 @@ var demoEventRuleProfiles = []demoEventRuleProfile{
 		MatchAll:        false,
 		SuppressWindow:  45 * time.Minute,
 		TargetGroupName: "默认通知组",
+		Dimension:       "fpTcpClientSig",
+		SubdivideUserID: true,
 		Conditions: []demoEventConditionProfile{
 			{
 				Name:        "敏感路径访问频次超限",
-				Dimension:   "fpTcpClientSig",
 				Expression:  "敏感路径访问",
 				Description: "窗口内敏感路径访问标签命中次数超过阈值",
 				Window:      10 * time.Minute,
@@ -587,7 +594,6 @@ var demoEventRuleProfiles = []demoEventRuleProfile{
 			},
 			{
 				Name:        "扫描器访问敏感路径",
-				Dimension:   "fpTcpClientSig",
 				Expression:  "扫描器探测 AND 敏感路径访问",
 				Description: "扫描器探测与敏感路径访问同时命中",
 				Window:      5 * time.Minute,
@@ -601,10 +607,10 @@ var demoEventRuleProfiles = []demoEventRuleProfile{
 		MatchAll:        false,
 		SuppressWindow:  1 * time.Hour,
 		TargetGroupName: "应急响应通知组",
+		Dimension:       "fpTcpClientSig",
 		Conditions: []demoEventConditionProfile{
 			{
 				Name:        "导出接口批量取数",
-				Dimension:   "fpTcpClientSig",
 				Expression:  "大文件外传",
 				Description: "窗口内大文件外传标签命中次数超过阈值",
 				Window:      15 * time.Minute,
@@ -613,15 +619,17 @@ var demoEventRuleProfiles = []demoEventRuleProfile{
 		},
 	},
 	{
-		Name:            "明文凭据与扫描器",
-		Description:     "10 分钟内明文协议提交凭据，且同源出现扫描器探测",
-		MatchAll:        false,
-		SuppressWindow:  30 * time.Minute,
-		TargetGroupName: "默认通知组",
+		Name:              "明文凭据与扫描器",
+		Description:       "10 分钟内明文协议提交凭据，且同源出现扫描器探测",
+		MatchAll:          false,
+		SuppressWindow:    30 * time.Minute,
+		TargetGroupName:   "默认通知组",
+		Dimension:         "fpTcpClientSig",
+		SubdivideClientID: true,
+		SubdivideUserID:   true,
 		Conditions: []demoEventConditionProfile{
 			{
 				Name:        "弱加密传输频次超限",
-				Dimension:   "fpTcpClientSig",
 				Expression:  "弱加密传输",
 				Description: "窗口内明文协议提交请求体次数超过阈值",
 				Window:      10 * time.Minute,
@@ -629,7 +637,6 @@ var demoEventRuleProfiles = []demoEventRuleProfile{
 			},
 			{
 				Name:        "明文传输叠加扫描器",
-				Dimension:   "fpTcpClientSig",
 				Expression:  "弱加密传输 AND 扫描器探测",
 				Description: "明文传输与扫描器探测同时命中",
 				Window:      10 * time.Minute,
@@ -643,10 +650,10 @@ var demoEventRuleProfiles = []demoEventRuleProfile{
 		MatchAll:        false,
 		SuppressWindow:  1 * time.Hour,
 		TargetGroupName: "应急响应通知组",
+		Dimension:       "api",
 		Conditions: []demoEventConditionProfile{
 			{
 				Name:        "探测叠加外传",
-				Dimension:   "fpTcpClientSig",
 				Expression:  "(扫描器探测 OR 敏感路径访问) AND 大文件外传",
 				Description: "探测类标签与外传标签在同一窗口内同时命中",
 				Window:      30 * time.Minute,
@@ -654,7 +661,6 @@ var demoEventRuleProfiles = []demoEventRuleProfile{
 			},
 			{
 				Name:        "服务端错误集中",
-				Dimension:   "api",
 				Expression:  "服务端错误暴露",
 				Description: "业务接口 5xx 响应集中出现",
 				Window:      10 * time.Minute,

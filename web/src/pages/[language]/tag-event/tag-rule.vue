@@ -27,6 +27,13 @@
                 $t("model.__base.value.blank")
               }}
             </template>
+            <!-- 规则类型列：经 tagRuleKind 枚举类渲染（label 由后端枚举注册表下发） -->
+            <template #cell-kind="{ value }">
+              {{
+                enumLabelOf(EnumClass.tagRuleKind, String(value ?? "")) ||
+                $t("model.__base.value.blank")
+              }}
+            </template>
             <!-- 启用态：开关即时写入（乐观更新，失败回退） -->
             <template #cell-enabled="{ item }">
               <enabled-switch-cell
@@ -105,6 +112,21 @@
             <v-row density="compact">
               <v-col cols="12">
                 <v-select
+                  v-model="createKind"
+                  v-bind="createKindProps"
+                  :items="kindOptions"
+                  :label="$t('model.tagRule.field.kind')"
+                />
+              </v-col>
+            </v-row>
+            <v-row v-if="isIdentityCreate" density="compact">
+              <v-col cols="12">
+                <v-alert type="info" variant="tonal" :text="$t('notice.identityRuleUniqueHint')" />
+              </v-col>
+            </v-row>
+            <v-row density="compact">
+              <v-col cols="12">
+                <v-select
                   v-model="createModel"
                   v-bind="createModelProps"
                   :items="modelOptions"
@@ -177,6 +199,7 @@
             <rego-dry-run-panel
               ref="createDryRunRef"
               :model="createModel"
+              :kind="createKind"
               :rego="createRego"
               :sample-input="createSampleInput"
             />
@@ -209,6 +232,16 @@
                   :items="modelOptions"
                   :item-title="modelOptionTitle"
                   :label="$t('model.tagRule.field.model')"
+                  disabled
+                />
+              </v-col>
+            </v-row>
+            <v-row density="compact">
+              <v-col cols="12">
+                <v-select
+                  :model-value="editKind"
+                  :items="kindOptions"
+                  :label="$t('model.tagRule.field.kind')"
                   disabled
                 />
               </v-col>
@@ -295,6 +328,7 @@
             <rego-dry-run-panel
               ref="editDryRunRef"
               :model="editModel"
+              :kind="editKind"
               :rego="editRego"
               :sample-input="editSampleInput"
             />
@@ -393,7 +427,7 @@ import {
 import { getResponse, getSimpleResponse } from "@/apis/base";
 import { Perm } from "@/perms";
 import type { BatchActions, ItemActions } from "@/components/@types/table";
-import type { BatchResultOut } from "@/apis/@types/admin";
+import type { BatchResultOut, TagRuleKind } from "@/apis/@types/admin";
 import { useAppStore } from "@/stores/app";
 import { createTagRuleSchema, updateTagRuleSchema } from "@/schemas/tagRule";
 import { EnumClass, enumEntryOf, enumLabelOf, enumOptionsOf, ensureEnum } from "@/utils/enums";
@@ -451,6 +485,28 @@ const DEFAULT_TAG_RULE_MODEL_SYMBOL = "httpTransport";
 const defaultTagRuleModel = (): string =>
   enumEntryOf(EnumClass.tagRuleModel, DEFAULT_TAG_RULE_MODEL_SYMBOL)?.value ?? "";
 
+// 规则类别选项：经 tagRuleKind 枚举类渲染（label 由后端枚举注册表下发）
+const kindOptions = computed(() => enumOptionsOf(EnumClass.tagRuleKind));
+
+// DEFAULT_TAG_RULE_KIND_SYMBOL 新建规则的缺省类别符号名（tagRuleKind 的 key）；
+// 只声明符号，存储值由枚举注册表下发，前端不写类别字面量
+const DEFAULT_TAG_RULE_KIND_SYMBOL = "tag";
+
+// IDENTITY_TAG_RULE_KIND_SYMBOLS 身份提取规则的类别符号名：契约产出 identity 而非 tags
+const IDENTITY_TAG_RULE_KIND_SYMBOLS = new Set(["client_identity", "user_identity"]);
+
+// isIdentityKind 是否为身份提取规则类别（tagRuleKind 的 key 与存储值同值）
+const isIdentityKind = (kind: string | null | undefined): boolean =>
+  IDENTITY_TAG_RULE_KIND_SYMBOLS.has(String(kind ?? ""));
+
+// regoOutputOf 规则类别 → Rego 输出规则名：身份规则产出 identity，标签规则产出 tags
+const regoOutputOf = (kind: string | null | undefined): "tags" | "identity" =>
+  isIdentityKind(kind) ? "identity" : "tags";
+
+// defaultTagRuleKind 新建规则的缺省类别值；枚举未缓存时为空，由下拉选择兜底
+const defaultTagRuleKind = (): string =>
+  enumEntryOf(EnumClass.tagRuleKind, DEFAULT_TAG_RULE_KIND_SYMBOL)?.value ?? "";
+
 // ---- 自定义 OPA 内置函数 / sqlite vtable 元信息（Rego 编辑器补全、悬停与 SQL 提示）----
 const customFunctions = ref<RegoFunctionMeta[]>([]);
 const sqliteDatasources = ref<SqliteDatasourceMeta[]>([]);
@@ -488,18 +544,24 @@ onMounted(() => {
   void loadRegoMeta();
   // 目标模型下拉与列表列 label 需 tagRuleModel 枚举类已缓存；enumLabelOf 响应式，缓存到达自动刷新
   void ensureEnum(EnumClass.tagRuleModel);
+  // 规则类别下拉与列表类型列需 tagRuleKind 枚举类已缓存
+  void ensureEnum(EnumClass.tagRuleKind);
 });
 
 const createForm = useForm({ validationSchema: createTagRuleSchema });
 const updateForm = useForm({ validationSchema: updateTagRuleSchema });
 
 const [createName, createNameProps] = createForm.defineField("name", vuetifyCfg);
+const [createKind, createKindProps] = createForm.defineField("kind", vuetifyCfg);
 const [createModel, createModelProps] = createForm.defineField("model", vuetifyCfg);
 const [createDescription, createDescriptionProps] = createForm.defineField(
   "description",
   vuetifyCfg,
 );
 const [createEnabled, createEnabledProps] = createForm.defineField("enabled", vuetifyCfg);
+
+// isIdentityCreate 当前创建表单是否为身份提取规则类别（决定契约提示、骨架与试运行展示）
+const isIdentityCreate = computed<boolean>(() => isIdentityKind(createKind.value));
 
 const [editDescription, editDescriptionProps] = updateForm.defineField("description", vuetifyCfg);
 const [editEnabled, editEnabledProps] = updateForm.defineField("enabled", vuetifyCfg);
@@ -584,7 +646,11 @@ const validateCreateRego = async (src: string): Promise<void> => {
   createRegoValidating.value = true;
   try {
     await getResponse<TagRuleValidateOut>(
-      tagRuleValidate({ rego: src, model: createModel.value }),
+      tagRuleValidate({
+        rego: src,
+        model: createModel.value,
+        kind: createKind.value as TagRuleKind,
+      }),
       async (rsp) => {
         createBackendValid.value = rsp.data.valid;
         createBackendErrors.value = rsp.data.errors ?? [];
@@ -600,7 +666,7 @@ const validateCreateRego = async (src: string): Promise<void> => {
 };
 
 const validateCreateRegoNow = async (): Promise<void> => {
-  createPreflightErrors.value = preflightRego(createRego.value);
+  createPreflightErrors.value = preflightRego(createRego.value, regoOutputOf(createKind.value));
   await validateCreateRego(createRego.value);
   if (createBackendValid.value === true) {
     appStore.notify({
@@ -618,7 +684,7 @@ const validateCreateRegoNow = async (): Promise<void> => {
 };
 
 watch(createRego, (val) => {
-  createPreflightErrors.value = preflightRego(val);
+  createPreflightErrors.value = preflightRego(val, regoOutputOf(createKind.value));
   if (createTimer) {
     clearTimeout(createTimer);
   }
@@ -632,12 +698,29 @@ watch(createRego, (val) => {
   createTimer = setTimeout(() => void validateCreateRego(val), 800);
 });
 
+// 切换规则类别：契约输出规则名随之改变，重算本地预检并对已有规则重新校验；
+// 身份类别且规则体为空时预填 identity 契约模板，避免用户从 tags 契约开始改写
+watch(createKind, (kind) => {
+  const identity = isIdentityKind(kind);
+  if (identity && !createRego.value.trim()) {
+    createRego.value = buildRegoSkeleton(createName.value, "identity");
+    return;
+  }
+  createPreflightErrors.value = preflightRego(createRego.value, regoOutputOf(kind));
+  if (createRego.value.trim()) {
+    if (createTimer) {
+      clearTimeout(createTimer);
+    }
+    createTimer = setTimeout(() => void validateCreateRego(createRego.value), 0);
+  }
+});
+
 watch(createModel, (val) => {
   void loadModelSamples(val, createSamples);
 });
 
 const generateCreateSkeleton = (): void => {
-  const skeleton = buildRegoSkeleton(createName.value || "tag");
+  const skeleton = buildRegoSkeleton(createName.value || "tag", regoOutputOf(createKind.value));
   createRego.value = createRego.value.trim()
     ? `${createRego.value.trimEnd()}\n\n${skeleton}`
     : skeleton;
@@ -655,6 +738,8 @@ const editFields = ref<InputFieldMeta[]>([]);
 const editSamples = ref<SampleOption[]>([]);
 const editSampleInput = ref<Record<string, unknown> | null>(null);
 const editModel = ref("");
+// editKind 编辑中规则的类别（kind 不可变，仅用于校验契约选择、试运行展示与只读展示）
+const editKind = ref("");
 let editTimer: ReturnType<typeof setTimeout> | undefined;
 let editRuleID = 0;
 
@@ -687,7 +772,7 @@ const validateEditRego = async (src: string): Promise<void> => {
   editRegoValidating.value = true;
   try {
     await getResponse<TagRuleValidateOut>(
-      tagRuleValidate({ rego: src, model: editModel.value }),
+      tagRuleValidate({ rego: src, model: editModel.value, kind: editKind.value as TagRuleKind }),
       async (rsp) => {
         editBackendValid.value = rsp.data.valid;
         editBackendErrors.value = rsp.data.errors ?? [];
@@ -703,7 +788,7 @@ const validateEditRego = async (src: string): Promise<void> => {
 };
 
 const validateEditRegoNow = async (): Promise<void> => {
-  editPreflightErrors.value = preflightRego(editRego.value);
+  editPreflightErrors.value = preflightRego(editRego.value, regoOutputOf(editKind.value));
   await validateEditRego(editRego.value);
   if (editBackendValid.value === true) {
     appStore.notify({
@@ -721,7 +806,7 @@ const validateEditRegoNow = async (): Promise<void> => {
 };
 
 watch(editRego, (val) => {
-  editPreflightErrors.value = preflightRego(val);
+  editPreflightErrors.value = preflightRego(val, regoOutputOf(editKind.value));
   if (editTimer) {
     clearTimeout(editTimer);
   }
@@ -756,6 +841,7 @@ const detailGetAction = async (item: Record<string, any>): Promise<void> => {
     async (rsp) => {
       editRuleID = rsp.data.id;
       editModel.value = rsp.data.model || defaultTagRuleModel();
+      editKind.value = rsp.data.kind;
       // 复位与回填同属「准备本次打开的数据」：完整枚举 defineField 字段，原子重置值 + 校验状态
       updateForm.resetForm({
         values: {
@@ -789,6 +875,7 @@ const openCreateDialogAction = (): void => {
   createForm.resetForm({
     values: {
       name: "",
+      kind: defaultTagRuleKind(),
       model: defaultTagRuleModel(),
       description: "",
       enabled: true,
@@ -820,6 +907,7 @@ const createAction = createForm.handleSubmit(async (values) => {
     tagRuleCreate({
       // 单行文本提交前去除首尾空白，避免误输入空白导致查询失败或数据异常
       name: (values.name as string).trim(),
+      kind: values.kind as TagRuleKind,
       model: (values.model as string).trim(),
       description: values.description,
       rego: createRego.value,

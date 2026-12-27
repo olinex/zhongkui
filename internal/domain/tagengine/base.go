@@ -6,9 +6,12 @@
 package tagengine
 
 import (
+	"context"
 	"sort"
 
 	"github.com/open-policy-agent/opa/rego"
+
+	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 )
 
 // dedupeSorted 对已排序切片去重（要求输入已排序）。
@@ -42,4 +45,27 @@ func extractTags(results rego.ResultSet) []string {
 	}
 	sort.Strings(tags)
 	return dedupeSorted(tags)
+}
+
+// evalIdentity 执行已编译查询并把 identity 结果取为标识值。
+// 身份规则的输出可能是对象 / 数组 / 数字 / 布尔或空串，这些都属于「未命中标识」：
+// 返回空串与 nil 错误，由调用方按匿名兜底，不中断入库。
+func evalIdentity(ctx context.Context, query *rego.PreparedEvalQuery, options ...rego.EvalOption) (string, error) {
+	results, err := query.Eval(ctx, options...)
+	if err != nil {
+		return "", errors.WithStack(err)
+	}
+	return extractIdentity(results), nil
+}
+
+// extractIdentity 从评估结果中提取字符串标识值；未定义 / 空串 / 非字符串均返回空串。
+func extractIdentity(results rego.ResultSet) string {
+	if len(results) == 0 || len(results[0].Expressions) == 0 {
+		return ""
+	}
+	value, ok := results[0].Expressions[0].Value.(string)
+	if !ok {
+		return ""
+	}
+	return value
 }

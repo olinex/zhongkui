@@ -539,6 +539,8 @@ const HTTP_EXTRA_KEYS = [
   "fpHttpBrowserQuality",
   "fpHttpServerQuality",
   "fpHttpLanguage",
+  "clientId",
+  "userId",
   "tags",
 ];
 
@@ -590,6 +592,8 @@ const HTTP2_EXTRA_KEYS = [
   "fpTcpServerOsQuality",
   "fpTcpServerSig",
   "fpTcpMtu",
+  "clientId",
+  "userId",
   "tags",
 ];
 

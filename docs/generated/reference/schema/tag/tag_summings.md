@@ -13,8 +13,9 @@ TagSumming 表示标签聚合统计模型，对应 ClickHouse 中的 SummingMerg
   - minute: 按分钟对齐的时间窗口
   - model:  目标模型类型键（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport），
     标识标签由哪个模型的识别规则产出，与 TagRule.Model 取值一致
-  - dimension: 标签维度类型（如 "fpTcpClientSig"、"fpTcpServerSig"）
-  - item:      标签维度类型对应的具体值（如指纹签名串）
+  - dimension: 标签维度类型（如 "fpTcpClientSig"、"fpTcpServerSig"、"api"、"clientId"、"userId"）
+  - item:      标签维度类型对应的具体值（如指纹签名串、用户标识值）
+  - client_id / user_id: 命中记录的客户端 / 用户标识，供按标识细分统计（未细分时仅作为透传列）
   - tags:   风险标签组合（去重排序后的标签数组）
 
 聚合指标:
@@ -38,8 +39,10 @@ TagSumming 表示标签聚合统计模型，对应 ClickHouse 中的 SummingMerg
 | tenant | LowCardinality(String) CODEC(ZSTD(3)) | 否 | - | Tenant 租户，多租户隔离字段，聚合时按租户分组 |
 | minute | DateTime64(6, 'UTC') CODEC(DoubleDelta, ZSTD(3)) | 否 | - | Minute 聚合时间窗口的起始时间（分钟对齐），使用 DateTime64(6) 精度 |
 | model | String CODEC(ZSTD(3)) | 否 | - | Model 可打标模型键，标识标签由哪个模型的识别规则产出（如 zhongkuisec.com/zhongkui/internal/models/network.HttpTransport）， 取值来自 models.TaggableModelKey 子集 |
-| dimension | String CODEC(ZSTD(3)) | 否 | - | Dimension 标签维度类型，标识标签命中的指纹维度（如 "fpTcpClientSig"、"fpTcpServerSig"） |
-| item | String CODEC(ZSTD(3)) | 否 | - | Item 标签维度类型对应的具体值（如具体的指纹签名串） |
+| dimension | String CODEC(ZSTD(3)) | 否 | - | Dimension 标签维度类型，标识标签命中的维度（如 "fpTcpClientSig"、"fpTcpServerSig"、"api"、 "clientId"、"userId"） |
+| item | String CODEC(ZSTD(3)) | 否 | - | Item 标签维度类型对应的具体值（如具体的指纹签名串、标识值） |
+| client_id | String CODEC(ZSTD(3)) | 否 | - | ClientID 命中记录的客户端标识（anonymous 或提取值）， 供标签事件条件按客户端标识细分统计；聚合键的一部分 |
+| user_id | String CODEC(ZSTD(3)) | 否 | - | UserID 命中记录的用户标识（anonymous 或提取值）， 供标签事件条件按用户标识细分统计；聚合键的一部分 |
 | cnt | UInt32 | 否 | - | Cnt 命中次数，SummingMergeTree 引擎会自动对相同排序键的 cnt 值求和 |
 | ids | Array(UUID) | 否 | - | IDs 该聚合分组对应的原始记录 ID 列表（如 http_transports.id）。 由物化视图 groupArray(id) 收集，SummingMergeTree 合并相同排序键行时拼接数组， 恒满足 length(ids) == cnt；借此在聚合层保留与原始记录的追溯关系。 |
 

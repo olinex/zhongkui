@@ -74,6 +74,30 @@ func TestRegister(t *testing.T) {
 	})
 }
 
+// TestDimensions 校验登记模型的维度清单：两个传输模型均包含指纹签名、API 与
+// 客户端 / 用户标识维度（与 ClickHouse 物化视图的展开列一致）。
+func TestDimensions(t *testing.T) {
+	Convey("Test Dimensions", t, func() {
+		for _, typeKey := range []models.TaggableModelKey{
+			models.TaggableModelKeyHttpTransport,
+			models.TaggableModelKeyHttp2Transport,
+		} {
+			dims := tagengine.Dimensions(typeKey)
+			So(dims, ShouldContain, models.DimensionFPTcpClientSig)
+			So(dims, ShouldContain, models.DimensionFPTcpServerSig)
+			So(dims, ShouldContain, models.DimensionAPI)
+			So(dims, ShouldContain, models.DimensionClientID)
+			So(dims, ShouldContain, models.DimensionUserID)
+		}
+
+		Convey("跨模型维度并集包含两个标识维度", func() {
+			all := tagengine.AllDimensions()
+			So(all, ShouldContain, models.DimensionClientID)
+			So(all, ShouldContain, models.DimensionUserID)
+		})
+	})
+}
+
 // recoverPanic 执行 fn 并捕获其 panic 值，未 panic 时返回 nil。
 func recoverPanic(fn func()) (recovered any) {
 	defer func() { recovered = recover() }()

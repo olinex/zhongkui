@@ -209,7 +209,8 @@ sequenceDiagram
 flowchart LR
   P["Poll 水位区间<br/>created_at in (prev, cur)"] --> V{"vnode 分片"}
   V -->|"intHash64(tcp_stream_id) % N"| R["routerStage<br/>TCP 重组"]
-  R --> T["tagStage<br/>标签求值"]
+  R --> ID["identityStage<br/>标识提取"]
+  ID --> T["tagStage<br/>标签求值"]
   T --> A["apiStage<br/>API 识别"]
   A --> B["Buffer<br/>batchSize / flushInterval"]
   B --> L["loadBatch<br/>http / http2 / stack 并发写"]

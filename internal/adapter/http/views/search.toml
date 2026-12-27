@@ -41,11 +41,26 @@ typeName = "TagRuleListOut"
 field = "model"
 set = "tagRuleModel"
 
+[[enums.fields]]
+field = "kind"
+set = "tagRuleKind"
+
 [[enums]]
 typeName = "TagRuleSampleListOut"
 [[enums.fields]]
 field = "model"
 set = "tagRuleModel"
+
+# 标签事件规则列表：主体列（模型 / 维度）按枚举类下发 label，列表与筛选项共用同一枚举来源
+[[enums]]
+typeName = "TagEventRuleListOut"
+[[enums.fields]]
+field = "model"
+set = "tagRuleModel"
+
+[[enums.fields]]
+field = "dimension"
+set = "tagEventDimension"
 
 [[enums]]
 typeName = "HttpTransportListGetListItemOut"
@@ -1131,6 +1146,14 @@ actions = ["eq"]
 
 
 [[TagRuleListGet.filterByFields]]
+fieldName = "kind"
+fieldType = "string"
+column = "kind"
+binding = "enum=tagRuleKind"
+actions = ["eq"]
+
+
+[[TagRuleListGet.filterByFields]]
 fieldName = "enabled"
 fieldType = "bool"
 column = "enabled"
@@ -1156,6 +1179,9 @@ column = "description"
 [[TagRuleListGet.selectFields]]
 fieldName = "model"
 column = "model"
+[[TagRuleListGet.selectFields]]
+fieldName = "kind"
+column = "kind"
 [[TagRuleListGet.selectFields]]
 fieldName = "enabled"
 column = "enabled"
@@ -1348,6 +1374,20 @@ actions = [
 ]
 
 [[TagEventRuleListGet.filterByFields]]
+fieldName = "model"
+fieldType = "string"
+column = "model"
+binding = "enum=tagRuleModel"
+actions = ["eq"]
+
+[[TagEventRuleListGet.filterByFields]]
+fieldName = "dimension"
+fieldType = "string"
+column = "dimension"
+binding = "enum=tagEventDimension"
+actions = ["eq"]
+
+[[TagEventRuleListGet.filterByFields]]
 fieldName = "enabled"
 fieldType = "bool"
 column = "enabled"
@@ -1371,6 +1411,21 @@ column = "created_at"
 [[TagEventRuleListGet.selectFields]]
 fieldName = "updatedAt"
 column = "updated_at"
+[[TagEventRuleListGet.selectFields]]
+fieldName = "model"
+column = "model"
+[[TagEventRuleListGet.selectFields]]
+fieldName = "dimension"
+column = "dimension"
+[[TagEventRuleListGet.selectFields]]
+fieldName = "item"
+column = "item"
+[[TagEventRuleListGet.selectFields]]
+fieldName = "subdivideClientID"
+column = "subdivide_client_id"
+[[TagEventRuleListGet.selectFields]]
+fieldName = "subdivideUserID"
+column = "subdivide_user_id"
 [[TagEventRuleListGet.selectFields]]
 fieldName = "name"
 column = "name"
@@ -2828,6 +2883,12 @@ column = "api_confidence"
 fieldName = "apiBatch"
 column = "api_batch"
 [[HttpTransportListGet.selectFields]]
+fieldName = "clientId"
+column = "client_id"
+[[HttpTransportListGet.selectFields]]
+fieldName = "userId"
+column = "user_id"
+[[HttpTransportListGet.selectFields]]
 fieldName = "clientConsumed"
 column = "client_consumed"
 [[HttpTransportListGet.selectFields]]
@@ -3182,6 +3243,12 @@ column = "api_confidence"
 [[Http2TransportListGet.selectFields]]
 fieldName = "apiBatch"
 column = "api_batch"
+[[Http2TransportListGet.selectFields]]
+fieldName = "clientId"
+column = "client_id"
+[[Http2TransportListGet.selectFields]]
+fieldName = "userId"
+column = "user_id"
 [[Http2TransportListGet.selectFields]]
 fieldName = "fpTcpClientOs"
 column = "fp_tcp_client_os"

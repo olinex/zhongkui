@@ -22,7 +22,7 @@ zhongkui 的识别能力分四段：**包级被动指纹 → 流级协议探测 
 5. **三种控制流错误区分「等待 / 回退 / 丢弃」**：`ErrDataIncomplete` 等后续数据、`ErrProtocolMismatch` 回退给下一个探测器且不计失败、`ErrStreamDiscarded` 是终态丢弃并释放重组缓冲。
 6. **两类指纹在不同阶段产出**：TCP 指纹来自 `StreamMeta`（pcap 阶段识别、组包时透传）；HTTP 指纹在 `Build` 阶段用 `Extract` 捕获的原始头字节现算，再交给 `guessDevice` 推导设备类别。
 7. **MTU 取客户端优先、服务端回退**；两侧都没有指纹时落零值结构，不做插值猜测。
-8. **指纹落成列后就是标签维度**。h1 与 h2 两张目标模型都登记了 `fpTcpClientSig` / `fpTcpServerSig` / `api`，ClickHouse 物化视图按维度展开到 `tag_summings`，事件规则据此做窗口统计与告警。
+8. **指纹落成列后就是标签维度**。h1 与 h2 两张目标模型都登记了 `fpTcpClientSig` / `fpTcpServerSig` / `api` / `clientId` / `userId`，ClickHouse 物化视图按维度展开到 `tag_summings`，事件规则据此做窗口统计与告警。
 
 ---
 
@@ -55,7 +55,7 @@ flowchart TB
   D -->|"TLS 记录头"| F["AppEncrypted<br/>策略丢弃"]
   H1 --> B1["Build：HttpTransport<br/>TCP 指纹 + HTTP 指纹 + 设备猜测"]
   H2 --> B2["Build：Http2Transport<br/>TCP 指纹"]
-  B1 --> TAG["tagengine：fpTcpClientSig / fpTcpServerSig / api"]
+  B1 --> TAG["tagengine：fpTcpClientSig / fpTcpServerSig / api / clientId / userId"]
   B2 --> TAG
   TAG --> SUM[("tag_summings")]
 ```
@@ -149,17 +149,19 @@ HTTP 指纹不在 pcap 阶段产生，而是 `HttpDetector.Extract` 把原始请
 
 ## 7. 从指纹到标签
 
-指纹既是展示字段，也是标签引擎的输入维度。`tagengine` 的静态目标清单里，`HttpTransport` 与 `Http2Transport` 都登记了三个维度：
+指纹既是展示字段，也是标签引擎的输入维度。`tagengine` 的静态目标清单里，`HttpTransport` 与 `Http2Transport` 都登记了五个维度（三个指纹 / API 维度加两个标识维度）：
 
 | 维度常量 | 存储值 | 语义 |
 | --- | --- | --- |
 | `DimensionFPTcpClientSig` | `fpTcpClientSig` | 客户端 TCP 被动指纹签名 |
 | `DimensionFPTcpServerSig` | `fpTcpServerSig` | 服务端 TCP 被动指纹签名 |
 | `DimensionAPI` | `api` | 「请求方法 + 空格 + API 路径模板」 |
+| `DimensionClientID` | `clientId` | 身份规则提取的客户端标识，未识别为 `anonymous` |
+| `DimensionUserID` | `userId` | 身份规则提取的用户标识，未识别为 `anonymous` |
 
 约束有两层：**维度取值必须与 ClickHouse 物化视图展开列一致**（h1/h2 各一张 `*_2_tag_summings_mv`），且**未登记维度的模型不出维度选项**——所以新增一个「按浏览器告警」的维度，必须同时改 `models.Dimension`、`tagengine` 目标清单与物化视图，缺一处就会静默少数据。
 
-事件规则侧按维度做窗口统计：`tag_event_rules` 的条件里可以直接用 `fpTcpClientSig` 这类维度值过滤，因此「某类指纹签名在窗口内激增」是开箱即用的告警形态，不需要额外建模。
+事件规则侧按维度做窗口统计：`tag_event_rules` 的规则主体可以直接指定 `fpTcpClientSig` 这类维度（以及维度取值）来过滤，因此「某类指纹签名在窗口内激增」是开箱即用的告警形态，不需要额外建模。
 
 ---
 

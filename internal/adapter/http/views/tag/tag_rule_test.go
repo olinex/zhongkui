@@ -58,6 +58,14 @@ tags contains "admin-login" if {
 	input.method == "POST"
 }`
 
+// tagRuleClientIdentityRego 通过身份契约校验的合法 Rego 规则源码（kind=client_identity）。
+// 身份契约产出 identity 值，允许引用动态字段（标签规则不允许动态标签值）。
+const tagRuleClientIdentityRego = `package zki
+
+identity := input.user_agent if {
+	input.user_agent != ""
+}`
+
 // tagRuleModel 目标模型类型键，作为规则创建的 model 入参。
 var tagRuleModel = func() models.TaggableModelKey {
 	t, err := utils.TypeKey(&tagRuleTargetModel{})
@@ -126,6 +134,8 @@ code.1400 = "frontend config conflict"
 code.1401 = "frontend config sync disabled"
 code.1204 = "tag rule sample input invalid"
 code.1205 = "tag rule reveal field not authorized"
+code.1206 = "identity rule of the same kind already exists"
+code.1207 = "tag event rule subject already exists"
 code.1402 = "notification send failed"
 code.1403 = "scheduler task config invalid"
 code.1104 = "password reset unavailable"
@@ -135,7 +145,9 @@ error.badUrlParam = "bad url param: %s"
 error.schedulerScheduleConflict = "cronSpec and interval are mutually exclusive, set only one"
 error.schedulerScheduleEmpty = "either cronSpec or interval must be set"
 error.tagRuleRevealForbidden = "The rule reads sensitive field %s via crypto.reveal but you have no plaintext permission"
+error.tagRuleKindConflict = "An identity rule of this kind already exists for this model in the current tenant"
 tagrule.rego-invalid = "Rego rule violates the tag rule contract: it must be package zki with a tags rule"
+tagrule.identity-rego-invalid = "Rego rule violates the identity rule contract: it must be package zki with an identity rule"
 tagrule.tag-not-literal = "Tag values must be string literals"
 tagrule.lint-field-not-exist = "Field %s does not exist in the input document of this model, please check the spelling"
 tagrule.lint-field-hint = "Please choose a valid field from the input field panel or the completion list"
@@ -313,9 +325,150 @@ func createTagRule(t *testing.T, db *database.DB, r *gin.Engine, name, rego stri
 	return rule.ID
 }
 
+// createTagRuleWithKind 通过创建接口落库一条指定类别的规则，返回规则 ID。
+// 身份规则的目标模型同样为测试用 tagRuleModel（该模型未预置验证样例，运行期校验降级放行）。
+func createTagRuleWithKind(t *testing.T, db *database.DB, r *gin.Engine, name string, kind models.TagRuleKind, rego string) uint {
+	t.Helper()
+	w := doTagRuleRequest(r, http.MethodPost, "/tag-event/tag-rule/create", map[string]any{
+		"name":        name,
+		"description": "test rule",
+		"model":       tagRuleModel,
+		"kind":        string(kind),
+		"rego":        rego,
+		"enabled":     true,
+	})
+	So(w.Code, ShouldEqual, http.StatusOK)
+	var rule tag.TagRule
+	So(db.Where("name = ?", name).First(&rule).Error, ShouldBeNil)
+	return rule.ID
+}
+
 // ruleIDPath 拼接规则路由路径。
 func ruleIDPath(action string, id uint) string {
 	return "/tag-event/tag-rule/" + strconv.FormatUint(uint64(id), 10) + action
+}
+
+// TestTagRuleCreateIdentityRule 身份规则（kind=client_identity / user_identity）的创建语义：
+// 按身份契约校验、kind 落库并经详情 / 列表输出、同 (租户, 模型, kind) 内唯一（重复创建返回 1206），
+// 契约不满足（缺 identity 规则）返回 1200；标签规则不受该唯一性限制。
+func TestTagRuleCreateIdentityRule(t *testing.T) {
+	Convey("测试身份规则的创建与唯一性", t, func() {
+		db := createTagRuleTestDB(t)
+		// goconvey 会为每个叶子重新执行外层 Convey 体，导致每次 new 一个未提交事务；
+		// 若不在此处及时回滚，多个叶子事务会在连接池上重叠持有行锁，引发 PostgreSQL 锁等待（单测挂死）。
+		Reset(func() {
+			So(db.Rollback().Error, ShouldBeNil)
+		})
+		engine := tagengine.NewEngine(db, newTagRuleTestLogger())
+		r := setupTagRuleTestRouter(db, engine)
+
+		Convey("创建客户端标识规则成功且详情与列表输出 kind", func() {
+			ruleID := createTagRuleWithKind(t, db, r, "ident-client", models.TagRuleKindClientIdentity, tagRuleClientIdentityRego)
+
+			var rule tag.TagRule
+			So(db.Where("id = ?", ruleID).First(&rule).Error, ShouldBeNil)
+			So(rule.Kind, ShouldEqual, models.TagRuleKindClientIdentity)
+
+			w := doTagRuleRequest(r, http.MethodPost, ruleIDPath("/get", ruleID), nil)
+			So(w.Code, ShouldEqual, http.StatusOK)
+			var resp struct {
+				Data *TagRuleDetailOut `json:"data"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			So(resp.Data.Kind, ShouldEqual, models.TagRuleKindClientIdentity)
+
+			w = doTagRuleRequest(r, http.MethodPost, "/tag-event/tag-rule/list", map[string]any{
+				"filterBy": map[string]any{
+					"kind": map[string]any{"action": "eq", "value": string(models.TagRuleKindClientIdentity)},
+				},
+			})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			var listResp struct {
+				Data *struct {
+					Total uint              `json:"total"`
+					Items []*TagRuleListOut `json:"items"`
+				} `json:"data"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &listResp), ShouldBeNil)
+			So(listResp.Data.Total, ShouldEqual, 1)
+			So(listResp.Data.Items[0].Name, ShouldEqual, "ident-client")
+			So(listResp.Data.Items[0].Kind, ShouldEqual, models.TagRuleKindClientIdentity)
+		})
+
+		Convey("同模型重复创建同类身份规则返回 1206 且不落库", func() {
+			createTagRuleWithKind(t, db, r, "ident-dup-1", models.TagRuleKindClientIdentity, tagRuleClientIdentityRego)
+			w := doTagRuleRequest(r, http.MethodPost, "/tag-event/tag-rule/create", map[string]any{
+				"name":    "ident-dup-2",
+				"model":   tagRuleModel,
+				"kind":    string(models.TagRuleKindClientIdentity),
+				"rego":    tagRuleClientIdentityRego,
+				"enabled": true,
+			})
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
+			var resp struct {
+				Code    int    `json:"code"`
+				Summary string `json:"summary"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			So(resp.Code, ShouldEqual, response.CodeTagRuleKindConflict)
+			// 本地化摘要来自错误码文案（code.1206），不是裸键
+			So(resp.Summary, ShouldEqual, "identity rule of the same kind already exists")
+
+			var count int64
+			So(db.Model(&tag.TagRule{}).
+				Where("kind = ?", models.TagRuleKindClientIdentity).Count(&count).Error, ShouldBeNil)
+			So(count, ShouldEqual, 1)
+		})
+
+		Convey("不同类别的身份规则互不冲突", func() {
+			createTagRuleWithKind(t, db, r, "ident-both-client", models.TagRuleKindClientIdentity, tagRuleClientIdentityRego)
+			createTagRuleWithKind(t, db, r, "ident-both-user", models.TagRuleKindUserIdentity, tagRuleClientIdentityRego)
+		})
+
+		Convey("标签规则不受身份规则唯一性限制", func() {
+			createTagRuleWithKind(t, db, r, "ident-tag-a", models.TagRuleKindTag, tagRuleValidRego)
+			createTagRuleWithKind(t, db, r, "ident-tag-b", models.TagRuleKindTag, tagRuleValidRego)
+		})
+
+		Convey("身份规则缺少 identity 契约返回 1200", func() {
+			w := doTagRuleRequest(r, http.MethodPost, "/tag-event/tag-rule/create", map[string]any{
+				"name":    "ident-bad-contract",
+				"model":   tagRuleModel,
+				"kind":    string(models.TagRuleKindClientIdentity),
+				"rego":    tagRuleValidRego,
+				"enabled": true,
+			})
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
+			var resp struct {
+				Code    int                   `json:"code"`
+				Details []tagengine.RegoError `json:"details"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			So(resp.Code, ShouldEqual, response.CodeTagRuleInvalid)
+			So(len(resp.Details), ShouldBeGreaterThan, 0)
+			So(resp.Details[0].Message, ShouldContainSubstring, "identity rule contract")
+
+			var count int64
+			So(db.Model(&tag.TagRule{}).Where("name = ?", "ident-bad-contract").Count(&count).Error, ShouldBeNil)
+			So(count, ShouldEqual, 0)
+		})
+
+		Convey("kind 取值不在枚举类内被请求体校验拒绝", func() {
+			w := doTagRuleRequest(r, http.MethodPost, "/tag-event/tag-rule/create", map[string]any{
+				"name":    "ident-bad-kind",
+				"model":   tagRuleModel,
+				"kind":    "device_identity",
+				"rego":    tagRuleClientIdentityRego,
+				"enabled": true,
+			})
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
+			var resp struct {
+				Code int `json:"code"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			So(resp.Code, ShouldEqual, response.CodeBadBody)
+		})
+	})
 }
 
 // TestTagRuleCreateAndDetail 创建与详情查询全链路。
@@ -870,6 +1023,179 @@ func TestTagRuleEnableDisable(t *testing.T) {
 	})
 }
 
+// TestTagRuleValidateByKind 语法校验接口按 kind 选择契约：同一份源码在标签契约与身份契约下结论不同，
+// 且不携带 model 时同样按 kind 选契约（不依赖字段感知 lint）。
+func TestTagRuleValidateByKind(t *testing.T) {
+	Convey("测试标签规则语法校验按 kind 选择契约", t, func() {
+		db := createTagRuleTestDB(t)
+		// goconvey 会为每个叶子重新执行外层 Convey 体，导致每次 new 一个未提交事务；
+		// 若不在此处及时回滚，多个叶子事务会在连接池上重叠持有行锁，引发 PostgreSQL 锁等待（单测挂死）。
+		Reset(func() {
+			So(db.Rollback().Error, ShouldBeNil)
+		})
+		engine := tagengine.NewEngine(db, newTagRuleTestLogger())
+		r := setupTagRuleTestRouter(db, engine)
+
+		Convey("身份源码按身份契约校验通过", func() {
+			w := doTagRuleRequest(r, http.MethodPost, "/tag-event/tag-rule/validate", map[string]any{
+				"rego": tagRuleClientIdentityRego,
+				"kind": string(models.TagRuleKindClientIdentity),
+			})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			var resp struct {
+				Data TagRuleValidateOut `json:"data"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			So(resp.Data.Valid, ShouldBeTrue)
+			So(len(resp.Data.Errors), ShouldEqual, 0)
+		})
+
+		Convey("身份源码按标签契约（缺省 kind）校验不通过", func() {
+			w := doTagRuleRequest(r, http.MethodPost, "/tag-event/tag-rule/validate", map[string]any{
+				"rego": tagRuleClientIdentityRego,
+			})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			var resp struct {
+				Data TagRuleValidateOut `json:"data"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			So(resp.Data.Valid, ShouldBeFalse)
+			So(len(resp.Data.Errors), ShouldBeGreaterThan, 0)
+			So(resp.Data.Errors[0].Message, ShouldContainSubstring, "tag rule contract")
+		})
+
+		Convey("标签源码按身份契约校验不通过", func() {
+			w := doTagRuleRequest(r, http.MethodPost, "/tag-event/tag-rule/validate", map[string]any{
+				"rego": tagRuleValidRego,
+				"kind": string(models.TagRuleKindUserIdentity),
+			})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			var resp struct {
+				Data TagRuleValidateOut `json:"data"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			So(resp.Data.Valid, ShouldBeFalse)
+			So(len(resp.Data.Errors), ShouldBeGreaterThan, 0)
+			So(resp.Data.Errors[0].Message, ShouldContainSubstring, "identity rule contract")
+		})
+
+		Convey("kind 取值不在枚举类内被请求体校验拒绝", func() {
+			w := doTagRuleRequest(r, http.MethodPost, "/tag-event/tag-rule/validate", map[string]any{
+				"rego": tagRuleValidRego,
+				"kind": "device_identity",
+			})
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
+			var resp struct {
+				Code int `json:"code"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			So(resp.Code, ShouldEqual, response.CodeBadBody)
+		})
+	})
+}
+
+// TestTagRuleDryRunIdentity 身份规则的 dry-run 语义：按身份契约编译并输出提取到的标识值
+// （identity），标签字段固定为空数组；标签规则 dry-run 的 identity 为空串。
+func TestTagRuleDryRunIdentity(t *testing.T) {
+	Convey("测试身份规则 dry-run 输出标识值", t, func() {
+		db := createTagRuleTestDB(t)
+		// goconvey 会为每个叶子重新执行外层 Convey 体，导致每次 new 一个未提交事务；
+		// 若不在此处及时回滚，多个叶子事务会在连接池上重叠持有行锁，引发 PostgreSQL 锁等待（单测挂死）。
+		Reset(func() {
+			So(db.Rollback().Error, ShouldBeNil)
+		})
+		engine := tagengine.NewEngine(db, newTagRuleTestLogger())
+		r := setupTagRuleTestRouter(db, engine)
+
+		Convey("单规则 dry-run 命中标识", func() {
+			w := doTagRuleRequest(r, http.MethodPost, "/tag-event/tag-rule/single/dry-run", map[string]any{
+				"model": tagRuleModel,
+				"name":  "ident-solo",
+				"kind":  string(models.TagRuleKindClientIdentity),
+				"rego":  tagRuleClientIdentityRego,
+				"input": map[string]any{"user_agent": "curl/8.4.0"},
+			})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			var resp struct {
+				Data *TagRuleDryRunOut `json:"data"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			So(resp.Data.Identity, ShouldEqual, "curl/8.4.0")
+			So(resp.Data.Tags, ShouldBeEmpty)
+			So(resp.Data.Rules["ident-solo"].Identity, ShouldEqual, "curl/8.4.0")
+			So(resp.Data.Rules["ident-solo"].Error, ShouldBeEmpty)
+		})
+
+		Convey("单规则 dry-run 未命中时标识为空串", func() {
+			w := doTagRuleRequest(r, http.MethodPost, "/tag-event/tag-rule/single/dry-run", map[string]any{
+				"model": tagRuleModel,
+				"name":  "ident-miss",
+				"kind":  string(models.TagRuleKindUserIdentity),
+				"rego":  tagRuleClientIdentityRego,
+				"input": map[string]any{"method": "POST"},
+			})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			var resp struct {
+				Data *TagRuleDryRunOut `json:"data"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			So(resp.Data.Identity, ShouldBeEmpty)
+			So(resp.Data.Rules["ident-miss"].Error, ShouldBeEmpty)
+		})
+
+		Convey("规则组 dry-run 按身份契约输出标识", func() {
+			w := doTagRuleRequest(r, http.MethodPost, "/tag-event/tag-rule/group/dry-run", map[string]any{
+				"model": tagRuleModel,
+				"kind":  string(models.TagRuleKindClientIdentity),
+				"rules": []map[string]any{
+					{"name": "ident-group", "rego": tagRuleClientIdentityRego},
+				},
+				"input": map[string]any{"user_agent": "Mozilla/5.0"},
+			})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			var resp struct {
+				Data *TagRuleDryRunOut `json:"data"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			So(resp.Data.Identity, ShouldEqual, "Mozilla/5.0")
+			So(resp.Data.Tags, ShouldBeEmpty)
+			So(resp.Data.Rules, ShouldContainKey, "ident-group")
+		})
+
+		Convey("标签规则 dry-run 的 identity 为空串", func() {
+			w := doTagRuleRequest(r, http.MethodPost, "/tag-event/tag-rule/single/dry-run", map[string]any{
+				"model": tagRuleModel,
+				"name":  "tag-solo",
+				"rego":  tagRuleValidRego,
+				"input": map[string]any{"method": "POST"},
+			})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			var resp struct {
+				Data *TagRuleDryRunOut `json:"data"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			So(resp.Data.Tags, ShouldResemble, []string{"admin-login"})
+			So(resp.Data.Identity, ShouldBeEmpty)
+			So(resp.Data.Rules["tag-solo"].Identity, ShouldBeEmpty)
+		})
+
+		Convey("身份源码按标签契约 dry-run 被拒绝（语法契约失败返回 1200）", func() {
+			w := doTagRuleRequest(r, http.MethodPost, "/tag-event/tag-rule/single/dry-run", map[string]any{
+				"model": tagRuleModel,
+				"name":  "ident-as-tag",
+				"rego":  tagRuleClientIdentityRego,
+				"input": map[string]any{"user_agent": "curl"},
+			})
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
+			var resp struct {
+				Code int `json:"code"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			So(resp.Code, ShouldEqual, response.CodeTagRuleInvalid)
+		})
+	})
+}
+
 // TestTagRuleValidate 语法校验接口返回结构化结果。
 func TestTagRuleValidate(t *testing.T) {
 	Convey("测试标签规则语法校验接口", t, func() {
@@ -990,6 +1316,8 @@ func TestTagRuleModelMetadata(t *testing.T) {
 				{Value: "fpTcpClientSig"},
 				{Value: "fpTcpServerSig"},
 				{Value: "api"},
+				{Value: "clientId"},
+				{Value: "userId"},
 			})
 		})
 

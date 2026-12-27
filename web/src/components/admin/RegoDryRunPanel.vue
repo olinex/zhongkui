@@ -6,8 +6,16 @@
     <div v-else class="dry-run-body">
       <!-- 整体错误 -->
       <v-alert v-if="result?.error" type="error" :text="result.error" class="mb-2" />
+      <!-- 身份规则：展示提取到的标识值；未提取到时提示按匿名处理 -->
+      <div v-if="isIdentityRule" class="result-block">
+        <div class="result-label zk-label-caps">{{ $t("title.dryRunIdentity") }}</div>
+        <div v-if="identityValue" class="d-flex flex-wrap">
+          <v-chip color="primary" class="me-1 my-1">{{ identityValue }}</v-chip>
+        </div>
+        <v-alert v-else type="info" :text="$t('summary.noIdentityExtracted')" />
+      </div>
       <!-- 标签结果：全部规则命中的标签汇总；未命中任何标签时提示 -->
-      <div class="result-block">
+      <div v-else class="result-block">
         <div class="result-label zk-label-caps">{{ $t("title.dryRunTags") }}</div>
         <div v-if="tagList.length" class="d-flex flex-wrap">
           <v-chip v-for="tag in tagList" :key="tag" color="primary" class="me-1 my-1">
@@ -16,7 +24,7 @@
         </div>
         <v-alert v-else type="info" :text="$t('summary.noTagMatched')" />
       </div>
-      <!-- 规则明细：每条规则的状态、耗时与命中的标签 -->
+      <!-- 规则明细：每条规则的状态、耗时与命中的标签 / 提取到的标识值 -->
       <div v-if="ruleEntries.length" class="result-block">
         <div class="result-label zk-label-caps">{{ $t("title.dryRunRules") }}</div>
         <v-expansion-panels>
@@ -25,11 +33,7 @@
               :icon="rule.error ? 'mdi-close-circle-outline' : 'mdi-check-circle-outline'"
               :color="rule.error ? 'error' : 'success'"
               :title="name"
-              :subtitle="
-                rule.error
-                  ? $t('title.dryRunRuleFailed')
-                  : $t('title.dryRunRuleTags', { count: rule.tags?.length ?? 0 })
-              "
+              :subtitle="ruleSubtitle(rule)"
             >
               <template #actions>
                 <span class="rule-duration zk-hint">
@@ -40,7 +44,10 @@
             </expansion-panel-title>
             <v-expansion-panel-text>
               <v-alert v-if="rule.error" type="error" :text="rule.error" class="mb-2" />
-              <div v-if="rule.tags?.length" class="d-flex flex-wrap">
+              <div v-if="isIdentityRule && rule.identity" class="d-flex flex-wrap">
+                <v-chip class="me-1 my-1">{{ rule.identity }}</v-chip>
+              </div>
+              <div v-else-if="!isIdentityRule && rule.tags?.length" class="d-flex flex-wrap">
                 <v-chip v-for="tag in rule.tags" :key="tag" class="me-1 my-1">
                   {{ tag }}
                 </v-chip>
@@ -74,15 +81,18 @@ import {
 } from "@/apis/traffic";
 import { getResponse } from "@/apis/base";
 import type { DetailField } from "@/components/@types/detail";
+import type { TagRuleKind } from "@/apis/@types/admin";
 import { useAppStore } from "@/stores/app";
 import { BackendDataType } from "@/types";
-import { localDurationFormat } from "@/utils/i18n";
+import i18n, { localDurationFormat } from "@/utils/i18n";
 import { modelFieldTitle, modelTypeKeyToI18nKey } from "@/utils/modelField";
 import type { TagRuleDryRunOut, TagRuleDryRunRuleOut } from "@/pages/[language]/tag-event/@types";
 
 const props = defineProps<{
   /** 打标的流量模型注册名 */
   model: string;
+  /** 规则类别（tagRuleKind 取值）：身份规则展示提取到的标识值，标签规则展示标签集合 */
+  kind?: string;
   /** 规则体 rego 源码 */
   rego: string;
   /** rego 编辑器中选中样例的 input 文档，与编辑器保持同步 */
@@ -134,9 +144,27 @@ watch(
 );
 
 const tagList = computed<string[]>(() => result.value?.tags ?? []);
+const identityValue = computed<string>(() => result.value?.identity ?? "");
+// isIdentityRule 身份提取规则（client_identity / user_identity）：结果展示提取到的标识值
+const isIdentityRule = computed<boolean>(
+  () => props.kind === "client_identity" || props.kind === "user_identity",
+);
 const ruleEntries = computed<[string, TagRuleDryRunRuleOut][]>(() =>
   Object.entries(result.value?.rules ?? {}),
 );
+
+// ruleSubtitle 单条规则的副标题：身份规则展示提取到的标识值，标签规则展示命中标签数
+const ruleSubtitle = (rule: TagRuleDryRunRuleOut): string => {
+  if (rule.error) {
+    return i18n.global.t("title.dryRunRuleFailed");
+  }
+  if (isIdentityRule.value) {
+    return i18n.global.t("title.dryRunRuleIdentity", {
+      value: rule.identity || i18n.global.t("summary.noIdentityExtracted"),
+    });
+  }
+  return i18n.global.t("title.dryRunRuleTags", { count: rule.tags?.length ?? 0 });
+};
 
 // detailFields 试运行 input 字段：遍历 input 文档按模型类型翻译字段名；
 // 加密/S3 字段经 OPTIONS 自省 kind 识别后提供明文查看，其余字段按自省类型由
@@ -198,6 +226,7 @@ const run = async (): Promise<void> => {
         // 草稿阶段 name 可为空（后端以占位名兜底）
         name: undefined,
         model: props.model,
+        kind: props.kind as TagRuleKind | undefined,
         rego: props.rego,
         input: inputData.value,
       }),

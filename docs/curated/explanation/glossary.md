@@ -92,22 +92,22 @@
 
 | 术语 | 英文/标识 | 定义 | 代码位置 |
 | --- | --- | --- | --- |
-| 标签规则 | tag rule | 一段 Rego 源码，声明在什么条件下给某模型实例打哪些标签；按「租户 + 模型」分组 | `internal/models/tag/tag_rule.go` |
-| Rego 契约 | rego contract | 规则必须 `package zki` 并产出 `tags` 规则，引擎固定查询 `data.zki.tags` | `internal/domain/tagengine` |
+| 标签规则 | tag rule | 一段 Rego 源码，声明在什么条件下给某模型实例打哪些标签（`kind=tag`）或提取客户端 / 用户标识（`kind=client_identity` / `user_identity`）；按「租户 + 模型 + kind」分组 | `internal/models/tag/tag_rule.go` |
+| Rego 契约 | rego contract | 规则必须 `package zki` 并按类别产出输出规则：标签规则产出 `tags`（查询 `data.zki.tags`），身份规则产出 `identity`（查询 `data.zki.identity`） | `internal/domain/tagengine` |
 | 规则版本 | rule version | 规则变更前的历史快照，`(rule_id, version)` 唯一，最多 30 条 | `internal/models/tag/tag_rule_version.go` |
-| 可打标模型键 | taggable model key | `ModelKey` 的子集，允许出现在标签规则 / 事件条件 / 聚合表的模型列；当前只有 h1 与 h2 传输模型 | `internal/models/enum.go` 的 `TaggableModelKey` |
+| 可打标模型键 | taggable model key | `ModelKey` 的子集，允许出现在标签规则 / 事件规则主体 / 聚合表的模型列；当前只有 h1 与 h2 传输模型 | `internal/models/enum.go` 的 `TaggableModelKey` |
 | 打标 | tagging | 规则命中后把标签写入传输记录的 `tags` 与 `tag_rules` 列 | `internal/domain/tagengine`、`internal/models/network/base.go` 的 `TagsMeta` |
 | 标签归属 | tag rules map | 「标签 → 产生它的规则 ID 集合」的 JSON，用于从标签回链到规则 | `internal/models/network/base.go` 的 `MarshalTagRules` |
 | 窗口统计 | tag summing | 按分钟折叠的标签命中统计（`SummingMergeTree`），并用 `groupArray(id)` 保留原始记录 ID | `internal/models/tag/tag_summing.go` |
-| 标签维度 | dimension | 聚合与事件条件使用的维度类型：`fpTcpClientSig`、`fpTcpServerSig`、`api` | `internal/models/enum.go` 的 `Dimension` |
-| 维度取值 | item | 维度对应的具体值：指纹签名串，或 `方法 + 空格 + 路径模板` | `internal/models/tag/tag_event_rule.go` 的 `TagEventCondition.Item` |
-| 事件规则 | tag event rule | 定义「窗口 + 条件 + 抑制 + 通知组」的高层规则，把标签命中升级为事件 | 同文件 `TagEventRule` |
-| 事件条件 | event condition | 单条判定：在 `window` 内，标签组合表达式的命中次数超过 `threshold` 即命中 | 同文件 `TagEventCondition` |
+| 标签维度 | dimension | 聚合与事件规则主体使用的维度类型：`fpTcpClientSig`、`fpTcpServerSig`、`api`、`clientId`、`userId` | `internal/models/enum.go` 的 `Dimension` |
+| 维度取值 | item | 维度对应的具体值：指纹签名串，或 `方法 + 空格 + 路径模板` | `internal/models/tag/tag_event_rule.go` 的 `TagEventRule.Item` |
+| 事件规则 | tag event rule | 「一个主体 + 一组条件」的高层规则：主体（模型 / 维度 / 维度值 / 细分开关）创建后不可变，规则即主体 | 同文件 `TagEventRule` |
+| 事件条件 | event condition | 规则主体上的单条判定口径：在 `window` 内，标签组合表达式的命中次数超过 `threshold` 即命中 | 同文件 `TagEventCondition` |
 | 标签事件 | tag event | 事件条件命中后落的一条风险记录，带规则名与 `match_all` 快照 | `internal/models/tag/tag_event_record.go` |
 | 命中明细 | event hit | 一条事件下某个条件的命中统计与原始记录 ID 列表 | 同文件 `TagEventRecordHit` |
-| 抑制指纹 | dedup key | `SHA-256(租户 + 规则 ID + 排序后的命中分组键)`；同指纹在抑制窗口内只告警一次 | `internal/migrations/core/001_init.sql` |
+| 抑制指纹 | dedup key | `SHA-256(租户 + 规则 ID + 主体实例键 model:dimension:item:clientID:userID)`；同指纹在抑制窗口内只告警一次 | `internal/migrations/core/001_init.sql` |
 | 抑制窗口 | suppress window | 规则级告警去重时长（纳秒，出厂 1 小时）；0 表示不抑制，显式零值必须原样落库 | `internal/models/tag/tag_event_rule.go` |
-| 全条件命中 | match all | `true` 时规则下全部条件都命中才触发；`false`（默认）任一条件命中即触发 | 同上 |
+| 全条件命中 | match all | `true` 时同一主体实例下全部条件都命中才触发；`false`（默认）任一条件命中即触发 | 同上 |
 | 解密声明 | reveal fields | 规则中 `crypto.reveal("字段")` 的字面量字段集合；写入期逐字段授权，求值期按集合 fail-closed | `internal/models/tag/tag_rule.go` 的 `RevealFields` |
 | 规则样例 | rule sample | 目标模型实例的 JSON 样例，用于运行期合法性校验；按「租户 + 模型」隔离 | `internal/models/tag/tag_rule_sample.go` |
 | 运行期门禁 | runtime validation | 创建 / 更新 / 启用 / 回滚都必须通过的样例试跑校验，任一样例报错即拒绝 | `internal/domain/tagengine` 的 `ValidateGroupRuntime` |

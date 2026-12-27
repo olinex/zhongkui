@@ -1,6 +1,7 @@
 package tag
 
 import (
+	"reflect"
 	"testing"
 	"time"
 
@@ -251,9 +252,6 @@ func TestTagEventCondition_Fields(t *testing.T) {
 					CreatedAt: now.Add(-time.Hour),
 					UpdatedAt: now,
 				},
-				Model:          "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
-				Dimension:      "fpTcpClientSig",
-				Item:           "4:D:A+",
 				TagEventRuleID: 100,
 				Name:           "登录失败检测",
 				Window:         serializer.DurationNS(5 * time.Minute),
@@ -264,9 +262,6 @@ func TestTagEventCondition_Fields(t *testing.T) {
 			}
 
 			convey.So(condition.ID, convey.ShouldEqual, 1)
-			convey.So(string(condition.Model), convey.ShouldEqual, "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport")
-			convey.So(string(condition.Dimension), convey.ShouldEqual, "fpTcpClientSig")
-			convey.So(condition.Item, convey.ShouldEqual, "4:D:A+")
 			convey.So(condition.TagEventRuleID, convey.ShouldEqual, 100)
 			convey.So(condition.Name, convey.ShouldEqual, "登录失败检测")
 			convey.So(condition.Window, convey.ShouldEqual, serializer.DurationNS(5*time.Minute))
@@ -326,14 +321,24 @@ func TestTagEventRule_Fields(t *testing.T) {
 					CreatedAt: now.Add(-time.Hour),
 					UpdatedAt: now,
 				},
-				TenantName:  "default",
-				Name:        "login_failed",
-				Enabled:     true,
-				Description: "用户登录失败事件",
+				TenantName:        "default",
+				Model:             "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport",
+				Dimension:         "fpTcpClientSig",
+				Item:              "4:D:A+",
+				SubdivideClientID: true,
+				SubdivideUserID:   false,
+				Name:              "login_failed",
+				Enabled:           true,
+				Description:       "用户登录失败事件",
 			}
 
 			convey.So(tag.ID, convey.ShouldEqual, 1)
 			convey.So(tag.TenantName, convey.ShouldEqual, "default")
+			convey.So(string(tag.Model), convey.ShouldEqual, "zhongkuisec.com/zhongkui/internal/models/network.HttpTransport")
+			convey.So(string(tag.Dimension), convey.ShouldEqual, "fpTcpClientSig")
+			convey.So(tag.Item, convey.ShouldEqual, "4:D:A+")
+			convey.So(tag.SubdivideClientID, convey.ShouldBeTrue)
+			convey.So(tag.SubdivideUserID, convey.ShouldBeFalse)
 			convey.So(tag.Name, convey.ShouldEqual, "login_failed")
 			convey.So(tag.Enabled, convey.ShouldBeTrue)
 			convey.So(tag.Description, convey.ShouldEqual, "用户登录失败事件")
@@ -351,6 +356,23 @@ func TestTagEventRule_Fields(t *testing.T) {
 				// 在 Go 结构体中，布尔字段的默认值是 false
 				convey.So(tag.Enabled, convey.ShouldBeFalse)
 			})
+		})
+
+		convey.Convey("gorm tag 应把主体字段纳入唯一索引 uq_tag_event_rules_tenant_subject", func() {
+			typ := reflect.TypeOf(TagEventRule{})
+			for _, name := range []string{"TenantName", "Model", "Dimension", "Item", "SubdivideClientID", "SubdivideUserID"} {
+				field, ok := typ.FieldByName(name)
+				convey.So(ok, convey.ShouldBeTrue)
+				convey.So(field.Tag.Get("gorm"), convey.ShouldContainSubstring, "uniqueIndex:uq_tag_event_rules_tenant_subject")
+			}
+		})
+
+		convey.Convey("条件不再承载主体字段", func() {
+			typ := reflect.TypeOf(TagEventCondition{})
+			for _, name := range []string{"Model", "Dimension", "Item", "SubdivideClientID", "SubdivideUserID"} {
+				_, ok := typ.FieldByName(name)
+				convey.So(ok, convey.ShouldBeFalse)
+			}
 		})
 
 		convey.Convey("应该支持不同的规则名称", func() {

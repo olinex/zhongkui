@@ -1,10 +1,13 @@
 import type { NormalModelOut } from "@/types";
+import type { TagRuleKind } from "@/apis/@types/admin";
 
 // ---- 标签识别规则（标签事件租户化）----
 export interface TagRuleBaseDetailOut extends NormalModelOut {
   name: string;
   description: string;
   model: string;
+  /** kind 规则类别（kind 不可变，列表与详情沿用同一取值） */
+  kind: TagRuleKind;
   enabled: boolean;
 }
 
@@ -43,6 +46,8 @@ export interface TagRuleValidateOut {
 
 export interface TagRuleDryRunRuleOut {
   tags: string[];
+  /** identity 该规则提取到的标识值；仅身份规则有值，标签规则为空串 */
+  identity: string;
   /** duration 为时长字符串（如 "5s"） */
   duration: string;
   error: string;
@@ -50,6 +55,8 @@ export interface TagRuleDryRunRuleOut {
 
 export interface TagRuleDryRunOut {
   tags: string[];
+  /** identity 该组身份规则提取到的标识值；仅身份规则有值，标签规则为空串 */
+  identity: string;
   error: string;
   rules: Record<string, TagRuleDryRunRuleOut>;
 }
@@ -119,10 +126,8 @@ export interface TagRuleSqliteMetaOut {
 }
 
 // ---- 标签事件规则（标签事件租户化）----
+// 规则即主体：主体字段只出现在规则上，条件只保留自身判定口径。
 export interface TagEventRuleConditionOut extends NormalModelOut {
-  model: string;
-  dimension: string;
-  item: string;
   name: string;
   /** window 为时长字符串（如 "5m"） */
   window: string;
@@ -133,6 +138,16 @@ export interface TagEventRuleConditionOut extends NormalModelOut {
 }
 
 export interface TagEventRuleBaseDetailOut extends NormalModelOut {
+  /** model 规则主体的目标模型类型键 */
+  model: string;
+  /** dimension 规则主体的标签维度 */
+  dimension: string;
+  /** item 规则主体的标签维度具体值，空串表示该维度值不限 */
+  item: string;
+  /** subdivideClientID 是否按客户端标识细分事件实例 */
+  subdivideClientID: boolean;
+  /** subdivideUserID 是否按用户标识细分事件实例 */
+  subdivideUserID: boolean;
   name: string;
   description: string;
   matchAll: boolean;
@@ -172,12 +187,24 @@ export interface TagEventRuleValidateOut {
   error: string;
 }
 
+/** 条件集合校验失败（错误码 1201）时后端逐条下发的失败详情 */
+export interface TagEventRuleValidationErrorOut {
+  /** index 条件在规则中的下标（从 0 开始） */
+  index: number;
+  /** message 该条件的失败原因 */
+  message: string;
+}
+
 export interface TagEventHitOut {
   conditionID: number;
   conditionName: string;
   model: string;
   dimension: string;
   item: string;
+  /** clientId 命中分组的客户端标识；恒非空，未提取到标识或该条件未按客户端标识细分时为 anonymous */
+  clientId: string;
+  /** userId 命中分组的用户标识；恒非空，未提取到标识或该条件未按用户标识细分时为 anonymous */
+  userId: string;
   count: number;
   threshold: number;
   /** window 为时长字符串（如 "5m"） */

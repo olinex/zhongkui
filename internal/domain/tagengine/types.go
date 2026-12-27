@@ -30,6 +30,16 @@ type RecognizeDetailResult struct {
 	Duration serializer.DurationNS
 }
 
+// IdentityValues 身份规则识别结果：两类标识的提取值。
+// 未命中（无规则、identity 未定义、空串或非字符串）时对应字段为空串，
+// 由调用方按匿名标识兜底，不视为错误。
+type IdentityValues struct {
+	// ClientID 客户端标识值（kind=client_identity 规则产出）
+	ClientID string
+	// UserID 用户标识值（kind=user_identity 规则产出）
+	UserID string
+}
+
 // Inputer 输入文档提供者接口。
 // 目标模型可实现该接口自定义规则可见的输入文档（如字段投影、脱敏），
 // 未实现时引擎默认将结构体 JSON 序列化作为输入文档。

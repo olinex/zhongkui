@@ -138,6 +138,8 @@ func TestEventDetectHandler_SkipMetrics(t *testing.T) {
 		Name:           "metrics-skip-rule",
 		Enabled:        true,
 		SuppressWindow: serializer.DurationNS(time.Hour),
+		Model:          models.TaggableModelKeyHttpTransport,
+		Dimension:      models.DimensionFPTcpClientSig,
 	}
 	if err := db.Create(rule).Error; err != nil {
 		t.Fatalf("写入标签事件规则失败: %v", err)

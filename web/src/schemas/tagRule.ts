@@ -18,6 +18,8 @@ const model = yup
   .required()
   .max(255)
   .label("model.tagRule.field.model");
+// 规则类别（tagRuleKind 存储值）：创建后不可变，创建时必选
+const kind = yup.string().trim().nonNullable().required().label("model.tagRule.field.kind");
 const description = yup.string().nonNullable().max(512).label("model.tagRule.field.description");
 const enabled = yup.bool().nonNullable().required().label("model.tagRule.field.enabled");
 
@@ -26,6 +28,7 @@ const enabled = yup.bool().nonNullable().required().label("model.tagRule.field.e
 // 确认按钮永远不可用。
 export const createTagRuleSchema = yup.object({
   name,
+  kind,
   model,
   description,
   enabled,

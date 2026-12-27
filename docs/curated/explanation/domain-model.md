@@ -151,12 +151,12 @@ erDiagram
 | --- | --- | --- | --- | --- |
 | `Capturer`（`capturers`） | `tenant_name`、`name`、`version`（三者唯一） | 租户 | 注册（先落库、后写 etcd）→ 心跳与状态在 etcd → 下线 | 删除时先删库行再删 etcd 键；etcd 写失败会补偿删除刚建的行 |
 | `Datasource`（`datasources`） | `name`、`type`（`redis`/`mysql`）、`enabled`、`config`(加密) | 租户（连接池按租户隔离） | 增删改 → HotSync 广播 → 各进程重建 sqlite vtable | 硬删除；随租户 `CASCADE` |
-| `HttpTransport`（`http_transports`，raw） | `tenant`、`capture`、`version`、`session_id`、`timestamp`、`tags`、`tag_rules`、`api`、指纹列 | 租户（`BaseMeta` 的 `primaryKey`） | 入库即定稿 | 仅 180 天 TTL 清理，无行级删除 |
+| `HttpTransport`（`http_transports`，raw） | `tenant`、`capture`、`version`、`session_id`、`timestamp`、`tags`、`tag_rules`、`api`、指纹列、`client_id`、`user_id` | 租户（`BaseMeta` 的 `primaryKey`） | 入库即定稿（标识由身份阶段在打标前回填，两列恒非空，未识别为 `anonymous`） | 仅 180 天 TTL 清理，无行级删除 |
 | `Http2Transport`（`http2_transports`，raw） | 同上 + 头/尾字段有序 JSON（域字段加密） | 租户 | 一条明文 h2 流一行 | 仅 180 天 TTL |
 | `NetworkStack`（`network_stacks`）/ `Packet*`（逐包 11 张） | 协议栈、逐包元数据与载荷摘要 | 租户 | 逐包表按小时分区 | 逐包 24 小时 TTL；`network_stacks` 180 天 |
 | `HttpApiMeta` / `HttpApiNode`（raw） | `batch`(小时批号)、`protocol`、`api`、`method`、`hits`、`n_type`、`parent` | 租户 | 按批学习，批次即分区 | 24 小时 TTL（`batch*3600 + 24h`） |
 | `HttpApiMetaHead` / `HttpApiNodeHead`（core，含 `_staging`） | `batch`、`tenant`、`protocol`、`id`、`childs_count`、`variants`(BYTEA) | 租户；根节点 `tenant=''` | 全量快照，staging 写入后与 head 换名 | 无删除语义，只有整表替换；无 TTL、无租户外键 |
-| `TagSumming`（`tag_summings`，raw） | `tenant`、`minute`、`model`、`dimension`、`item`、`tags`、`cnt`、`ids` | 租户 | 物化视图写入，`SummingMergeTree` 自动累加 | 30 天 TTL，按天分区 |
+| `TagSumming`（`tag_summings`，raw） | `tenant`、`minute`、`model`、`dimension`、`item`、`client_id`、`user_id`、`tags`、`cnt`、`ids` | 租户 | 物化视图写入，`SummingMergeTree` 自动累加 | 30 天 TTL，按天分区 |
 | `DimensionSumming`（`dimension_summings`，raw） | `tenant`、`model`、`dimension`、`item`、`day`、`hits` | 租户 | 由 `tag_summings` 二次物化 | 180 天 TTL；不含标签明细与原始 ID |
 
 关系要点：
@@ -185,24 +185,26 @@ erDiagram
   TAG_EVENT_RULE }o--o| NOTIFICATION_TARGET : "直绑目标"
 ```
 
-这张图的核心是「两层规则」：`tag_rules` 决定**给一条流量打什么标签**，`tag_event_rules` 决定**什么时候把标签命中升级成事件**。两者之间没有外键，衔接点是 `tag_summings` 的 `model / dimension / item / tags` 四个维度列与事件条件里的同名列。三条易踩的约束：
+这张图的核心是「两层规则」：`tag_rules` 决定**给一条流量打什么标签、提取什么标识**，`tag_event_rules` 决定**什么时候把标签命中升级成事件**。两者之间没有外键，衔接点是 `tag_summings` 的 `model / dimension / item / tags` 四个维度列与事件规则主体（`tag_event_rules`）上的同名列，标识轴则由两侧的 `client_id` / `user_id` 列衔接。五条易踩的约束：
 
 - 条件的更新是「删除 + 重建」，所以命中明细只存 `condition_id` 而**不建外键**（建了会阻断规则更新或清掉历史命中）。
 - `tag_event_records.rule_id` 是 `CASCADE`：删规则等于删该规则的全部历史事件。
 - 规则级抑制窗口 `suppress_window`（纳秒，出厂 1 小时）作用于 `dedup_key`，不改写事件状态之外的任何数据。
+- `tag_rules.kind` 决定规则是打标还是提标识：`tag` 产出标签，`client_identity` / `user_identity` 产出 `identity` 值并写入流量的 `client_id` / `user_id` 列；身份规则在 `(tenant, model, kind)` 内至多一条（部分唯一索引），标签规则仍按名称唯一。
+- `tag_event_rules` 是「规则即主体」：主体（模型 / 维度 / 维度值 / 两个细分开关）由规则承载且创建后不可变，同租户同主体唯一（`uq_tag_event_rules_tenant_subject`）；条件只描述判定口径（窗口 / 阈值 / 表达式），不携带主体字段。需要更换主体只能新建规则。
 
 ### 6.2 实体表
 
 | 实体（表） | 关键字段 | 租户归属 | 生命周期 | 删除语义 |
 | --- | --- | --- | --- | --- |
-| `TagRule`（`tag_rules`） | `tenant_name`+`model`+`name`(唯一)、`rego`、`reveal_fields`、`enabled` | 租户 | 草稿 → 语法/契约校验 → 样例门禁 → 启用 → 回滚 | 硬删除；版本随规则 `CASCADE` |
+| `TagRule`（`tag_rules`） | `tenant_name`+`model`+`name`(唯一)、`kind`(`tag`/`client_identity`/`user_identity`，不可变)、`rego`、`reveal_fields`、`enabled`；身份规则 `(tenant_name, model, kind)` 唯一 | 租户 | 草稿 → 语法/契约校验 → 样例门禁 → 启用 → 回滚 | 硬删除；版本随规则 `CASCADE` |
 | `TagRuleVersion`（`tag_rule_versions`） | `rule_id`+`version`(唯一)、`rego`、`model` | 快照时的租户 | 每次变更前快照，最多保留 30 版 | 随规则 `CASCADE`；超限裁掉最旧版本 |
 | `TagRuleSample`（`tag_rule_samples`） | `tenant_name`+`model`+`name`(唯一)、`input`(JSONB) | 租户 | 懒供给（`EnsureModelSamples`）或手工维护 | 硬删除；随租户 `CASCADE` |
-| `TagEventRule`（`tag_event_rules`） | `name`、`match_all`、`suppress_window`、`notification_group_id`、`notification_target_id`、`enabled` | 租户 | 启用 → 检测 → 抑制 → 告警 | 硬删除；有 1 小时默认抑制窗口 |
-| `TagEventCondition`（`tag_event_conditions`） | `model`、`dimension`、`item`、`window`(纳秒)、`threshold`、`expression` | 经规则承载 | 随规则更新重建 | 随规则 `CASCADE`；命中明细不建外键 |
-| `TagEventRuleVersion`（`tag_event_rule_versions`） | `rule_id`+`version`(唯一)、`conditions`(JSON 文本) | 快照时的租户 | 每次变更前快照，最多 30 版 | 随规则 `CASCADE` |
+| `TagEventRule`（`tag_event_rules`） | `model`、`dimension`、`item`、`subdivide_client_id`、`subdivide_user_id`（主体，创建后不可变）、`name`、`match_all`、`suppress_window`、`notification_group_id`、`notification_target_id`、`enabled`；同租户 `(tenant_name, model, dimension, item, subdivide_client_id, subdivide_user_id)` 唯一 | 租户 | 启用 → 检测 → 抑制 → 告警 | 硬删除；有 1 小时默认抑制窗口 |
+| `TagEventCondition`（`tag_event_conditions`） | `name`、`window`(纳秒)、`threshold`、`expression`、`enabled`、`description`（主体与租户经规则承载） | 经规则承载 | 随规则更新重建 | 随规则 `CASCADE`；命中明细不建外键 |
+| `TagEventRuleVersion`（`tag_event_rule_versions`） | `rule_id`+`version`(唯一)、`name`、`match_all`、`description`、`suppress_window`、`conditions`(JSON 文本，不含主体) | 快照时的租户 | 每次变更前快照，最多 30 版 | 随规则 `CASCADE` |
 | `TagEventRecord`（`tag_event_records`） | `rule_id`、`rule_name`(快照)、`match_all`(快照)、`dedup_key`、`status`、`detected_at` | 租户 | `pending` → `alerting` / `suppressed`；`alerting` → `closed` | 随规则 `CASCADE`；无软删除 |
-| `TagEventRecordHit`（`tag_event_record_hits`） | `tag_event_record_id`、`condition_id`、`condition_name`(快照)、`count`、`threshold`、`ids`(JSONB) | 经记录承载 | 与事件记录同时产生 | 随记录 `CASCADE` |
+| `TagEventRecordHit`（`tag_event_record_hits`） | `tag_event_record_id`、`condition_id`、`condition_name`(快照)、`client_id`、`user_id`(恒非空，未细分为 `anonymous`)、`count`、`threshold`、`ids`(JSONB) | 经记录承载 | 与事件记录同时产生 | 随记录 `CASCADE` |
 
 ### 6.3 状态机
 
@@ -395,7 +397,7 @@ erDiagram
 
 ### 12.2 版本快照
 
-两类规则都有历史版本表，语义一致：**变更前**把当前内容以递增版本号快照，同一规则内 `(rule_id, version)` 唯一，最多保留 30 条（`MaxTagRuleVersions` / `MaxTagEventRuleVersions`），超限裁掉最旧版本。`TagRuleVersion` 逐列快照 Rego 与模型键；`TagEventRuleVersion` 把全部条件业务字段序列化为一段 JSON（`conditions`），回滚时据此重建条件集合。快照存在于规则行上，规则被删除时随外键一并消失。
+两类规则都有历史版本表，语义一致：**变更前**把当前内容以递增版本号快照，同一规则内 `(rule_id, version)` 唯一，最多保留 30 条（`MaxTagRuleVersions` / `MaxTagEventRuleVersions`），超限裁掉最旧版本。`TagRuleVersion` 逐列快照 Rego 与模型键；`TagEventRuleVersion` 快照规则头（名称、`match_all`、描述、抑制窗口）并把全部条件业务字段序列化为一段 JSON（`conditions`），回滚时据此重建规则头与条件集合。事件规则的主体（模型 / 维度 / 维度值 / 两个细分开关）创建后不可变，因此不进入版本快照。快照存在于规则行上，规则被删除时随外键一并消失。
 
 ### 12.3 租户边界
 
@@ -415,7 +417,7 @@ erDiagram
 
 - 需要保密的正文与凭据一律 `BYTEA` + `serializer.Crypto`（AES-GCM，按字段 `offset` 派生密钥）：用户密码、访问密钥、数据源与通知配置、AI 会话的 `payload` / `content` / `summary` / `citations`、知识文档与分块正文、`agent_checkpoints.payload`。
 - 需要等值比对或陈旧判定的摘要用 `serializer.Hash`（带密钥 HMAC-SHA256，`CHAR(64)`）：`knowledge_documents.hash`、`agent_memories.hash`。
-- `tag_event_records.dedup_key` 同为 `CHAR(64)`，但它是普通 SHA-256（模型字段是 `string`，不走 `hash` 序列化器）：输入是「租户 + 规则 ID + 排序后的命中分组键」，值本身不承载可恢复的原文。
+- `tag_event_records.dedup_key` 同为 `CHAR(64)`，但它是普通 SHA-256（模型字段是 `string`，不走 `hash` 序列化器）：输入是「租户 + 规则 ID + 事件主体实例」，实例串为 `model:dimension:item:clientID:userID`，取自事件首条命中（标识恒非空，未参与细分的轴以 `anonymous` 参与拼接），值本身不承载可恢复的原文。
 - 需要可检索的列保持明文：`knowledge_chunks.search`、`agent_memories.search`、`embedding`、`agent_sessions.title`、`notification_templates` 的 `title` / `content` 模板。
 
 ## 13. 配置、参数与默认值
@@ -442,6 +444,7 @@ erDiagram
 | 采集器落库成功、etcd 写失败 | 补偿删除刚建的 `capturers` 行，返回错误 | 不留下『库有行、etcd 无配置』；反序崩溃会留下不可用的孤儿行，靠唯一约束暴露 |
 | 数据源变更广播失败 | 本地池保留旧配置，等下一次广播或兜底周期 | 最终一致，短窗口内各进程配置不同 |
 | 标签规则求值报错 | 保留原字段，不中断入库流水线 | 该记录无标签，`tag_rules` 归属列为空 |
+| 身份规则求值报错或取值非法 | 保留成功提取的那一类标识，其余按 `anonymous` 落库 | 不留下空标识：`identityStage` 写入前兜底 + `client_id` / `user_id` 非空 CHECK |
 | 事件检测 SQL 失败 | 本轮不产事件，下次窗口重试 | 事件时间线出现空洞 |
 | 通知发送失败 | 记录 `failed` + `error`，任务按 asynq 重试（上限 3） | 超限后记录停在 `failed` |
 | 知识解析失败 | 状态收敛为 `failed` + `parse_error` | 文档保留，可重新解析 |
@@ -461,7 +464,7 @@ erDiagram
 5. **账号归属与成员关系永不合并**：`users.owner_tenant` 决定账号级操作归属，进入租户靠 `g` 行。
 6. **`system` 是唯一共享租户**：单份存储、不复制、不可删除、不出现在租户列表。
 7. **知识索引替换原子**：单事务内先删旧分块再插新分块。
-8. **事件抑制以 `dedup_key` 为单位**：同指纹在窗口内只告警一次。
+8. **事件抑制以 `dedup_key` 为单位**：同指纹在窗口内只告警一次；指纹含规则主体实例的标识组合（未细分或未识别为 `anonymous`），主体实例不同即互不抑制。
 9. **报告运行幂等**：`(plan_id, trigger_at)` 在未删除行内唯一，cron 重复触发只落一行。
 10. **技能按轮次锚定**：`skill_id` 只出现在用户消息上，且以 `NULL` 而非 `0` 表达「未选」。
 11. **删除会话是物理删除**：会话行及其从属数据整行消失，不存在软删残留。
@@ -501,6 +504,7 @@ erDiagram
 | 网络元信息片段 | `internal/models/network/base.go` |
 | API 元信息与节点 | `internal/models/api/http.go`、`internal/models/api/head.go` |
 | 标签规则与事件 | `internal/models/tag/tag_rule.go`、`internal/models/tag/tag_event_rule.go`、`internal/models/tag/tag_event_record.go` |
+| 标识模型 | `internal/models/network/identity.go` |
 | 标签聚合 | `internal/models/tag/tag_summing.go`、`internal/models/tag/dimension_summing.go` |
 | AI 配置 | `internal/models/ai/llm.go` |
 | 会话与消息 | `internal/models/ai/session.go` |

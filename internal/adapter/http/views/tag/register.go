@@ -278,10 +278,10 @@ func RegisterRoutes(group *gin.RouterGroup, deps views.Deps, access views.Access
 				Invokable: true,
 			}),
 		)
-		// 创建标签事件规则 - 创建新的标签事件规则，创建前逐条件校验表达式语法
+		// 创建标签事件规则 - 创建新的标签事件规则（主体 + 条件集合；主体不可变且同租户唯一）
 		tagEventRuleGroup.POST("/create", views.Bind(deps, TagEventRuleCreate))
 		// 创建标签事件规则元信息
-		views.RegisterApi(tagEventRuleGroup, "/create", "创建标签事件规则 - 创建新的标签事件规则，创建前逐条件校验表达式语法", views.WithMethod(http.MethodPost, views.WithBodyInput[TagEventRuleCreateIn]()))
+		views.RegisterApi(tagEventRuleGroup, "/create", "创建标签事件规则 - 创建新的标签事件规则（主体 + 条件集合；主体不可变且同租户唯一）", views.WithMethod(http.MethodPost, views.WithBodyInput[TagEventRuleCreateIn]()))
 		// 标签事件规则详情查询 - 根据ID获取规则详细信息
 		tagEventRuleGroup.POST("/:id/get", views.Bind(deps, TagEventRuleDetailGet))
 		// 标签事件规则详情元信息

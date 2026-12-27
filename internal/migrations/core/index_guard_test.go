@@ -76,6 +76,120 @@ func TestApiNodeHeadReadIndexes(t *testing.T) {
 	}
 }
 
+// tagEventRuleTablePattern 匹配 tag_event_rules 的完整建表语句。
+var tagEventRuleTablePattern = regexp.MustCompile(`(?s)CREATE TABLE IF NOT EXISTS tag_event_rules \(.*?\n\);`)
+
+// tagEventConditionTablePattern 匹配 tag_event_conditions 的完整建表语句。
+var tagEventConditionTablePattern = regexp.MustCompile(`(?s)CREATE TABLE IF NOT EXISTS tag_event_conditions \(.*?\n\);`)
+
+// TestTagEventRuleSubjectColumns 守卫「规则即主体」的表结构声明：
+// 主体列（模型 / 维度 / 维度值 / 两个细分开关）只能出现在 tag_event_rules 上，
+// 条件表不得再携带；同租户同主体唯一索引是规则主体不可变的库侧兜底，
+// 检测查询与抑制指纹都按主体收敛，缺列或误删索引会让主体语义静默失效。
+func TestTagEventRuleSubjectColumns(t *testing.T) {
+	script, err := Migrations.ReadFile("001_init.sql")
+	if err != nil {
+		t.Fatalf("读取 001_init.sql 失败: %v", err)
+	}
+	content := string(script)
+
+	ruleStatement := tagEventRuleTablePattern.FindString(content)
+	if ruleStatement == "" {
+		t.Fatal("未找到 tag_event_rules 建表语句：标签事件规则依赖该表承载规则主体")
+	}
+	subjectColumns := []struct {
+		column  string
+		pattern string
+		reason  string
+	}{
+		{"model", `(?mi)^\s*model\s+VARCHAR\(255\)\s+NOT NULL`, "规则主体必须声明目标模型且非空"},
+		{"dimension", `(?mi)^\s*dimension\s+VARCHAR\(128\)\s+NOT NULL`, "规则主体必须声明标签维度且非空"},
+		{"item", `(?mi)^\s*item\s+VARCHAR\(255\)\s+NOT NULL\s+DEFAULT ''`, "维度值允许空串表示不限，列必须非空以区分「不限」与「未设置」"},
+		{"subdivide_client_id", `(?mi)^\s*subdivide_client_id\s+BOOLEAN\s+NOT NULL\s+DEFAULT false`, "客户端标识细分开关必须非空并有 false 缺省"},
+		{"subdivide_user_id", `(?mi)^\s*subdivide_user_id\s+BOOLEAN\s+NOT NULL\s+DEFAULT false`, "用户标识细分开关必须非空并有 false 缺省"},
+	}
+	for _, want := range subjectColumns {
+		if !regexp.MustCompile(want.pattern).MatchString(ruleStatement) {
+			t.Errorf("tag_event_rules 缺少主体列 %s：%s", want.column, want.reason)
+		}
+	}
+
+	indices := make(map[string]struct {
+		table   string
+		columns string
+	})
+	for _, match := range indexDefinitionPattern.FindAllStringSubmatch(content, -1) {
+		indices[match[1]] = struct {
+			table   string
+			columns string
+		}{
+			table:   match[2],
+			columns: strings.Join(strings.Fields(match[3]), " "),
+		}
+	}
+
+	const subjectIndex = "uq_tag_event_rules_tenant_subject"
+	index, ok := indices[subjectIndex]
+	if !ok {
+		t.Fatalf("缺少唯一索引 %s：同租户同主体唯一是规则主体不可变的库侧兜底", subjectIndex)
+	}
+	if index.table != "tag_event_rules" {
+		t.Errorf("唯一索引 %s 建在错误表 %s 上，期望 tag_event_rules", subjectIndex, index.table)
+	}
+	wantColumns := "tenant_name, model, dimension, item, subdivide_client_id, subdivide_user_id"
+	if index.columns != wantColumns {
+		t.Errorf("唯一索引 %s 的列为 %q，期望 %q", subjectIndex, index.columns, wantColumns)
+	}
+
+	conditionStatement := tagEventConditionTablePattern.FindString(content)
+	if conditionStatement == "" {
+		t.Fatal("未找到 tag_event_conditions 建表语句：标签事件条件依赖该表")
+	}
+	conditionColumns := sqlColumnNames(conditionStatement)
+	for _, subject := range subjectColumns {
+		for _, column := range conditionColumns {
+			if column == subject.column {
+				t.Errorf("tag_event_conditions 不应再声明主体列 %s：主体已上移到 tag_event_rules", subject.column)
+			}
+		}
+	}
+
+	// 注释完备性：两表每一列都必须有 COMMENT ON COLUMN，否则参考文档与运维排查缺少列语义
+	for table, statement := range map[string]string{
+		"tag_event_rules":      ruleStatement,
+		"tag_event_conditions": conditionStatement,
+	} {
+		for _, column := range sqlColumnNames(statement) {
+			comment := regexp.MustCompile(`(?mi)^COMMENT ON COLUMN ` + table + `\.` + `"?` + regexp.QuoteMeta(column) + `"? IS `)
+			if !comment.MatchString(content) {
+				t.Errorf("%s.%s 缺少 COMMENT ON COLUMN 注释", table, column)
+			}
+		}
+	}
+}
+
+// sqlColumnNames 解析单条建表语句的列名，忽略注释行与表级约束。
+func sqlColumnNames(statement string) []string {
+	open := strings.Index(statement, "(")
+	if open < 0 {
+		return nil
+	}
+
+	var columns []string
+	for _, line := range strings.Split(statement[open+1:], "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || trimmed == ");" || strings.HasPrefix(trimmed, "--") || strings.HasPrefix(trimmed, "CONSTRAINT") {
+			continue
+		}
+		name := strings.Trim(strings.SplitN(trimmed, " ", 2)[0], `"`)
+		if name == "" {
+			continue
+		}
+		columns = append(columns, name)
+	}
+	return columns
+}
+
 // TestApiMetaHeadProtocolColumn 守卫 API 元信息 head 快照的协议隔离声明：
 // 协议是 API 身份的一部分，同一路径模板在两种协议下各占一行；
 // 唯一索引必须含 protocol，使「租户 + 协议 + id」点查走索引前缀。

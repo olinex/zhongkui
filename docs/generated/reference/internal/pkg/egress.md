@@ -64,7 +64,7 @@ CheckMetadataAddress 校验目标 URL 不指向云元数据等链路本地地址
 - error: URL 非法、scheme 非 http/https 或解析结果命中元数据地址类别时返回错误
 
 <a name="CheckURL"></a>
-## func [CheckURL](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/egress/egress.go#L177>)
+## func [CheckURL](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/egress/egress.go#L174>)
 
 ```go
 func CheckURL(ctx context.Context, raw string) error
@@ -95,20 +95,20 @@ DescribeConfig 返回出网守卫配置项的元描述列表，供配置文件�
 - config.ConfigDescriptions: 配置项描述集合
 
 <a name="MetadataGuardedDialContext"></a>
-## func [MetadataGuardedDialContext](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/egress/egress.go#L100>)
+## func [MetadataGuardedDialContext](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/egress/egress.go#L101>)
 
 ```go
 func MetadataGuardedDialContext(dialer *net.Dialer) func(ctx context.Context, network, address string) (net.Conn, error)
 ```
 
-MetadataGuardedDialContext 返回只拦截元数据地址的拨号函数：解析结果命中链路本地等类别即拒绝， 其余地址（含环回与私网）按校验过的 IP 建连，兼顾 VPC 内模型/工具服务器与 DNS 重绑定防护。
+MetadataGuardedDialContext 返回只拦截元数据地址的拨号函数：解析结果命中链路本地等类别即拒绝， 其余地址（含环回与私网）按校验过的 IP 建连，兼顾 VPC 内模型/工具服务器与 DNS 重绑定防护。 建连本身按地址族并行（见 dialResolvedIPs）：双栈域名在首选地址族不可达时不会逐个地址干等超时。
 
 参数:
 
 - dialer: 承载超时与保活参数的底层拨号器
 
 <a name="NewClient"></a>
-## func [NewClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/egress/egress.go#L210>)
+## func [NewClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/egress/egress.go#L207>)
 
 ```go
 func NewClient(cfg Config) *http.Client
@@ -125,7 +125,7 @@ NewClient 依据配置返回带出网守卫的 HTTP 客户端。 Transport 在�
 - \*http.Client: 已挂载守卫拨号器的客户端
 
 <a name="NewMetadataGuardedClient"></a>
-## func [NewMetadataGuardedClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/egress/egress.go#L153>)
+## func [NewMetadataGuardedClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/egress/egress.go#L150>)
 
 ```go
 func NewMetadataGuardedClient(timeout time.Duration) *http.Client

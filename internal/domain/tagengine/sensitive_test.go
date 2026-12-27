@@ -304,6 +304,16 @@ tags contains "x" if {
 			So(fields, ShouldBeEmpty)
 		})
 
+		Convey("规则头中的 crypto.reveal 同样被提取", func() {
+			fields, errs := tagengine.RevealFields(`package zki
+
+identity := crypto.reveal("cookie") if {
+	true
+}`)
+			So(errs, ShouldBeEmpty)
+			So(fields, ShouldResemble, []string{"cookie"})
+		})
+
 		Convey("动态字段名被拒绝", func() {
 			fields, errs := tagengine.RevealFields(`package zki
 

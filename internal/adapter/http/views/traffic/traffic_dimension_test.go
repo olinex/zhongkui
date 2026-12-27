@@ -107,6 +107,8 @@ func TestDimensionList(t *testing.T) {
 		seedDimensionSumming(rawDB, "tenant-a", models.DimensionFPTcpServerSig, "sig-shared", base.Add(-3*time.Minute), []string{"A"}, 7)
 		// tenant-a API 维度：同一通用接口的另一种维度取值
 		seedDimensionSumming(rawDB, "tenant-a", models.DimensionAPI, "GET /api.example.com:443/users/<int>", base.Add(-4*time.Minute), []string{"C"}, 9)
+		// tenant-a 客户端标识维度：标识值作为维度 item，验证 dimension='clientId' 直接复用同一接口
+		seedDimensionSumming(rawDB, "tenant-a", models.DimensionClientID, "client-a", base.Add(-4*time.Minute), []string{"A"}, 6)
 		// tenant-b 同名同维度值，用于验证租户隔离
 		seedDimensionSumming(rawDB, "tenant-b", models.DimensionFPTcpClientSig, "sig-shared", base.Add(-2*time.Minute), []string{"A"}, 100)
 		// tenant-a h2 模型：与 h1 同维度同维度值，用于验证 model 缺省等价 h1、显式 h2 时不混入 h1
@@ -190,6 +192,16 @@ func TestDimensionList(t *testing.T) {
 			So(resp.Total, ShouldEqual, 1)
 			So(resp.Items[0]["item"], ShouldEqual, "GET /api.example.com:443/users/<int>")
 			So(dimensionItemHits(t, resp.Items[0]), ShouldEqual, 9)
+		})
+
+		Convey("客户端标识维度复用同一接口直接查询", func() {
+			w := doTrafficPost(r, dimensionListPath, listBody(models.DimensionClientID, nil))
+			So(w.Code, ShouldEqual, http.StatusOK)
+			resp := decodeDimensionList(w)
+			So(resp.Total, ShouldEqual, 1)
+			So(resp.Items[0]["item"], ShouldEqual, "client-a")
+			So(resp.Items[0]["protocol"], ShouldEqual, "http1")
+			So(dimensionItemHits(t, resp.Items[0]), ShouldEqual, 6)
 		})
 
 		Convey("租户隔离：看不到其它租户的同名维度值统计", func() {

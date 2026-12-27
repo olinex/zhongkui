@@ -88,6 +88,8 @@
 1203 = "Tag Rule Target Model Not Registered"
 1204 = "Tag Rule Sample Input Cannot Be Deserialized Into Target Model"
 1205 = "Tag Rule Reveal Field Not Authorized"
+1206 = "Identity Rule Of The Same Kind Already Exists"
+1207 = "A Tag Event Rule Of The Same Subject Already Exists"
 1300 = "The pending API invocation no longer exists, please start a new question"
 1301 = "This API invocation has already been processed, please do not submit it again"
 1302 = "There is no live run for this session"
@@ -125,6 +127,9 @@ enumUnknownType = "unknown enum type `%s`"
 aiFeatureDisabled = "the AI feature is disabled"
 feedbackloopCrossTenant = "submitting feedback on another tenant's identification result is forbidden"
 tagRuleRevealForbidden = "The rule reads sensitive field `%s` via crypto.reveal, but you do not have plaintext read permission for that field in the current tenant; remove the field or request the permission"
+tagRuleKindConflict = "An identity rule of this kind already exists for this model in the current tenant; each model allows at most one client identity rule and one user identity rule, please edit the existing rule instead"
+tagEventRuleSubjectConflict = "A tag event rule with the same subject (model, dimension, item and both subdivision switches) already exists in the current tenant; edit the existing rule, or create a new rule to change the subject"
+tagEventRuleConditionNameDuplicated = "condition names must be unique within one rule"
 aiSkillUnavailable = "the skill is unavailable or disabled"
 aiSkillNameExists = "a skill with the same name already exists"
 aiSkillBuiltinReadonly = "builtin skills are maintained by code and cannot be edited or deleted"
@@ -2224,6 +2229,7 @@ other = "List of supported languages/locales (ref: https://pkg.go.dev/github.com
 
 [tagrule]
 rego-invalid = "Rego rule violates the tag rule contract: it must be package zki with a tags rule"
+identity-rego-invalid = "Rego rule violates the identity rule contract: it must be package zki with an identity rule"
 tag-not-literal = "Tag values must be string literals: they cannot be produced by crypto.reveal, function calls or input references, so plaintext or dynamic data is never exfiltrated as tags"
 lint-field-not-exist = "Field %s does not exist in the input document of this model, please check the spelling"
 lint-field-hint = "Please choose a valid field from the input field panel or the completion list"
@@ -2671,9 +2677,21 @@ other = "Server start timestamp"
 ["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.server_end_timestamp"]
 other = "Server end timestamp"
 
+# ---- IdentityMeta ----
+["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.clientId"]
+other = "Client identity (extracted by identity rules, anonymous when unmatched)"
+["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.userId"]
+other = "User identity (extracted by identity rules, anonymous when unmatched)"
+
 # ---- TagsMeta ----
 ["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.tags"]
 other = "Risk tag combination"
+
+# ---- IdentityMeta (HTTP/2 transport, same fields as the HTTP transport) ----
+["input.zhongkuisec.com/zhongkui/internal/models/network.Http2Transport.clientId"]
+other = "Client identity (extracted by identity rules, anonymous when unmatched)"
+["input.zhongkuisec.com/zhongkui/internal/models/network.Http2Transport.userId"]
+other = "User identity (extracted by identity rules, anonymous when unmatched)"
 
 # notify.* default title/content: since the body is rendered via text/template ({{...}}
 # actions such as {{...}} that go-i18n does not own), translate globally injects the
@@ -3093,6 +3111,16 @@ other = "HTTP Transport"
 [enum.tagRuleModel.http2Transport]
 other = "HTTP/2 Transport"
 
+# Tag rule kind (enum class tagRuleKind, from models.TagRuleKind; key and value are the stored value)
+[enum.tagRuleKind.tag]
+other = "Tag Rule"
+
+[enum.tagRuleKind.client_identity]
+other = "Client Identity Rule"
+
+[enum.tagRuleKind.user_identity]
+other = "User Identity Rule"
+
 # Tag event dimension (enum class tagEventDimension, from the dimension constants
 # declared in models/tag)
 [enum.tagEventDimension.fpTcpClientSig]
@@ -3103,6 +3131,12 @@ other = "Server Fingerprint Signature"
 
 [enum.tagEventDimension.api]
 other = "API Path"
+
+[enum.tagEventDimension.clientId]
+other = "Client Identity"
+
+[enum.tagEventDimension.userId]
+other = "User Identity"
 
 # Decryptable sensitive field kind (enum class sensitiveKind)
 [enum.sensitiveKind.crypto]

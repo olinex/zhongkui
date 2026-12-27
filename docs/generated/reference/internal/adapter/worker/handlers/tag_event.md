@@ -17,13 +17,13 @@
 
 
 <a name="DedupKey"></a>
-## func [DedupKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/tag_event/suppress.go#L38>)
+## func [DedupKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/tag_event/suppress.go#L42>)
 
 ```go
 func DedupKey(ev *tagengine.TagEventRecord) string
 ```
 
-DedupKey 计算标签事件的抑制指纹：tenant \+ rule\_id \+ 排序后的命中分组 \(model|dimension|item\) 串联后取 SHA\-256 十六进制。
+DedupKey 计算标签事件的抑制指纹：tenant \+ ruleID \+ 事件主体实例 \(model:dimension:item:clientID:userID\) 串联后取 SHA\-256 十六进制。 主体实例由事件内首条命中确定：同一条事件的全部命中来自同一主体实例（同一维度取值与同一组标识）， 命中哪个条件不进入指纹，因此同一主体实例在抑制窗口内只告警一次，与命中的条件集合无关。 标识列恒非空（具体值或 anonymous），未参与细分的标识轴同样以 anonymous 参与拼接； 无命中明细时主体实例部分为空串，指纹仍按租户与规则稳定。
 
 <a name="EventCleanupHandler"></a>
 ## type [EventCleanupHandler](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/tag_event/cleanup.go#L29-L32>)
@@ -55,9 +55,9 @@ func (h *EventCleanupHandler) Do(ctx context.Context, task etl.Task) error
 Do 执行一次清理：解析任务载荷中的保留期（缺失或非正值时用默认 7 天）， 单条 DELETE 删除 status=suppressed 且 detected\_at 早于截止时间的记录，命中明细经数据库外键级联删除。
 
 <a name="EventDetectHandler"></a>
-## type [EventDetectHandler](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/tag_event/detect.go#L31-L35>)
+## type [EventDetectHandler](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/tag_event/detect.go#L32-L36>)
 
-EventDetectHandler 标签事件检测处理器，消费游标调度器投递的 tag:event:detect 任务。 流程：解析任务载荷中的游标时间点 \-\> 加载启用条件 \-\> 过滤非法表达式 \-\> tagengine.Detect 单条 UNION ALL SQL 查询 tag\_summings \-\> 聚合事件 \-\> 将命中事件批量入库（status=pending）。
+EventDetectHandler 标签事件检测处理器，消费游标调度器投递的 tag:event:detect 任务。 流程：解析任务载荷中的游标时间点 \-\> 加载启用规则与启用条件 \-\> 逐条件过滤非法表达式与非正阈值 \-\> tagengine.DetectWithStats 单条 UNION ALL SQL 查询 tag\_summings \-\> 按规则主体实例聚合事件 \-\> 将命中事件批量入库（status=pending）。
 
 ```go
 type EventDetectHandler struct {
@@ -66,7 +66,7 @@ type EventDetectHandler struct {
 ```
 
 <a name="NewEventDetectHandler"></a>
-### func [NewEventDetectHandler](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/tag_event/detect.go#L39>)
+### func [NewEventDetectHandler](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/tag_event/detect.go#L40>)
 
 ```go
 func NewEventDetectHandler(d *handlerdeps.Deps) *EventDetectHandler
@@ -75,16 +75,16 @@ func NewEventDetectHandler(d *handlerdeps.Deps) *EventDetectHandler
 NewEventDetectHandler 由显式依赖创建标签事件检测处理器。 供 worker 注册处直接构造，与 pcap.NewPcapBatchHandler 的注册模式一致。
 
 <a name="EventDetectHandler.Do"></a>
-### func \(\*EventDetectHandler\) [Do](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/tag_event/detect.go#L52>)
+### func \(\*EventDetectHandler\) [Do](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/tag_event/detect.go#L54>)
 
 ```go
 func (h *EventDetectHandler) Do(ctx context.Context, task etl.Task) error
 ```
 
-Do 执行一次标签事件检测。 检测时间取自任务载荷中的游标时间点（CursorTaskPayload.TriggerAt），由 CursorScheduler 按游标推进投递：即使积压补投或多个触发点并行执行，每个触发点也使用自身时间窗口计算， 不会因实际执行时刻漂移而重复或遗漏。载荷解析失败或缺失 triggerAt 时返回错误触发 asynq 重试。 表达式非法或阈值非正的条件只记录告警日志与跳过埋点（skips\{invalid\_condition|invalid\_threshold\}）， 入库失败或加载/查询失败返回错误触发 asynq 重试。 埋点按条件级记录（平台级、空租户）：每个有效条件记一次 evaluations（命中/未命中）与阈值仪表， 命中条件另记 rule\_hits 与超出阈值的相对余量，未命中条件记阈值贴近度； 整轮检测只记一次 findings（事件数）与一次耗时。
+Do 执行一次标签事件检测。 检测时间取自任务载荷中的游标时间点（CursorTaskPayload.TriggerAt），由 CursorScheduler 按游标推进投递：即使积压补投或多个触发点并行执行，每个触发点也使用自身时间窗口计算， 不会因实际执行时刻漂移而重复或遗漏。载荷解析失败或缺失 triggerAt 时返回错误触发 asynq 重试。 表达式非法或阈值非正的条件只记录告警日志与跳过埋点（skips\{invalid\_condition|invalid\_threshold\}）， 条件按所属规则逐条跳过，全部条件都无效的规则不参与检测； 入库失败或加载/查询失败返回错误触发 asynq 重试。 埋点按条件级记录（平台级、空租户）：每个有效条件记一次 evaluations（命中/未命中）与阈值仪表， 命中条件另记 rule\_hits 与超出阈值的相对余量，未命中条件记阈值贴近度； 整轮检测只记一次 findings（事件数）与一次耗时。
 
 <a name="EventSuppressHandler"></a>
-## type [EventSuppressHandler](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/tag_event/suppress.go#L75-L79>)
+## type [EventSuppressHandler](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/tag_event/suppress.go#L85-L89>)
 
 EventSuppressHandler 标签事件抑制评估处理器，消费 tag:event:suppress 任务。 流程（全部在单事务内，先以一条 group\-select 按 dedup\_key 聚合，再依据聚合结果批量更新状态）：
 
@@ -103,7 +103,7 @@ type EventSuppressHandler struct {
 ```
 
 <a name="NewEventSuppressHandler"></a>
-### func [NewEventSuppressHandler](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/tag_event/suppress.go#L82>)
+### func [NewEventSuppressHandler](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/tag_event/suppress.go#L92>)
 
 ```go
 func NewEventSuppressHandler(d *handlerdeps.Deps) *EventSuppressHandler
@@ -112,7 +112,7 @@ func NewEventSuppressHandler(d *handlerdeps.Deps) *EventSuppressHandler
 NewEventSuppressHandler 由显式依赖创建标签事件抑制评估处理器。
 
 <a name="EventSuppressHandler.Do"></a>
-### func \(\*EventSuppressHandler\) [Do](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/tag_event/suppress.go#L89>)
+### func \(\*EventSuppressHandler\) [Do](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/tag_event/suppress.go#L99>)
 
 ```go
 func (h *EventSuppressHandler) Do(ctx context.Context, task etl.Task) error

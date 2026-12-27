@@ -10,9 +10,14 @@ package views
 var enumBindings = map[string]map[string]string{
 	"TagRuleListOut": {
 		"model": "tagRuleModel",
+		"kind":  "tagRuleKind",
 	},
 	"TagRuleSampleListOut": {
 		"model": "tagRuleModel",
+	},
+	"TagEventRuleListOut": {
+		"model":     "tagRuleModel",
+		"dimension": "tagEventDimension",
 	},
 	"HttpTransportListGetListItemOut": {
 		"method":      "httpMethod",

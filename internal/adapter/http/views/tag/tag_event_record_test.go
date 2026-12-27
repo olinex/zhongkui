@@ -4,6 +4,8 @@ import (
 	// 标准库
 	"encoding/json"
 	"net/http"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,10 +18,80 @@ import (
 	"zhongkuisec.com/zhongkui/internal/adapter/http/response"
 	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/models/network"
+	"zhongkuisec.com/zhongkui/internal/models/tag"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 	"zhongkuisec.com/zhongkui/internal/pkg/utils"
 )
+
+// TestTagEventRecordDetailHitIdentity 验证事件详情命中明细的标识输出：
+// 细分分组的 clientId / userId 原样透传，未细分分组输出 null（表示该条件未按该轴细分）。
+func TestTagEventRecordDetailHitIdentity(t *testing.T) {
+	Convey("测试事件详情命中明细的标识输出", t, func() {
+		db := createTagEventRuleTestDB(t)
+		// goconvey 会为每个叶子重新执行外层 Convey 体，导致每次 new 一个未提交事务；
+		// 若不在此处及时回滚，多个叶子事务会在连接池上重叠持有行锁，引发 PostgreSQL 锁等待（单测挂死）。
+		Reset(func() {
+			So(db.Rollback().Error, ShouldBeNil)
+		})
+		rawDB := createTagEventRuleRawDB(t)
+		r := setupTagEventRuleTestRouter(db, rawDB)
+		ruleID := createTagEventRuleWithSubject(t, db, r, "record-identity-rule", false, true,
+			tagEventRuleSubjectFields(tagEventRuleCondItem, true, true), []map[string]any{
+				tagEventRuleCondition(tagEventRuleValidExpr),
+			})
+		// 命中明细通过 condition_id 关联规则下的条件：直接落库两条明细（一条已细分、一条未细分）
+		conds, err := loadTagEventRuleConditions(db, ruleID)
+		So(err, ShouldBeNil)
+		So(conds, ShouldHaveLength, 1)
+		clientID, userID := "client-a", "user-a"
+		record := &tag.TagEventRecord{
+			TenantName: middlewares.DefaultTenant,
+			RuleID:     ruleID,
+			RuleName:   "record-identity-rule",
+			DedupKey:   "dedup-identity",
+			Status:     models.EventStatusAlerting,
+			Hits: []tag.TagEventRecordHit{
+				{
+					ConditionID: conds[0].ID, ConditionName: "cond-1", Model: tagEventRuleCondModel,
+					Dimension: tagEventRuleCondDimension, Item: tagEventRuleCondItem,
+					ClientID: clientID, UserID: userID,
+					Count: 5, Threshold: 3, Window: serializer.DurationNS(tagEventRuleWindow),
+					IDs: serializer.HexUUIDs{},
+				},
+				{
+					ConditionID: conds[0].ID, ConditionName: "cond-1", Model: tagEventRuleCondModel,
+					Dimension: tagEventRuleCondDimension, Item: tagEventRuleCondItem,
+					ClientID: network.IdentityAnonymous, UserID: network.IdentityAnonymous,
+					Count: 1, Threshold: 3, Window: serializer.DurationNS(tagEventRuleWindow),
+					IDs: serializer.HexUUIDs{},
+				},
+			},
+		}
+		So(db.Create(record).Error, ShouldBeNil)
+
+		w := doTagEventRuleRequest(r, http.MethodPost, "/tag-event/record/"+strconv.FormatUint(uint64(record.ID), 10)+"/get", nil)
+		So(w.Code, ShouldEqual, http.StatusOK)
+		var resp struct {
+			Code int                      `json:"code"`
+			Data *TagEventRecordDetailOut `json:"data"`
+		}
+		So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+		So(resp.Code, ShouldEqual, http.StatusOK)
+		So(resp.Data.Hits, ShouldHaveLength, 2)
+		// 第一行为细分分组：两个标识原样输出
+		So(resp.Data.Hits[0].ClientID, ShouldEqual, clientID)
+		So(resp.Data.Hits[0].UserID, ShouldEqual, userID)
+		// 第二行为未细分分组：标识输出匿名值，列恒非空
+		So(resp.Data.Hits[1].ClientID, ShouldEqual, network.IdentityAnonymous)
+		So(resp.Data.Hits[1].UserID, ShouldEqual, network.IdentityAnonymous)
+		// JSON 键名契约：前端按 clientId / userId 读取，取值恒为非空字符串
+		So(strings.Contains(w.Body.String(), `"clientId":"`+clientID+`"`), ShouldBeTrue)
+		So(strings.Contains(w.Body.String(), `"clientId":"`+network.IdentityAnonymous+`"`), ShouldBeTrue)
+		So(strings.Contains(w.Body.String(), `"clientId":null`), ShouldBeFalse)
+		So(strings.Contains(w.Body.String(), `"userId":null`), ShouldBeFalse)
+	})
+}
 
 // insertHttpTransportRowMeta 在 raw 库落一条 http_transports 明细行，timestamp 与 created_at 独立指定。
 // 仅填充反查断言涉及的字段，其余列由 ClickHouse 以默认值填充。
@@ -33,6 +105,8 @@ func insertHttpTransportRowMeta(rawDB *database.DB, id serializer.HexUUID, tenan
 		BaseMeta:      network.BaseMeta{Tenant: tenant, Capture: "capture-a", Version: "1.0", SessionID: serializer.NewHexUUIDv4()},
 		TimestampMeta: network.TimestampMeta{Timestamp: timestamp, CreatedAt: createdAt},
 		TraceMeta:     network.TraceMeta{TraceID: serializer.NewHexUUIDv4()},
+		// 标识列带非空 CHECK：未识别的流量按匿名标识落库
+		IdentityMeta: network.IdentityMeta{ClientID: network.IdentityAnonymous, UserID: network.IdentityAnonymous},
 		HttpBase: network.HttpBase{
 			ClientIP:    *clientIP,
 			ServerIP:    *serverIP,

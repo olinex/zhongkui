@@ -20,7 +20,7 @@ import (
 // flowClusterHandler 分片级别的 TCP 流处理器，实现 distributed.ClusterHandler 接口。
 // 负责从 ClickHouse 轮询数据包，经 TCP Router 重组 TCP 流后，
 // 将解析出的 HttpTransport / NetworkStack 批量写入 ClickHouse。
-// 内部处理链（提取 → 重组 → 打标签 → 识别 API → 批量加载）由 etl.Pipeline 统一编排。
+// 内部处理链（提取 → 重组 → 识别标识 → 打标签 → 识别 API → 批量加载）由 etl.Pipeline 统一编排。
 type flowClusterHandler[P tcp.TCPPacket] struct {
 	db            *database.DB
 	logger        *logging.Logger
@@ -116,8 +116,10 @@ func (h *flowClusterHandler[P]) Watermark(item P) time.Time {
 
 // Start 运行处理管道，阻塞直到 ctx 取消或 items 通道关闭。
 // 将 orchestrator 逐窗口投递的 items 通道适配为 etl.Pipeline 的数据源，
-// 依次经过 TCP 流重组（routerStage）、标签识别（tagStage）、
+// 依次经过 TCP 流重组（routerStage）、身份识别（identityStage）、标签识别（tagStage）、
 // API 识别（apiStage）、批量聚合（etl.Buffer）与批量加载（loadBatch）。
+// 身份识别必须位于标签识别之前：标签规则的输入文档是记录结构体本身，
+// 只有先回填标识，标签规则才能读到 clientId / userId。
 // 聚合/flush/ctx 取消排空的语义由 Pipeline 统一兜底；
 // 背压策略为阻塞式：Router 或 Load 慢速时上游 Poll 同步退避。
 func (h *flowClusterHandler[P]) Start(ctx context.Context, items <-chan P) error {
@@ -149,6 +151,7 @@ func (h *flowClusterHandler[P]) Start(ctx context.Context, items <-chan P) error
 		extract,
 		[]etl.Stage[any, any]{
 			&routerStage[P]{logger: h.logger, param: h.param},
+			&identityStage{engine: h.tagEngine, logger: h.logger},
 			&tagStage{engine: h.tagEngine, logger: h.logger},
 			&apiStage{recognizer: h.apiRecognizer, logger: h.logger},
 		},

@@ -231,7 +231,7 @@
 - [`POST /api/v1/tag-event/tag-event-rule/:id/update`](./tag-event/post-tag-event-tag-event-rule-id-update.md) — 标签事件规则信息更新 - 更新规则描述/匹配策略/启用状态/条件集合，更新前快照当前版本
 - [`POST /api/v1/tag-event/tag-event-rule/:id/version/:version/rollback`](./tag-event/post-tag-event-tag-event-rule-id-version-version-rollback.md) — 标签事件规则回滚 - 将规则回滚到指定历史版本，回滚前先快照当前内容
 - [`POST /api/v1/tag-event/tag-event-rule/:id/version/list`](./tag-event/post-tag-event-tag-event-rule-id-version-list.md) — 标签事件规则版本列表 - 获取规则的全部历史版本
-- [`POST /api/v1/tag-event/tag-event-rule/create`](./tag-event/post-tag-event-tag-event-rule-create.md) — 创建标签事件规则 - 创建新的标签事件规则，创建前逐条件校验表达式语法
+- [`POST /api/v1/tag-event/tag-event-rule/create`](./tag-event/post-tag-event-tag-event-rule-create.md) — 创建标签事件规则 - 创建新的标签事件规则（主体 + 条件集合；主体不可变且同租户唯一）
 - [`POST /api/v1/tag-event/tag-event-rule/delete`](./tag-event/post-tag-event-tag-event-rule-delete.md) — 删除标签事件规则 - 批量删除规则及其全部条件与历史版本
 - [`POST /api/v1/tag-event/tag-event-rule/disable`](./tag-event/post-tag-event-tag-event-rule-disable.md) — 停用标签事件规则 - 批量停用规则
 - [`POST /api/v1/tag-event/tag-event-rule/dry-run`](./tag-event/post-tag-event-tag-event-rule-dry-run.md) — 标签事件规则 dry-run - 对一条候选规则（不落库）执行事件检测，查询 tag_summings

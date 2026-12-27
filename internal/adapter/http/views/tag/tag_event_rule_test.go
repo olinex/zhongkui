@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"sort"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/adapter/http/views"
 	"zhongkuisec.com/zhongkui/internal/models"
 	"zhongkuisec.com/zhongkui/internal/models/core"
+	"zhongkuisec.com/zhongkui/internal/models/network"
 	"zhongkuisec.com/zhongkui/internal/models/tag"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
@@ -36,6 +38,13 @@ const tagEventRuleInvalidExpr = "admin AND ("
 
 // tagEventRuleWindow dry-run 检测使用的默认时间窗口。
 const tagEventRuleWindow = 10 * time.Minute
+
+// tagEventRuleSubdivideItem 标识细分 dry-run 用例使用的维度取值（与默认 item 区分，互不干扰）。
+const tagEventRuleSubdivideItem = "i2"
+
+// tagEventRuleInstanceItem 主体维度值不限用例的第二组维度取值，
+// 与 tagEventRuleCondItem 同属默认维度但属于不同主体实例。
+const tagEventRuleInstanceItem = "m3"
 
 // tagEventRuleDryRunNow dry-run 测试的检测时间点（UTC），相对当前时刻向后偏移并分钟对齐。
 // raw 库 tag_summings 表带 30 天 TTL，种子数据 minute 须落在当前时刻附近，
@@ -71,6 +80,7 @@ func registerTagEventRuleTestRoutes(r *gin.Engine, deps views.Deps) {
 		admin.POST("/tag-event-rule/:id/version/list", views.Bind(deps, TagEventRuleVersionList))
 		admin.POST("/tag-event-rule/:id/version/:version/rollback", views.Bind(deps, TagEventRuleVersionRollback))
 		admin.POST("/record/close", views.Bind(deps, TagEventRecordBatchClose))
+		admin.POST("/record/:id/get", views.Bind(deps, TagEventRecordDetailGet))
 		admin.POST("/record/hit/records", views.Bind(deps, TagEventRecordHitRecordsGet))
 	}
 }
@@ -116,38 +126,69 @@ func doTagEventRuleRequest(r *gin.Engine, method, path string, body any) *httpte
 	return w
 }
 
-// createTagEventRule 通过创建接口落库一条标签事件规则，返回规则 ID。
-func createTagEventRule(t *testing.T, db *database.DB, r *gin.Engine, name string, matchAll, enabled bool, conds []map[string]any) uint {
-	t.Helper()
-	w := doTagEventRuleRequest(r, http.MethodPost, "/tag-event/tag-event-rule/create", map[string]any{
+// tagEventRuleSubjectFields 构造规则主体的请求体片段：模型与维度取默认枚举值，
+// item 为该维度下的具体取值，两个开关控制事件实例的标识细分轴。
+func tagEventRuleSubjectFields(item string, clientID, userID bool) map[string]any {
+	return map[string]any{
+		"model":             tagEventRuleCondModel,
+		"dimension":         tagEventRuleCondDimension,
+		"item":              item,
+		"subdivideClientID": clientID,
+		"subdivideUserID":   userID,
+	}
+}
+
+// tagEventRuleCreateBody 组装创建请求体：主体片段 + 规则头 + 条件集合。
+func tagEventRuleCreateBody(name string, matchAll, enabled bool, subject map[string]any, conds []map[string]any) map[string]any {
+	body := map[string]any{
 		"name":        name,
 		"description": "test rule",
 		"matchAll":    matchAll,
 		"enabled":     enabled,
 		"conditions":  conds,
-	})
+	}
+	for key, value := range subject {
+		body[key] = value
+	}
+	return body
+}
+
+// createTagEventRuleWithSubject 通过创建接口落库指定主体与条件的规则，返回规则 ID。
+func createTagEventRuleWithSubject(t *testing.T, db *database.DB, r *gin.Engine, name string, matchAll, enabled bool, subject map[string]any, conds []map[string]any) uint {
+	t.Helper()
+	w := doTagEventRuleRequest(r, http.MethodPost, "/tag-event/tag-event-rule/create",
+		tagEventRuleCreateBody(name, matchAll, enabled, subject, conds))
 	So(w.Code, ShouldEqual, http.StatusOK)
 	var rule tag.TagEventRule
 	So(db.Where("name = ?", name).First(&rule).Error, ShouldBeNil)
 	return rule.ID
 }
 
-// tagEventRuleCondModel 条件必填的目标模型键：取静态注册的 h1 模型（属于枚举类 tagRuleModel）。
-// tagEventRuleCondDimension 条件必填的标签维度；tagEventRuleCondItem 维度内的具体取值。
+// createTagEventRule 以默认主体（维度取值 i1、两个细分开关关闭）落库一条规则，返回规则 ID。
+func createTagEventRule(t *testing.T, db *database.DB, r *gin.Engine, name string, matchAll, enabled bool, conds []map[string]any) uint {
+	t.Helper()
+	return createTagEventRuleWithSubject(t, db, r, name, matchAll, enabled,
+		tagEventRuleSubjectFields(tagEventRuleCondItem, false, false), conds)
+}
+
+// tagEventRuleCondModel 规则主体的目标模型键：取静态注册的 h1 模型（属于枚举类 tagRuleModel）。
+// tagEventRuleCondDimension 规则主体的标签维度；tagEventRuleCondItem 维度内的具体取值。
 const (
 	tagEventRuleCondModel     = models.TaggableModelKeyHttpTransport
 	tagEventRuleCondDimension = models.DimensionFPTcpClientSig
 	tagEventRuleCondItem      = "i1"
 )
 
-// tagEventRuleCondition 构造一条合法条件请求体（model/dimension 必填，名称固定 cond-1，
-// 窗口/阈值/启用状态固定）。
+// tagEventRuleCondition 构造一条合法条件请求体（名称固定 cond-1，
+// 窗口/阈值/启用状态固定；主体字段不属于条件）。
 func tagEventRuleCondition(expr string) map[string]any {
+	return tagEventRuleConditionNamed("cond-1", expr)
+}
+
+// tagEventRuleConditionNamed 构造指定名称的合法条件请求体。
+func tagEventRuleConditionNamed(name, expr string) map[string]any {
 	return map[string]any{
-		"model":      tagEventRuleCondModel,
-		"dimension":  tagEventRuleCondDimension,
-		"item":       tagEventRuleCondItem,
-		"name":       "cond-1",
+		"name":       name,
 		"window":     tagEventRuleWindow,
 		"threshold":  3,
 		"expression": expr,
@@ -172,10 +213,11 @@ func TestTagEventRuleCreateAndDetail(t *testing.T) {
 		rawDB := createTagEventRuleRawDB(t)
 		r := setupTagEventRuleTestRouter(db, rawDB)
 
-		Convey("合法规则创建成功且详情返回嵌套条件与零版本统计", func() {
-			ruleID := createTagEventRule(t, db, r, "rule-a", false, true, []map[string]any{
-				tagEventRuleCondition(tagEventRuleValidExpr),
-			})
+		Convey("合法规则创建成功且详情返回主体、嵌套条件与零版本统计", func() {
+			ruleID := createTagEventRuleWithSubject(t, db, r, "rule-a", false, true,
+				tagEventRuleSubjectFields(tagEventRuleCondItem, true, false), []map[string]any{
+					tagEventRuleCondition(tagEventRuleValidExpr),
+				})
 
 			w := doTagEventRuleRequest(r, http.MethodPost, tagEventRuleIDPath("/get", ruleID), nil)
 			So(w.Code, ShouldEqual, http.StatusOK)
@@ -187,6 +229,12 @@ func TestTagEventRuleCreateAndDetail(t *testing.T) {
 			So(resp.Code, ShouldEqual, http.StatusOK)
 			So(resp.Data, ShouldNotBeNil)
 			So(resp.Data.Name, ShouldEqual, "rule-a")
+			// 主体由规则承载
+			So(resp.Data.Model, ShouldEqual, tagEventRuleCondModel)
+			So(resp.Data.Dimension, ShouldEqual, tagEventRuleCondDimension)
+			So(resp.Data.Item, ShouldEqual, tagEventRuleCondItem)
+			So(resp.Data.SubdivideClientID, ShouldBeTrue)
+			So(resp.Data.SubdivideUserID, ShouldBeFalse)
 			So(resp.Data.MatchAll, ShouldBeFalse)
 			So(resp.Data.Enabled, ShouldBeTrue)
 			So(resp.Data.Version, ShouldEqual, 0)
@@ -197,27 +245,189 @@ func TestTagEventRuleCreateAndDetail(t *testing.T) {
 			So(resp.Data.Conditions[0].Threshold, ShouldEqual, 3)
 			So(resp.Data.Conditions[0].Window, ShouldEqual, tagEventRuleWindow)
 			So(resp.Data.Conditions[0].Enabled, ShouldBeTrue)
+			// 条件不再携带主体字段（JSON 契约层面不存在这些键）
+			condJSON := w.Body.String()[strings.Index(w.Body.String(), `"conditions":`):]
+			So(strings.Contains(condJSON, `"model"`), ShouldBeFalse)
+			So(strings.Contains(condJSON, `"dimension"`), ShouldBeFalse)
+			So(strings.Contains(condJSON, `"subdivideClientID"`), ShouldBeFalse)
 		})
 
-		Convey("条件名称不合法被拒绝", func() {
+		Convey("条件名称必填由 binding 拦截，详情键带条件下标", func() {
+			w := doTagEventRuleRequest(r, http.MethodPost, "/tag-event/tag-event-rule/create",
+				tagEventRuleCreateBody("bad-cond-name", false, true,
+					tagEventRuleSubjectFields(tagEventRuleCondItem, false, false), []map[string]any{{
+						"name":       "",
+						"window":     tagEventRuleWindow,
+						"threshold":  1,
+						"expression": tagEventRuleValidExpr,
+						"enabled":    true,
+					}}))
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
+			var resp struct {
+				Code    int               `json:"code"`
+				Details map[string]string `json:"details"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			So(resp.Code, ShouldEqual, response.CodeBadBody)
+			_, ok := resp.Details["Conditions[0].Name"]
+			So(ok, ShouldBeTrue)
+		})
+
+		Convey("缺少主体必填字段被拒绝", func() {
 			w := doTagEventRuleRequest(r, http.MethodPost, "/tag-event/tag-event-rule/create", map[string]any{
-				"name": "bad-cond-name",
-				"conditions": []map[string]any{{
-					"model":      tagEventRuleCondModel,
-					"dimension":  tagEventRuleCondDimension,
-					"name":       "",
-					"window":     tagEventRuleWindow,
-					"threshold":  1,
-					"expression": tagEventRuleValidExpr,
-					"enabled":    true,
-				}},
+				"name":       "no-subject",
+				"conditions": []map[string]any{tagEventRuleCondition(tagEventRuleValidExpr)},
 			})
 			So(w.Code, ShouldEqual, http.StatusBadRequest)
+			var count int64
+			So(db.Model(&tag.TagEventRule{}).Where("name = ?", "no-subject").Count(&count).Error, ShouldBeNil)
+			So(count, ShouldEqual, 0)
 		})
 	})
 }
 
-// TestTagEventRuleConditionBoundsRejected 条件窗口/阈值超出上限被拒绝。
+// TestTagEventRuleSubjectConflict 同租户同主体唯一：重复主体创建返回 1207，主体不同的规则可共存。
+func TestTagEventRuleSubjectConflict(t *testing.T) {
+	Convey("测试标签事件规则主体唯一性", t, func() {
+		db := createTagEventRuleTestDB(t)
+		// goconvey 会为每个叶子重新执行外层 Convey 体，导致每次 new 一个未提交事务；
+		// 若不在此处及时回滚，多个叶子事务会在连接池上重叠持有行锁，引发 PostgreSQL 锁等待（单测挂死）。
+		Reset(func() {
+			So(db.Rollback().Error, ShouldBeNil)
+		})
+		rawDB := createTagEventRuleRawDB(t)
+		r := setupTagEventRuleTestRouter(db, rawDB)
+
+		Convey("完全相同的模型/维度/维度值/细分开关再次创建返回 1207 且不落库", func() {
+			createTagEventRule(t, db, r, "subject-a", false, true, []map[string]any{
+				tagEventRuleCondition(tagEventRuleValidExpr),
+			})
+			w := doTagEventRuleRequest(r, http.MethodPost, "/tag-event/tag-event-rule/create",
+				tagEventRuleCreateBody("subject-a-dup", false, true,
+					tagEventRuleSubjectFields(tagEventRuleCondItem, false, false), []map[string]any{
+						tagEventRuleCondition(tagEventRuleValidExpr),
+					}))
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
+			var resp struct {
+				Code int `json:"code"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			So(resp.Code, ShouldEqual, response.CodeTagEventRuleSubjectConflict)
+			var count int64
+			So(db.Model(&tag.TagEventRule{}).Where("name = ?", "subject-a-dup").Count(&count).Error, ShouldBeNil)
+			So(count, ShouldEqual, 0)
+		})
+
+		Convey("维度值不同视为不同主体、可共存", func() {
+			createTagEventRule(t, db, r, "subject-b1", false, true, []map[string]any{
+				tagEventRuleCondition(tagEventRuleValidExpr),
+			})
+			createTagEventRuleWithSubject(t, db, r, "subject-b2", false, true,
+				tagEventRuleSubjectFields("i2", false, false), []map[string]any{
+					tagEventRuleCondition(tagEventRuleValidExpr),
+				})
+			var count int64
+			So(db.Model(&tag.TagEventRule{}).Where("name IN ?", []string{"subject-b1", "subject-b2"}).Count(&count).Error, ShouldBeNil)
+			So(count, ShouldEqual, 2)
+		})
+
+		Convey("细分开关不同视为不同主体、可共存", func() {
+			createTagEventRule(t, db, r, "subject-c1", false, true, []map[string]any{
+				tagEventRuleCondition(tagEventRuleValidExpr),
+			})
+			createTagEventRuleWithSubject(t, db, r, "subject-c2", false, true,
+				tagEventRuleSubjectFields(tagEventRuleCondItem, false, true), []map[string]any{
+					tagEventRuleCondition(tagEventRuleValidExpr),
+				})
+			var count int64
+			So(db.Model(&tag.TagEventRule{}).Where("name IN ?", []string{"subject-c1", "subject-c2"}).Count(&count).Error, ShouldBeNil)
+			So(count, ShouldEqual, 2)
+		})
+	})
+}
+
+// TestTagEventRuleConditionValidation 条件集合校验：单字段必填与范围由 binding 拦截（1002，
+// 详情键带条件下标），跨条件重名与表达式可解析性由语义校验返回 1201；两类失败都不落库。
+func TestTagEventRuleConditionValidation(t *testing.T) {
+	Convey("测试条件集合校验", t, func() {
+		db := createTagEventRuleTestDB(t)
+		// goconvey 会为每个叶子重新执行外层 Convey 体，导致每次 new 一个未提交事务；
+		// 若不在此处及时回滚，多个叶子事务会在连接池上重叠持有行锁，引发 PostgreSQL 锁等待（单测挂死）。
+		Reset(func() {
+			So(db.Rollback().Error, ShouldBeNil)
+		})
+		rawDB := createTagEventRuleRawDB(t)
+		r := setupTagEventRuleTestRouter(db, rawDB)
+
+		// createWith 用给定条件集合发起创建并返回响应，同时断言规则未落库
+		createWith := func(name string, conds []map[string]any) *httptest.ResponseRecorder {
+			w := doTagEventRuleRequest(r, http.MethodPost, "/tag-event/tag-event-rule/create",
+				tagEventRuleCreateBody(name, false, true,
+					tagEventRuleSubjectFields(tagEventRuleCondItem, false, false), conds))
+			var count int64
+			So(db.Model(&tag.TagEventRule{}).Where("name = ?", name).Count(&count).Error, ShouldBeNil)
+			So(count, ShouldEqual, 0)
+			return w
+		}
+		// detailsOf 解析 1201 的逐条件错误详情
+		detailsOf := func(w *httptest.ResponseRecorder) []TagEventRuleValidationError {
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
+			var resp struct {
+				Code    int                           `json:"code"`
+				Details []TagEventRuleValidationError `json:"details"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			So(resp.Code, ShouldEqual, response.CodeTagEventRuleInvalid)
+			return resp.Details
+		}
+		// bindingDetailsOf 解析 1002 的字段→消息映射（键形如 Conditions[0].Window）
+		bindingDetailsOf := func(w *httptest.ResponseRecorder) map[string]string {
+			So(w.Code, ShouldEqual, http.StatusBadRequest)
+			var resp struct {
+				Code    int               `json:"code"`
+				Details map[string]string `json:"details"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			So(resp.Code, ShouldEqual, response.CodeBadBody)
+			return resp.Details
+		}
+
+		Convey("条件集合为空由 binding 拦截并指向 Conditions", func() {
+			details := bindingDetailsOf(createWith("cond-empty", []map[string]any{}))
+			_, ok := details["Conditions"]
+			So(ok, ShouldBeTrue)
+		})
+
+		Convey("同一规则内条件名重复返回 1201 且下标指向重复项", func() {
+			details := detailsOf(createWith("cond-dup", []map[string]any{
+				tagEventRuleConditionNamed("dup", tagEventRuleValidExpr),
+				tagEventRuleConditionNamed("dup", "risk"),
+			}))
+			So(details, ShouldHaveLength, 1)
+			So(details[0].Index, ShouldEqual, 1)
+		})
+
+		Convey("窗口非正由 binding 拦截并指向具体条件", func() {
+			details := bindingDetailsOf(createWith("cond-window-zero", []map[string]any{{
+				"name": "cond-1", "window": 0, "threshold": 1,
+				"expression": tagEventRuleValidExpr, "enabled": true,
+			}}))
+			_, ok := details["Conditions[0].Window"]
+			So(ok, ShouldBeTrue)
+		})
+
+		Convey("阈值非正由 binding 拦截并指向具体条件", func() {
+			details := bindingDetailsOf(createWith("cond-threshold-zero", []map[string]any{{
+				"name": "cond-1", "window": tagEventRuleWindow, "threshold": 0,
+				"expression": tagEventRuleValidExpr, "enabled": true,
+			}}))
+			_, ok := details["Conditions[0].Threshold"]
+			So(ok, ShouldBeTrue)
+		})
+	})
+}
+
+// TestTagEventRuleConditionBoundsRejected 条件窗口/阈值超出上限由 binding 拦截。
 func TestTagEventRuleConditionBoundsRejected(t *testing.T) {
 	Convey("测试条件窗口与阈值上下限校验", t, func() {
 		db := createTagEventRuleTestDB(t)
@@ -229,36 +439,46 @@ func TestTagEventRuleConditionBoundsRejected(t *testing.T) {
 		rawDB := createTagEventRuleRawDB(t)
 		r := setupTagEventRuleTestRouter(db, rawDB)
 
-		Convey("窗口超过 7 天上限被拒绝", func() {
-			w := doTagEventRuleRequest(r, http.MethodPost, "/tag-event/tag-event-rule/create", map[string]any{
-				"name": "bad-window",
-				"conditions": []map[string]any{{
-					"model":      tagEventRuleCondModel,
-					"dimension":  tagEventRuleCondDimension,
-					"name":       "cond-1",
-					"window":     (8 * 24 * time.Hour).Nanoseconds(),
-					"threshold":  1,
-					"expression": tagEventRuleValidExpr,
-					"enabled":    true,
-				}},
-			})
+		Convey("窗口超过 7 天上限由 binding 拦截", func() {
+			w := doTagEventRuleRequest(r, http.MethodPost, "/tag-event/tag-event-rule/create",
+				tagEventRuleCreateBody("bad-window", false, true,
+					tagEventRuleSubjectFields(tagEventRuleCondItem, false, false), []map[string]any{{
+						"name":       "cond-1",
+						"window":     (8 * 24 * time.Hour).Nanoseconds(),
+						"threshold":  1,
+						"expression": tagEventRuleValidExpr,
+						"enabled":    true,
+					}}))
 			So(w.Code, ShouldEqual, http.StatusBadRequest)
+			var resp struct {
+				Code    int               `json:"code"`
+				Details map[string]string `json:"details"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			So(resp.Code, ShouldEqual, response.CodeBadBody)
+			_, ok := resp.Details["Conditions[0].Window"]
+			So(ok, ShouldBeTrue)
 		})
 
-		Convey("阈值超过 1000000 上限被拒绝", func() {
-			w := doTagEventRuleRequest(r, http.MethodPost, "/tag-event/tag-event-rule/create", map[string]any{
-				"name": "bad-threshold",
-				"conditions": []map[string]any{{
-					"model":      tagEventRuleCondModel,
-					"dimension":  tagEventRuleCondDimension,
-					"name":       "cond-1",
-					"window":     tagEventRuleWindow,
-					"threshold":  1000001,
-					"expression": tagEventRuleValidExpr,
-					"enabled":    true,
-				}},
-			})
+		Convey("阈值超过 1000000 上限由 binding 拦截", func() {
+			w := doTagEventRuleRequest(r, http.MethodPost, "/tag-event/tag-event-rule/create",
+				tagEventRuleCreateBody("bad-threshold", false, true,
+					tagEventRuleSubjectFields(tagEventRuleCondItem, false, false), []map[string]any{{
+						"name":       "cond-1",
+						"window":     tagEventRuleWindow,
+						"threshold":  1000001,
+						"expression": tagEventRuleValidExpr,
+						"enabled":    true,
+					}}))
 			So(w.Code, ShouldEqual, http.StatusBadRequest)
+			var resp struct {
+				Code    int               `json:"code"`
+				Details map[string]string `json:"details"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			So(resp.Code, ShouldEqual, response.CodeBadBody)
+			_, ok := resp.Details["Conditions[0].Threshold"]
+			So(ok, ShouldBeTrue)
 		})
 	})
 }
@@ -276,18 +496,15 @@ func TestTagEventRuleCreateInvalidExpressionRejected(t *testing.T) {
 		r := setupTagEventRuleTestRouter(db, rawDB)
 
 		Convey("表达式语法非法返回带下标与消息的错误详情且不落库", func() {
-			w := doTagEventRuleRequest(r, http.MethodPost, "/tag-event/tag-event-rule/create", map[string]any{
-				"name": "bad-expr",
-				"conditions": []map[string]any{{
-					"model":      tagEventRuleCondModel,
-					"dimension":  tagEventRuleCondDimension,
-					"name":       "cond-1",
-					"window":     tagEventRuleWindow,
-					"threshold":  1,
-					"expression": tagEventRuleInvalidExpr,
-					"enabled":    true,
-				}},
-			})
+			w := doTagEventRuleRequest(r, http.MethodPost, "/tag-event/tag-event-rule/create",
+				tagEventRuleCreateBody("bad-expr", false, true,
+					tagEventRuleSubjectFields(tagEventRuleCondItem, false, false), []map[string]any{{
+						"name":       "cond-1",
+						"window":     tagEventRuleWindow,
+						"threshold":  1,
+						"expression": tagEventRuleInvalidExpr,
+						"enabled":    true,
+					}}))
 			So(w.Code, ShouldEqual, http.StatusBadRequest)
 			var resp struct {
 				Code    int                           `json:"code"`
@@ -305,11 +522,9 @@ func TestTagEventRuleCreateInvalidExpressionRejected(t *testing.T) {
 		})
 
 		Convey("对照：合法表达式创建成功", func() {
-			w := doTagEventRuleRequest(r, http.MethodPost, "/tag-event/tag-event-rule/create", map[string]any{
-				"name":       "good-expr",
-				"conditions": []map[string]any{tagEventRuleCondition(tagEventRuleValidExpr)},
+			createTagEventRule(t, db, r, "good-expr", false, true, []map[string]any{
+				tagEventRuleCondition(tagEventRuleValidExpr),
 			})
-			So(w.Code, ShouldEqual, http.StatusOK)
 			var count int64
 			So(db.Model(&tag.TagEventRule{}).Where("name = ?", "good-expr").Count(&count).Error, ShouldBeNil)
 			So(count, ShouldEqual, 1)
@@ -336,7 +551,10 @@ func TestTagEventRuleUpdateAndVersion(t *testing.T) {
 			"description": "updated description",
 			"matchAll":    true,
 			"enabled":     true,
-			"conditions":  []map[string]any{tagEventRuleCondition("risk"), tagEventRuleCondition("geo")},
+			"conditions": []map[string]any{
+				tagEventRuleConditionNamed("cond-1", "risk"),
+				tagEventRuleConditionNamed("cond-2", "geo"),
+			},
 		})
 		So(w.Code, ShouldEqual, http.StatusOK)
 
@@ -358,7 +576,19 @@ func TestTagEventRuleUpdateAndVersion(t *testing.T) {
 			So(resp.Data.Items[0].Conditions[0].Expression, ShouldEqual, tagEventRuleValidExpr)
 		})
 
-		Convey("详情返回最新版本号、版本数与新条件集合", func() {
+		Convey("版本快照 JSON 只含规则头与条件字段、不含主体", func() {
+			var version tag.TagEventRuleVersion
+			So(db.Where("rule_id = ? AND version = ?", ruleID, 1).First(&version).Error, ShouldBeNil)
+			So(strings.Contains(version.Conditions, `"model"`), ShouldBeFalse)
+			So(strings.Contains(version.Conditions, `"dimension"`), ShouldBeFalse)
+			So(strings.Contains(version.Conditions, `"item"`), ShouldBeFalse)
+			So(strings.Contains(version.Conditions, `"subdivideClientID"`), ShouldBeFalse)
+			So(strings.Contains(version.Conditions, `"subdivideUserID"`), ShouldBeFalse)
+			So(strings.Contains(version.Conditions, `"name"`), ShouldBeTrue)
+			So(strings.Contains(version.Conditions, `"threshold"`), ShouldBeTrue)
+		})
+
+		Convey("详情返回最新版本号、版本数、主体与新条件集合", func() {
 			w := doTagEventRuleRequest(r, http.MethodPost, tagEventRuleIDPath("/get", ruleID), nil)
 			var resp struct {
 				Data *TagEventRuleDetailOut `json:"data"`
@@ -368,6 +598,10 @@ func TestTagEventRuleUpdateAndVersion(t *testing.T) {
 			So(resp.Data.MatchAll, ShouldBeTrue)
 			So(resp.Data.Version, ShouldEqual, 1)
 			So(resp.Data.VersionCount, ShouldEqual, 1)
+			// 更新不改主体
+			So(resp.Data.Model, ShouldEqual, tagEventRuleCondModel)
+			So(resp.Data.Dimension, ShouldEqual, tagEventRuleCondDimension)
+			So(resp.Data.Item, ShouldEqual, tagEventRuleCondItem)
 			So(resp.Data.Conditions, ShouldHaveLength, 2)
 			So(resp.Data.Conditions[0].Expression, ShouldEqual, "risk")
 			So(resp.Data.Conditions[1].Expression, ShouldEqual, "geo")
@@ -376,8 +610,6 @@ func TestTagEventRuleUpdateAndVersion(t *testing.T) {
 		Convey("非法表达式更新被拒绝且不产生版本", func() {
 			w := doTagEventRuleRequest(r, http.MethodPost, tagEventRuleIDPath("/update", ruleID), map[string]any{
 				"conditions": []map[string]any{{
-					"model":      tagEventRuleCondModel,
-					"dimension":  tagEventRuleCondDimension,
 					"name":       "cond-bad",
 					"window":     tagEventRuleWindow,
 					"threshold":  1,
@@ -472,7 +704,7 @@ func TestTagEventRuleRollback(t *testing.T) {
 		})
 		So(w.Code, ShouldEqual, http.StatusOK)
 
-		Convey("回滚到版本 1 恢复原始内容且回滚前内容被快照为新版本", func() {
+		Convey("回滚到版本 1 恢复规则头与条件且主体不变", func() {
 			w := doTagEventRuleRequest(r, http.MethodPost, tagEventRuleIDPath("/version/1/rollback", ruleID), nil)
 			So(w.Code, ShouldEqual, http.StatusOK)
 
@@ -482,6 +714,12 @@ func TestTagEventRuleRollback(t *testing.T) {
 			So(rule.Description, ShouldEqual, "test rule")
 			So(rule.MatchAll, ShouldBeFalse)
 			So(rule.Enabled, ShouldBeTrue)
+			// 主体不可变：回滚不改主体字段
+			So(rule.Model, ShouldEqual, tagEventRuleCondModel)
+			So(rule.Dimension, ShouldEqual, tagEventRuleCondDimension)
+			So(rule.Item, ShouldEqual, tagEventRuleCondItem)
+			So(rule.SubdivideClientID, ShouldBeFalse)
+			So(rule.SubdivideUserID, ShouldBeFalse)
 
 			// 条件恢复为版本 1 内容
 			var conds []*tag.TagEventCondition
@@ -624,9 +862,25 @@ func TestTagEventRuleList(t *testing.T) {
 		})
 		rawDB := createTagEventRuleRawDB(t)
 		r := setupTagEventRuleTestRouter(db, rawDB)
-		createTagEventRule(t, db, r, "rule-a", false, true, []map[string]any{tagEventRuleCondition(tagEventRuleValidExpr)})
-		createTagEventRule(t, db, r, "rule-b", true, false, []map[string]any{tagEventRuleCondition("risk")})
-		createTagEventRule(t, db, r, "rule-c", false, true, []map[string]any{tagEventRuleCondition("geo")})
+		// 三条规则主体互不相同（维度 / 模型不同），既满足主体唯一约束，也便于验证主体筛选
+		listSubjectA := tagEventRuleSubjectFields(tagEventRuleCondItem, false, false)
+		listSubjectB := map[string]any{
+			"model":             tagEventRuleCondModel,
+			"dimension":         models.DimensionFPTcpServerSig,
+			"item":              tagEventRuleCondItem,
+			"subdivideClientID": false,
+			"subdivideUserID":   false,
+		}
+		listSubjectC := map[string]any{
+			"model":             models.TaggableModelKeyHttp2Transport,
+			"dimension":         models.DimensionFPTcpServerSig,
+			"item":              tagEventRuleCondItem,
+			"subdivideClientID": false,
+			"subdivideUserID":   false,
+		}
+		createTagEventRuleWithSubject(t, db, r, "rule-a", false, true, listSubjectA, []map[string]any{tagEventRuleCondition(tagEventRuleValidExpr)})
+		createTagEventRuleWithSubject(t, db, r, "rule-b", true, false, listSubjectB, []map[string]any{tagEventRuleCondition("risk")})
+		createTagEventRuleWithSubject(t, db, r, "rule-c", false, true, listSubjectC, []map[string]any{tagEventRuleCondition("geo")})
 
 		Convey("按名称等值过滤", func() {
 			w := doTagEventRuleRequest(r, http.MethodPost, "/tag-event/tag-event-rule/list", map[string]any{
@@ -696,6 +950,55 @@ func TestTagEventRuleList(t *testing.T) {
 			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
 			So(resp.Data.Total, ShouldEqual, 3)
 			So(resp.Data.Items, ShouldHaveLength, 3)
+			// 列表项携带主体字段，便于前端展示主体列
+			var ruleA *TagEventRuleListOut
+			for _, item := range resp.Data.Items {
+				if item.Name == "rule-a" {
+					ruleA = item
+				}
+			}
+			So(ruleA, ShouldNotBeNil)
+			So(ruleA.Model, ShouldEqual, tagEventRuleCondModel)
+			So(ruleA.Dimension, ShouldEqual, tagEventRuleCondDimension)
+			So(ruleA.Item, ShouldEqual, tagEventRuleCondItem)
+			So(ruleA.SubdivideClientID, ShouldBeFalse)
+			So(ruleA.SubdivideUserID, ShouldBeFalse)
+		})
+
+		Convey("按模型等值过滤", func() {
+			w := doTagEventRuleRequest(r, http.MethodPost, "/tag-event/tag-event-rule/list", map[string]any{
+				"filterBy": map[string]any{
+					"model": map[string]any{"action": "eq", "value": models.TaggableModelKeyHttp2Transport},
+				},
+			})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			var resp struct {
+				Data *struct {
+					Total uint                   `json:"total"`
+					Items []*TagEventRuleListOut `json:"items"`
+				} `json:"data"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			So(resp.Data.Total, ShouldEqual, 1)
+			So(resp.Data.Items[0].Name, ShouldEqual, "rule-c")
+		})
+
+		Convey("按维度等值过滤", func() {
+			w := doTagEventRuleRequest(r, http.MethodPost, "/tag-event/tag-event-rule/list", map[string]any{
+				"filterBy": map[string]any{
+					"dimension": map[string]any{"action": "eq", "value": models.DimensionFPTcpClientSig},
+				},
+			})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			var resp struct {
+				Data *struct {
+					Total uint                   `json:"total"`
+					Items []*TagEventRuleListOut `json:"items"`
+				} `json:"data"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			So(resp.Data.Total, ShouldEqual, 1)
+			So(resp.Data.Items[0].Name, ShouldEqual, "rule-a")
 		})
 
 		Convey("列表选项接口返回过滤与列元数据", func() {
@@ -708,6 +1011,13 @@ func TestTagEventRuleList(t *testing.T) {
 			So(len(resp.Data.OrderBy), ShouldEqual, 2)
 			So(len(resp.Data.FilterBy), ShouldBeGreaterThan, 0)
 			So(len(resp.Data.Headers), ShouldBeGreaterThan, 0)
+			// 模型 / 维度筛选已登记为可过滤字段
+			filterNames := make(map[string]bool, len(resp.Data.FilterBy))
+			for _, field := range resp.Data.FilterBy {
+				filterNames[field.Name] = true
+			}
+			So(filterNames["model"], ShouldBeTrue)
+			So(filterNames["dimension"], ShouldBeTrue)
 		})
 	})
 }
@@ -773,24 +1083,50 @@ func TestTagEventRuleDryRun(t *testing.T) {
 		v1 := serializer.MustHexUUIDv4FromString("11111111-2222-3333-4444-555555555555")
 		v2 := serializer.MustHexUUIDv4FromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
 		v3 := serializer.MustHexUUIDv4FromString("bbbbbbbb-cccc-dddd-eeee-ffffffffffff")
-		seedSumming := func(minute time.Time, model models.TaggableModelKey, dimension models.Dimension, item string, cnt uint, ids []serializer.HexUUID) {
+		seedSummingIdentity := func(minute time.Time, model models.TaggableModelKey, dimension models.Dimension, item, clientID, userID string, cnt uint, ids []serializer.HexUUID) {
 			sum := &tag.TagSumming{
 				Tenant:    middlewares.DefaultTenant,
 				Minute:    minute,
 				Model:     model,
 				Dimension: dimension,
 				Item:      item,
-				Cnt:       cnt,
-				IDs:       ids,
+				// 标识列带非空 CHECK：按传入的标识落库（未细分场景统一写入匿名标识）
+				ClientID: clientID,
+				UserID:   userID,
+				Cnt:      cnt,
+				IDs:      ids,
 			}
 			sum.Tags = []string{tagEventRuleValidExpr}
 			So(rawDB.Create(sum).Error, ShouldBeNil)
 		}
+		seedSumming := func(minute time.Time, model models.TaggableModelKey, dimension models.Dimension, item string, cnt uint, ids []serializer.HexUUID) {
+			seedSummingIdentity(minute, model, dimension, item, network.IdentityAnonymous, network.IdentityAnonymous, cnt, ids)
+		}
 		seedSumming(tagEventRuleDryRunNow.Add(-5*time.Minute), tagEventRuleCondModel, tagEventRuleCondDimension, tagEventRuleCondItem, 3, serializer.HexUUIDs{v1, v2})
 		seedSumming(tagEventRuleDryRunNow.Add(-2*time.Minute), tagEventRuleCondModel, tagEventRuleCondDimension, tagEventRuleCondItem, 2, serializer.HexUUIDs{v2, v3})
+		// 主体维度值不限用例的种子：同一（模型, 维度）下另一个维度取值 m3 命中 4 次，
+		// 与 i1 属于不同主体实例，用于验证「主体 item 为空时按实际维度值分实例」
+		seedSumming(tagEventRuleDryRunNow.Add(-4*time.Minute), tagEventRuleCondModel, tagEventRuleCondDimension, tagEventRuleInstanceItem, 4, serializer.HexUUIDs{v1, v3})
+		// 标识细分用例的种子：服务端指纹维度下同一 item 分属两个用户（client-a/user-a 命中 4 次，
+		// client-b/user-b 命中 1 次），与上面的匿名种子维度不同，互不干扰。
+		seedSummingIdentity(tagEventRuleDryRunNow.Add(-5*time.Minute), tagEventRuleCondModel, models.DimensionFPTcpServerSig, tagEventRuleSubdivideItem, "client-a", "user-a", 2, serializer.HexUUIDs{v1})
+		seedSummingIdentity(tagEventRuleDryRunNow.Add(-2*time.Minute), tagEventRuleCondModel, models.DimensionFPTcpServerSig, tagEventRuleSubdivideItem, "client-a", "user-a", 2, serializer.HexUUIDs{v2})
+		seedSummingIdentity(tagEventRuleDryRunNow.Add(-3*time.Minute), tagEventRuleCondModel, models.DimensionFPTcpServerSig, tagEventRuleSubdivideItem, "client-b", "user-b", 1, serializer.HexUUIDs{v3})
 
-		// dryRun 构造一次 dry-run 请求，overrides 可覆盖默认字段
-		dryRun := func(conds []map[string]any, overrides map[string]any) *httptest.ResponseRecorder {
+		// defaultSubject 标准用例的主体：模型与维度取默认枚举值、item 为 i1、两个细分开关关闭
+		defaultSubject := tagEventRuleSubjectFields(tagEventRuleCondItem, false, false)
+		// serverSigSubject 构造服务端指纹维度下的主体片段，item 与两个细分开关按用例指定
+		serverSigSubject := func(item string, clientID, userID bool) map[string]any {
+			return map[string]any{
+				"model":             tagEventRuleCondModel,
+				"dimension":         models.DimensionFPTcpServerSig,
+				"item":              item,
+				"subdivideClientID": clientID,
+				"subdivideUserID":   userID,
+			}
+		}
+		// dryRun 构造一次 dry-run 请求：主体片段 + 规则头 + 条件集合，overrides 可覆盖顶层字段
+		dryRun := func(subject map[string]any, conds []map[string]any, overrides map[string]any) *httptest.ResponseRecorder {
 			body := map[string]any{
 				"name":       "dry-run-rule",
 				"matchAll":   false,
@@ -798,15 +1134,17 @@ func TestTagEventRuleDryRun(t *testing.T) {
 				"time":       tagEventRuleDryRunNow.Format(time.RFC3339),
 				"conditions": conds,
 			}
-			for k, v := range overrides {
-				body[k] = v
+			for key, value := range subject {
+				body[key] = value
+			}
+			for key, value := range overrides {
+				body[key] = value
 			}
 			return doTagEventRuleRequest(r, http.MethodPost, "/tag-event/tag-event-rule/dry-run", body)
 		}
 
 		Convey("窗口内累计命中阈值触发事件且 hits 含分组详情", func() {
-			w := dryRun([]map[string]any{{
-				"model": tagEventRuleCondModel, "dimension": tagEventRuleCondDimension, "item": tagEventRuleCondItem,
+			w := dryRun(defaultSubject, []map[string]any{{
 				"name": "cond-1", "window": tagEventRuleWindow, "threshold": 3,
 				"expression": tagEventRuleValidExpr, "enabled": true,
 			}}, nil)
@@ -822,6 +1160,8 @@ func TestTagEventRuleDryRun(t *testing.T) {
 			hit := resp.Data.Events[0].Hits[0]
 			So(hit.ConditionName, ShouldEqual, "cond-1")
 			So(hit.Model, ShouldEqual, tagEventRuleCondModel)
+			So(hit.Dimension, ShouldEqual, tagEventRuleCondDimension)
+			So(hit.Item, ShouldEqual, tagEventRuleCondItem)
 			So(hit.Count, ShouldEqual, uint64(5))
 			So(hit.Count > uint64(hit.Threshold), ShouldBeTrue)
 			// 命中 IDs 去重聚合：{v1,v2} + {v2,v3} -> {v1,v2,v3}，ClickHouse 不保证数组顺序，按集合断言
@@ -834,16 +1174,110 @@ func TestTagEventRuleDryRun(t *testing.T) {
 			So(hitIDs, ShouldResemble, []string{v1.String(), v2.String(), v3.String()})
 		})
 
+		Convey("多条件命中同一实例聚合为一条事件且命中明细逐条列出", func() {
+			w := dryRun(serverSigSubject("", false, true), []map[string]any{
+				tagEventRuleConditionNamed("cond-1", tagEventRuleValidExpr),
+				tagEventRuleConditionNamed("cond-2", tagEventRuleValidExpr),
+			}, nil)
+			So(w.Code, ShouldEqual, http.StatusOK)
+			var resp struct {
+				Data *TagEventRuleDryRunOut `json:"data"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			// 仅 user-a 实例越过阈值：两个条件命中汇总为一条事件
+			So(resp.Data.Events, ShouldHaveLength, 1)
+			So(resp.Data.Events[0].Hits, ShouldHaveLength, 2)
+			for _, hit := range resp.Data.Events[0].Hits {
+				So(hit.Item, ShouldEqual, tagEventRuleSubdivideItem)
+				So(hit.UserID, ShouldEqual, "user-a")
+				So(hit.Count, ShouldEqual, uint64(4))
+			}
+			So(resp.Data.Events[0].Hits[0].ConditionName, ShouldEqual, "cond-1")
+			So(resp.Data.Events[0].Hits[1].ConditionName, ShouldEqual, "cond-2")
+		})
+
+		Convey("主体 item 为空时按实际维度值分实例且互不合并", func() {
+			w := dryRun(tagEventRuleSubjectFields("", false, false), []map[string]any{{
+				"name": "cond-1", "window": tagEventRuleWindow, "threshold": 3,
+				"expression": tagEventRuleValidExpr, "enabled": true,
+			}}, nil)
+			So(w.Code, ShouldEqual, http.StatusOK)
+			var resp struct {
+				Data *TagEventRuleDryRunOut `json:"data"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			// i1（5 次）与 m3（4 次）是两个主体实例，各自生成一条事件
+			So(resp.Data.Events, ShouldHaveLength, 2)
+			counts := make(map[string]uint64, 2)
+			for _, event := range resp.Data.Events {
+				So(event.Hits, ShouldHaveLength, 1)
+				counts[event.Hits[0].Item] = event.Hits[0].Count
+			}
+			So(counts[tagEventRuleCondItem], ShouldEqual, uint64(5))
+			So(counts[tagEventRuleInstanceItem], ShouldEqual, uint64(4))
+		})
+
+		Convey("未开启细分时按（维度, item）聚合，命中明细不带标识", func() {
+			w := dryRun(serverSigSubject(tagEventRuleSubdivideItem, false, false), []map[string]any{{
+				"name": "cond-sub-0", "window": tagEventRuleWindow, "threshold": 3,
+				"expression": tagEventRuleValidExpr, "enabled": true,
+			}}, nil)
+			So(w.Code, ShouldEqual, http.StatusOK)
+			var resp struct {
+				Data *TagEventRuleDryRunOut `json:"data"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			// 两个用户合计命中 5 次，未细分时收敛为一个分组
+			So(resp.Data.Events, ShouldHaveLength, 1)
+			So(resp.Data.Events[0].Hits, ShouldHaveLength, 1)
+			hit := resp.Data.Events[0].Hits[0]
+			So(hit.Count, ShouldEqual, uint64(5))
+			// 未细分的轴落为匿名标识，命中明细标识列恒非空
+			So(hit.ClientID, ShouldEqual, network.IdentityAnonymous)
+			So(hit.UserID, ShouldEqual, network.IdentityAnonymous)
+		})
+
+		Convey("开启用户标识细分后按标识分组且命中明细透传 userId", func() {
+			w := dryRun(serverSigSubject(tagEventRuleSubdivideItem, false, true), []map[string]any{
+				tagEventRuleCondition(tagEventRuleValidExpr),
+			}, nil)
+			So(w.Code, ShouldEqual, http.StatusOK)
+			var resp struct {
+				Data *TagEventRuleDryRunOut `json:"data"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			// 仅 user-a 的 4 次命中越过阈值 3，user-b 的 1 次命中不触发
+			So(resp.Data.Events, ShouldHaveLength, 1)
+			So(resp.Data.Events[0].Hits, ShouldHaveLength, 1)
+			hit := resp.Data.Events[0].Hits[0]
+			So(hit.Count, ShouldEqual, uint64(4))
+			So(hit.UserID, ShouldEqual, "user-a")
+			// 未开启客户端标识细分的轴落为匿名标识，标识列恒非空
+			So(hit.ClientID, ShouldEqual, network.IdentityAnonymous)
+		})
+
+		Convey("同时开启两个细分开关时命中明细同时透传两个标识", func() {
+			w := dryRun(serverSigSubject(tagEventRuleSubdivideItem, true, true), []map[string]any{
+				tagEventRuleCondition(tagEventRuleValidExpr),
+			}, nil)
+			So(w.Code, ShouldEqual, http.StatusOK)
+			var resp struct {
+				Data *TagEventRuleDryRunOut `json:"data"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			So(resp.Data.Events, ShouldHaveLength, 1)
+			So(resp.Data.Events[0].Hits, ShouldHaveLength, 1)
+			hit := resp.Data.Events[0].Hits[0]
+			So(hit.Count, ShouldEqual, uint64(4))
+			So(hit.ClientID, ShouldEqual, "client-a")
+			So(hit.UserID, ShouldEqual, "user-a")
+		})
+
 		Convey("matchAll=false 时任一条件命中即触发", func() {
-			w := dryRun([]map[string]any{
+			w := dryRun(defaultSubject, []map[string]any{
+				tagEventRuleConditionNamed("cond-1", tagEventRuleValidExpr),
 				{
-					"model": tagEventRuleCondModel, "dimension": tagEventRuleCondDimension, "item": tagEventRuleCondItem,
-					"name": "cond-1", "window": tagEventRuleWindow, "threshold": 3,
-					"expression": tagEventRuleValidExpr, "enabled": true,
-				},
-				{
-					"model": models.TaggableModelKeyHttp2Transport, "dimension": models.DimensionFPTcpServerSig, "item": "i3",
-					"name": "cond-2", "window": tagEventRuleWindow, "threshold": 5,
+					"name": "cond-2", "window": tagEventRuleWindow, "threshold": 100,
 					"expression": tagEventRuleValidExpr, "enabled": true,
 				},
 			}, nil)
@@ -858,10 +1292,25 @@ func TestTagEventRuleDryRun(t *testing.T) {
 			So(resp.Data.Events[0].Hits[0].ConditionName, ShouldEqual, "cond-1")
 		})
 
+		Convey("matchAll=true 且部分条件未命中时不触发", func() {
+			w := dryRun(defaultSubject, []map[string]any{
+				tagEventRuleConditionNamed("cond-1", tagEventRuleValidExpr),
+				{
+					"name": "cond-2", "window": tagEventRuleWindow, "threshold": 100,
+					"expression": tagEventRuleValidExpr, "enabled": true,
+				},
+			}, map[string]any{"matchAll": true})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			var resp struct {
+				Data *TagEventRuleDryRunOut `json:"data"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			So(resp.Data.Events, ShouldBeEmpty)
+		})
+
 		Convey("阈值高于累计命中数时不触发", func() {
-			w := dryRun([]map[string]any{{
-				"model": models.TaggableModelKeyHttp2Transport, "dimension": models.DimensionFPTcpServerSig, "item": "i3",
-				"name": "cond-3", "window": tagEventRuleWindow, "threshold": 5,
+			w := dryRun(defaultSubject, []map[string]any{{
+				"name": "cond-3", "window": tagEventRuleWindow, "threshold": 100,
 				"expression": tagEventRuleValidExpr, "enabled": true,
 			}}, nil)
 			So(w.Code, ShouldEqual, http.StatusOK)
@@ -872,9 +1321,14 @@ func TestTagEventRuleDryRun(t *testing.T) {
 			So(resp.Data.Events, ShouldBeEmpty)
 		})
 
-		Convey("model 与预置数据不匹配时不触发", func() {
-			w := dryRun([]map[string]any{{
-				"model": models.TaggableModelKeyHttp2Transport, "dimension": tagEventRuleCondDimension, "item": tagEventRuleCondItem,
+		Convey("主体 model 与预置数据不匹配时不触发", func() {
+			w := dryRun(map[string]any{
+				"model":             models.TaggableModelKeyHttp2Transport,
+				"dimension":         tagEventRuleCondDimension,
+				"item":              tagEventRuleCondItem,
+				"subdivideClientID": false,
+				"subdivideUserID":   false,
+			}, []map[string]any{{
 				"name": "cond-9", "window": tagEventRuleWindow, "threshold": 1,
 				"expression": tagEventRuleValidExpr, "enabled": true,
 			}}, nil)
@@ -887,8 +1341,7 @@ func TestTagEventRuleDryRun(t *testing.T) {
 		})
 
 		Convey("携带非法表达式返回 400 与业务错误码", func() {
-			w := dryRun([]map[string]any{{
-				"model": tagEventRuleCondModel, "dimension": tagEventRuleCondDimension,
+			w := dryRun(defaultSubject, []map[string]any{{
 				"name": "cond-bad", "window": tagEventRuleWindow, "threshold": 1,
 				"expression": tagEventRuleInvalidExpr, "enabled": true,
 			}}, nil)
@@ -904,8 +1357,7 @@ func TestTagEventRuleDryRun(t *testing.T) {
 		})
 
 		Convey("规则停用时直接返回空事件列表", func() {
-			w := dryRun([]map[string]any{{
-				"model": tagEventRuleCondModel, "dimension": tagEventRuleCondDimension, "item": tagEventRuleCondItem,
+			w := dryRun(defaultSubject, []map[string]any{{
 				"name": "cond-1", "window": tagEventRuleWindow, "threshold": 3,
 				"expression": tagEventRuleValidExpr, "enabled": true,
 			}}, map[string]any{"enabled": false})
@@ -975,12 +1427,17 @@ func TestTagEventRuleSuppressWindowLifecycle(t *testing.T) {
 
 		Convey("创建时传 30m，详情返回 30m", func() {
 			w := doTagEventRuleRequest(r, http.MethodPost, "/tag-event/tag-event-rule/create", map[string]any{
-				"name":           "rule-sup-create",
-				"description":    "test rule",
-				"matchAll":       false,
-				"enabled":        true,
-				"suppressWindow": (30 * time.Minute).Nanoseconds(),
-				"conditions":     []map[string]any{tagEventRuleCondition(tagEventRuleValidExpr)},
+				"model":             tagEventRuleCondModel,
+				"dimension":         tagEventRuleCondDimension,
+				"item":              tagEventRuleCondItem,
+				"subdivideClientID": false,
+				"subdivideUserID":   false,
+				"name":              "rule-sup-create",
+				"description":       "test rule",
+				"matchAll":          false,
+				"enabled":           true,
+				"suppressWindow":    (30 * time.Minute).Nanoseconds(),
+				"conditions":        []map[string]any{tagEventRuleCondition(tagEventRuleValidExpr)},
 			})
 			So(w.Code, ShouldEqual, http.StatusOK)
 			var rule tag.TagEventRule
@@ -1025,12 +1482,17 @@ func TestTagEventRuleSuppressWindowLifecycle(t *testing.T) {
 		Convey("版本快照与回滚保持 suppressWindow 一致", func() {
 			// 创建时 suppressWindow = 30m
 			w := doTagEventRuleRequest(r, http.MethodPost, "/tag-event/tag-event-rule/create", map[string]any{
-				"name":           "rule-sup-version",
-				"description":    "test rule",
-				"matchAll":       false,
-				"enabled":        true,
-				"suppressWindow": (30 * time.Minute).Nanoseconds(),
-				"conditions":     []map[string]any{tagEventRuleCondition(tagEventRuleValidExpr)},
+				"model":             tagEventRuleCondModel,
+				"dimension":         tagEventRuleCondDimension,
+				"item":              tagEventRuleCondItem,
+				"subdivideClientID": false,
+				"subdivideUserID":   false,
+				"name":              "rule-sup-version",
+				"description":       "test rule",
+				"matchAll":          false,
+				"enabled":           true,
+				"suppressWindow":    (30 * time.Minute).Nanoseconds(),
+				"conditions":        []map[string]any{tagEventRuleCondition(tagEventRuleValidExpr)},
 			})
 			So(w.Code, ShouldEqual, http.StatusOK)
 			var rule tag.TagEventRule
@@ -1064,6 +1526,87 @@ func TestTagEventRuleSuppressWindowLifecycle(t *testing.T) {
 			So(w.Code, ShouldEqual, http.StatusOK)
 			So(db.First(&rule, rule.ID).Error, ShouldBeNil)
 			So(rule.SuppressWindow, ShouldEqual, serializer.DurationNS(30*time.Minute))
+		})
+	})
+}
+
+// TestTagEventRuleSubjectImmutable 验证主体不可变：创建后详情/更新/版本快照/回滚都不改变主体，
+// 更新入参即使携带主体字段也不生效。
+func TestTagEventRuleSubjectImmutable(t *testing.T) {
+	Convey("测试规则主体不可变", t, func() {
+		db := createTagEventRuleTestDB(t)
+		// goconvey 会为每个叶子重新执行外层 Convey 体，导致每次 new 一个未提交事务；
+		// 若不在此处及时回滚，多个叶子事务会在连接池上重叠持有行锁，引发 PostgreSQL 锁等待（单测挂死）。
+		Reset(func() {
+			So(db.Rollback().Error, ShouldBeNil)
+		})
+		rawDB := createTagEventRuleRawDB(t)
+		r := setupTagEventRuleTestRouter(db, rawDB)
+		// 创建时开启「按客户端标识细分」，关闭「按用户标识细分」
+		ruleID := createTagEventRuleWithSubject(t, db, r, "rule-subject", false, true,
+			tagEventRuleSubjectFields(tagEventRuleCondItem, true, false), []map[string]any{
+				tagEventRuleCondition(tagEventRuleValidExpr),
+			})
+		// loadRule 读取规则当前内容
+		loadRule := func() tag.TagEventRule {
+			var rule tag.TagEventRule
+			So(db.First(&rule, ruleID).Error, ShouldBeNil)
+			return rule
+		}
+
+		Convey("创建后详情返回主体取值", func() {
+			w := doTagEventRuleRequest(r, http.MethodPost, tagEventRuleIDPath("/get", ruleID), nil)
+			So(w.Code, ShouldEqual, http.StatusOK)
+			var resp struct {
+				Data *TagEventRuleDetailOut `json:"data"`
+			}
+			So(json.Unmarshal(w.Body.Bytes(), &resp), ShouldBeNil)
+			So(resp.Data.Model, ShouldEqual, tagEventRuleCondModel)
+			So(resp.Data.Dimension, ShouldEqual, tagEventRuleCondDimension)
+			So(resp.Data.Item, ShouldEqual, tagEventRuleCondItem)
+			So(resp.Data.SubdivideClientID, ShouldBeTrue)
+			So(resp.Data.SubdivideUserID, ShouldBeFalse)
+			So(resp.Data.Conditions, ShouldHaveLength, 1)
+		})
+
+		Convey("更新携带主体字段（未在契约中）不改变主体，版本快照亦不含主体", func() {
+			w := doTagEventRuleRequest(r, http.MethodPost, tagEventRuleIDPath("/update", ruleID), map[string]any{
+				"description":       "updated",
+				"matchAll":          false,
+				"enabled":           true,
+				"model":             models.TaggableModelKeyHttp2Transport,
+				"dimension":         models.DimensionFPTcpServerSig,
+				"item":              "hijack",
+				"subdivideClientID": false,
+				"subdivideUserID":   true,
+				"conditions":        []map[string]any{tagEventRuleCondition("risk")},
+			})
+			So(w.Code, ShouldEqual, http.StatusOK)
+			rule := loadRule()
+			So(rule.Model, ShouldEqual, tagEventRuleCondModel)
+			So(rule.Dimension, ShouldEqual, tagEventRuleCondDimension)
+			So(rule.Item, ShouldEqual, tagEventRuleCondItem)
+			So(rule.SubdivideClientID, ShouldBeTrue)
+			So(rule.SubdivideUserID, ShouldBeFalse)
+
+			// 版本 1 快照只含规则头与条件字段，不含主体
+			var version tag.TagEventRuleVersion
+			So(db.Where("rule_id = ? AND version = ?", ruleID, 1).First(&version).Error, ShouldBeNil)
+			So(strings.Contains(version.Conditions, `"subdivideClientID"`), ShouldBeFalse)
+
+			// 回滚到版本 1 后主体仍保持创建时取值
+			w = doTagEventRuleRequest(r, http.MethodPost, tagEventRuleIDPath("/version/1/rollback", ruleID), nil)
+			So(w.Code, ShouldEqual, http.StatusOK)
+			rule = loadRule()
+			So(rule.Model, ShouldEqual, tagEventRuleCondModel)
+			So(rule.Dimension, ShouldEqual, tagEventRuleCondDimension)
+			So(rule.Item, ShouldEqual, tagEventRuleCondItem)
+			So(rule.SubdivideClientID, ShouldBeTrue)
+			So(rule.SubdivideUserID, ShouldBeFalse)
+			var conds []*tag.TagEventCondition
+			So(db.Where("tag_event_rule_id = ?", ruleID).Order("id ASC").Find(&conds).Error, ShouldBeNil)
+			So(conds, ShouldHaveLength, 1)
+			So(conds[0].Expression, ShouldEqual, tagEventRuleValidExpr)
 		})
 	})
 }

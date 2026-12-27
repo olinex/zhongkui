@@ -17,7 +17,8 @@
 ```json
 {
   "rego": "string",
-  "model": "string"
+  "model": "string",
+  "kind": "tag"
 }
 ```
 
@@ -27,6 +28,7 @@
 | --- | --- | --- | --- | --- | --- |
 | rego | string | 是 | required,max=65536 | - | - |
 | model | models.TaggableModelKey | - | omitempty,max=255,enum=tagRuleModel | - | - |
+| kind | models.TagRuleKind | - | enum=tagRuleKind | - | tag |
 
 ## 出参
 
