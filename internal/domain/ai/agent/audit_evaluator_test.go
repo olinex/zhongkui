@@ -96,7 +96,7 @@ func TestLevels_ClassifiesByCallID(t *testing.T) {
 	if len(input) != 2 {
 		t.Fatalf("audit request carries %d messages, want system + user", len(input))
 	}
-	if input[0].Role != schema.System || input[0].Content != "test audit level system prompt" {
+	if input[0].Role != schema.System || !strings.HasPrefix(input[0].Content, "test audit level system prompt") {
 		t.Errorf("system message = %+v, want the configured audit level prompt", input[0])
 	}
 	for _, callID := range []string{"c1", "c2", "c3"} {

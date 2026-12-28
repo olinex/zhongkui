@@ -90,8 +90,17 @@ func (r *Retriever) rewriteQueries(ctx context.Context, o *RetrieveOptions, quer
 		fillRewriteTrace(trace, out)
 		return out
 	}
+	systemMessage, err := queryRewriteSystemPrompt(ctx, r.params)
+	if err != nil {
+		// 系统提示渲染失败属装配问题，按回落处理，不让检索失败
+		out.fallback = true
+		recordRewriteFallback(ctx)
+		r.warnf(ctx, "retriever: query rewrite system prompt build failed, falling back to the original query: %v", err)
+		fillRewriteTrace(trace, out)
+		return out
+	}
 	messages := []*schema.Message{
-		schema.SystemMessage(string(settings.Retrieval.QueryRewriteSystemPrompt)),
+		systemMessage,
 		schema.UserMessage(string(payload)),
 	}
 	options := []model.Option{

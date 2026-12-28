@@ -771,7 +771,7 @@ func NewRetriever(db *database.DB, embed llmaccess.Embedder, resolver llmaccess.
 NewRetriever 构造 Retriever；db/embed/params 任一为空时返回英文错误。resolver 可为 nil，此时检索跳过 LLM 重排（见 Retrieve 的说明）；logger 可为 nil（内部判空后再用）。
 
 <a name="Retriever.DryRun"></a>
-### func \(\*Retriever\) [DryRun](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L1445>)
+### func \(\*Retriever\) [DryRun](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L1446>)
 
 ```go
 func (r *Retriever) DryRun(ctx context.Context, query string, report contract.EvalReporter, languageTag string, opts ...retriever.Option) (*DryRunResult, error)
@@ -798,7 +798,7 @@ func (r *Retriever) Retrieve(ctx context.Context, query string, opts ...retrieve
 Retrieve 执行检索：可选查询改写 → 每个变体做（向量路 \+ 关键词路分别取候选 → 各路 CAR）→ 变体 内融合 → 跨变体融合 → 内容去重 → 精排开关收敛 → 相关度阈值。 路的选择由 RetrieveOptions.Paths 决定（默认取行为参数 retrieval.paths）：hybrid 两路都跑； vector / keyword 只跑单路，同样经过融合、去重、重排与阈值，口径可比；仅关键词路不调用 embedding 模型。 查询改写由 RetrieveOptions.QueryRewrite 决定（默认取行为参数 retrieval.queryRewriteEnabled）： 开启时先用 flash 档位生成至多 QueryRewriteVariants 条变体（原查询恒为第一条），任一变体执行 失败即整次检索失败，但改写环节本身的任何失败都只回落为原查询单变体。 精排由 RetrieveOptions.FineRerank 决定（默认取行为参数 retrieval.fineRerank）：关闭时直接截断； llm 用两路入选项的并集（替代固定 2×TopK 宽度）走 flash 档位 LLM 精排后取前 TopK。TopK 取 各路路内 CAR 条数的较大值（retrieval.adaptiveTopK 控制开关，上限 retrieval.maxTopK，可为 0 表示无相关切片）。档位语义： LLM 重排声明使用 flash 档位（rerankSlot），档位未绑定或解析失败时按降级处理——跳过重排、 记录 knowledge.rerank.unavailable\_total 指标并告警，直接返回融合排序前 TopK，不切换到其他 档位；检索本身始终可用。阈值语义：最终结果低于 retrieval.minRelevanceScore 的命中被丢弃， 全部被丢弃时结果集标记低置信度并记录指标，避免把噪声当作依据。
 
 <a name="Retriever.TouchUsage"></a>
-### func \(\*Retriever\) [TouchUsage](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L1515>)
+### func \(\*Retriever\) [TouchUsage](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L1516>)
 
 ```go
 func (r *Retriever) TouchUsage(ctx context.Context, ids []uint) error
@@ -807,7 +807,7 @@ func (r *Retriever) TouchUsage(ctx context.Context, ids []uint) error
 TouchUsage 递增给定知识文档的 use\_count 与 last\_used\_at；ids 为空直接返回 nil。 语义与长期记忆的 MemoryStore.TouchUsage 一致，供检索命中后回写使用统计。
 
 <a name="Searcher"></a>
-## type [Searcher](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L990-L1005>)
+## type [Searcher](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L991-L1006>)
 
 Searcher 是 tools.KnowledgeSearcher 的检索侧实现：持有检索器与本次运行的租户/文档限定， 把模型入参 query 转成一次 Retriever.Retrieve 调用，并把命中同时记入采集器与转换为 tools.KnowledgeHit 返回。
 
@@ -831,7 +831,7 @@ type Searcher struct {
 ```
 
 <a name="Searcher.Search"></a>
-### func \(\*Searcher\) [Search](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L1011>)
+### func \(\*Searcher\) [Search](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/knowledge/retriever.go#L1012>)
 
 ```go
 func (s *Searcher) Search(ctx context.Context, query string, format docconv.Format) (tools.KnowledgeSearchOutcome, error)

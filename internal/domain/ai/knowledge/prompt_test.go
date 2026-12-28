@@ -42,6 +42,14 @@ func TestPromptBuildersCarryNoTemplateResidue(t *testing.T) {
 		{"rerank", func() (*schema.Message, error) { return buildRerankPrompt(ctx, "q", candidates, 100, 3) }},
 		{"suggestions", func() (*schema.Message, error) { return buildSuggestionsPrompt(ctx, "q", ev, results, opts, 100) }},
 		{"suggestions system", func() (*schema.Message, error) { return suggestionsSystemPrompt(ctx, params, "zh-CN") }},
+		{"rerank system", func() (*schema.Message, error) { return rerankSystemPrompt(ctx, params) }},
+		{"rewrite system", func() (*schema.Message, error) { return queryRewriteSystemPrompt(ctx, params) }},
+		{"eval answer system", func() (*schema.Message, error) {
+			return evalSystemPrompt(ctx, string(params.Get().Eval.AnswerSystemPrompt), evalAnswerFewShot, "")
+		}},
+		{"eval claims system", func() (*schema.Message, error) {
+			return evalSystemPrompt(ctx, string(params.Get().Eval.ClaimsSystemPrompt), evalClaimsFewShot, evalClaimsConflictHint)
+		}},
 	}
 	for _, builder := range builders {
 		message, err := builder.build()
@@ -138,6 +146,77 @@ func TestPromptTemplates_Suggestions(t *testing.T) {
 	if !strings.Contains(message.Content, "回答：（生成失败，未产出回答）") {
 		t.Errorf("suggestions prompt missing the failure text: %q", message.Content)
 	}
+}
+
+// TestSystemPromptsCarryOptimizationSections 校验各环节系统提示都带上了示例段与输出前自检段，
+// 且重排与判定环节另有冲突处理段：这些段落由代码侧固定维护，缺失即说明模板被改坏。
+func TestSystemPromptsCarryOptimizationSections(t *testing.T) {
+	ctx := context.Background()
+	params := aitest.Params(t, nil)
+	cases := []struct {
+		// name 环节名
+		name string
+		// build 构造系统提示
+		build func() (string, error)
+		// wants 必须出现的固定段落
+		wants []string
+	}{
+		{
+			name:  "rerank",
+			build: func() (string, error) { return systemText(rerankSystemPrompt(ctx, params)) },
+			wants: []string{rerankFewShot, rerankConflictHint, rerankSelfCheckHint},
+		},
+		{
+			name:  "query rewrite",
+			build: func() (string, error) { return systemText(queryRewriteSystemPrompt(ctx, params)) },
+			wants: []string{queryRewriteFewShot, queryRewriteSelfCheckHint},
+		},
+		{
+			name: "chunk relevance",
+			build: func() (string, error) {
+				return systemText(evalSystemPrompt(ctx, string(params.Get().Eval.ChunkRelevanceSystemPrompt), evalChunkRelevanceFewShot, evalChunkRelevanceConflictHint))
+			},
+			wants: []string{evalChunkRelevanceFewShot, evalChunkRelevanceConflictHint, evalSelfCheckHint},
+		},
+		{
+			name: "claims",
+			build: func() (string, error) {
+				return systemText(evalSystemPrompt(ctx, string(params.Get().Eval.ClaimsSystemPrompt), evalClaimsFewShot, evalClaimsConflictHint))
+			},
+			wants: []string{evalClaimsFewShot, evalClaimsConflictHint, evalSelfCheckHint},
+		},
+		{
+			name: "reverse questions",
+			build: func() (string, error) {
+				return systemText(evalSystemPrompt(ctx, string(params.Get().Eval.ReverseQuestionsSystemPrompt), evalReverseQuestionsFewShot, ""))
+			},
+			wants: []string{evalReverseQuestionsFewShot, evalSelfCheckHint},
+		},
+		{
+			name:  "suggestions",
+			build: func() (string, error) { return systemText(suggestionsSystemPrompt(ctx, params, "zh-CN")) },
+			wants: []string{suggestionsFewShot, suggestionsSelfCheckHint, "zh-CN"},
+		},
+	}
+	for _, c := range cases {
+		content, err := c.build()
+		if err != nil {
+			t.Fatalf("%s system prompt error = %v", c.name, err)
+		}
+		for _, want := range c.wants {
+			if !strings.Contains(content, want) {
+				t.Errorf("%s system prompt misses the fixed section %q", c.name, want)
+			}
+		}
+	}
+}
+
+// systemText 取出系统消息正文，便于断言固定段落。
+func systemText(message *schema.Message, err error) (string, error) {
+	if err != nil {
+		return "", err
+	}
+	return message.Content, nil
 }
 
 // TestPromptTemplates_Rerank 校验重排提示词模板：查询与候选块均按序号注入。

@@ -370,16 +370,19 @@ func evalStagePrompts(params *config.Params) map[string]contract.EvalStage {
 	}
 }
 
-// stageOf 从请求消息的 system prompt 识别阶段；未命中时返回错误，避免测试静默错配。
+// stageOf 从请求消息的 system prompt 识别阶段；未命中时返回错误，避免测试静默错配。系统提示由
+// 可编辑正文与代码侧固定段落拼成，故按前缀识别。
 func stageOf(prompts map[string]contract.EvalStage, messages []*schema.Message) (contract.EvalStage, error) {
 	if len(messages) == 0 {
 		return "", errors.New("stage chat: empty messages")
 	}
-	stage, ok := prompts[messages[0].Content]
-	if !ok {
-		return "", errors.Newf("stage chat: unknown system prompt %q", messages[0].Content)
+	content := messages[0].Content
+	for prompt, stage := range prompts {
+		if strings.HasPrefix(content, prompt) {
+			return stage, nil
+		}
 	}
-	return stage, nil
+	return "", errors.Newf("stage chat: unknown system prompt %q", content)
 }
 
 // stageGen 构造按阶段取响应的非流式替身；responses 只读，可被并行阶段并发访问。

@@ -759,10 +759,11 @@ func (r *Retriever) rerank(ctx context.Context, chat llmaccess.ChatGenerator, qu
 	if err != nil {
 		return nil, nil, errors.WithStack(err)
 	}
-	messages := []*schema.Message{
-		schema.SystemMessage(string(settings.Retrieval.RerankSystemPrompt)),
-		userMessage,
+	systemMessage, err := rerankSystemPrompt(ctx, r.params)
+	if err != nil {
+		return nil, nil, errors.WithStack(err)
 	}
+	messages := []*schema.Message{systemMessage, userMessage}
 	// 重排使用低温度（参数 retrieval.rerankTemperature）使排序结果更确定，并按候选条数设定回复
 	// 上限；关闭思考——重排只需序号数组与冲突对象，推理文本会显著抬高成本与延迟
 	options := []model.Option{

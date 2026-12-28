@@ -11,6 +11,7 @@ import (
 
 	"github.com/cloudwego/eino/schema"
 
+	"zhongkuisec.com/zhongkui/internal/domain/ai/config"
 	"zhongkuisec.com/zhongkui/internal/domain/ai/contract"
 	"zhongkuisec.com/zhongkui/internal/models/ai"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
@@ -31,6 +32,60 @@ const memorySummaryPromptTemplate = `既有摘要：
 需并入摘要的新消息：
 {{range .Messages}}{{.Role}}: {{.Content}}
 {{end}}`
+
+// summarySystemPromptTemplate 是滚动摘要系统提示的组装模板：管理员可编辑正文在前，代码侧的
+// 输出格式控制段追加在后。
+const summarySystemPromptTemplate = `{{.Base}}
+
+## 输出格式
+- 只输出更新后的摘要正文，不加「摘要：」这类前缀，不加引号，不使用标题或代码块。
+- 单段连续文本即可；需要分点时用短横线列表，每条一句。
+- 不解释处理过程，不复述被折叠的原文，不输出未在对话中出现的事实。`
+
+// topicSystemPromptTemplate 是会话主题系统提示的组装模板：管理员可编辑正文在前，代码侧的
+// 输出格式控制段追加在后。
+const topicSystemPromptTemplate = `{{.Base}}
+
+## 输出格式
+- 只输出一行标题文本，不加引号、前缀与行尾标点，不换行，不使用代码块。
+- 标题须具体并忠于首个提问的事实，不要泛化成「一次对话」这类空泛表述。`
+
+// extractSystemPromptTemplate 是记忆抽取系统提示的组装模板：管理员可编辑正文在前，代码侧的
+// 示例段、冲突处理段与输出前自检段追加在后。
+const extractSystemPromptTemplate = `{{.Base}}
+
+## 示例
+{{.FewShot}}
+
+{{.ConflictHint}}
+
+{{.SelfCheck}}`
+
+// extractFewShot 是记忆抽取的示例段：同时示意有记忆与无记忆两种输出形态。
+const extractFewShot = `示例：
+{"memories":[{"kind":"preference","title":"输出语言","content":"用户要求所有回答使用中文"},{"kind":"decision","title":"标签方案","content":"该租户决定先按端口维度建标签规则再补协议维度"}]}
+无值得记忆的内容时：
+{"memories":[]}`
+
+// extractConflictHint 是记忆抽取的冲突处理段：矛盾事实只保留较新陈述，避免写入自相矛盾的记忆。
+const extractConflictHint = `冲突处理：
+- 对话中前后事实互相矛盾时，保留较新的陈述，并在正文中注明此前存在不同说法；
+- 不要把互相矛盾的两种说法各写一条记忆，避免后续检索到自相矛盾的内容。`
+
+// extractSelfCheckHint 是记忆抽取的输出前自检段。
+const extractSelfCheckHint = `输出前自检（任一项不满足则先修正再输出）：
+- 是否为唯一一个 JSON 对象，且只含 memories 字段；
+- 每条 kind 是否只取 fact、preference、decision、artifact 之一；
+- 每条 content 是否自包含、脱离原对话也能被理解；
+- 是否没有解释文字、代码围栏或思考过程。`
+
+// extractRetryPromptTemplate 是记忆抽取结果不合法时回传给模型的重试消息模板：附上本次原始校验
+// 错误与字段契约，要求重新输出完整 JSON，而不是由代码修补模型输出。
+const extractRetryPromptTemplate = `上一条记忆抽取结果不合法：{{.Cause}}
+请重新输出完整的 JSON（形如 {"memories":[{"kind":"fact","title":"...","content":"..."}]}），不要解释：
+- 每条必须包含非空 content，kind 只取 fact、preference、decision、artifact 之一；
+- 事实、偏好、决定与成果各自成条，不要合并成一条泛泛的总结；
+- 没有值得记忆的内容时输出 {"memories":[]}。`
 
 // promptMessage 是提示词模板中的单条消息数据。
 type promptMessage struct {
@@ -64,6 +119,45 @@ func renderUserMessage(ctx context.Context, tpl string, vars map[string]any) (*s
 		return nil, errors.WithStack(err)
 	}
 	return messages[0], nil
+}
+
+// renderSystemMessage 按 GoTemplate 渲染单条 system 消息。
+func renderSystemMessage(ctx context.Context, tpl string, vars map[string]any) (*schema.Message, error) {
+	messages, err := schema.SystemMessage(tpl).Format(ctx, vars, schema.GoTemplate)
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	return messages[0], nil
+}
+
+// summarySystemPrompt 渲染滚动摘要的系统提示：管理员可编辑正文 + 输出格式控制段。
+func summarySystemPrompt(ctx context.Context, params *config.Params) (*schema.Message, error) {
+	return renderSystemMessage(ctx, summarySystemPromptTemplate, map[string]any{
+		"Base": string(params.Get().Memory.SummarySystemPrompt),
+	})
+}
+
+// topicSystemPrompt 渲染会话主题的系统提示：管理员可编辑正文 + 输出格式控制段。
+func topicSystemPrompt(ctx context.Context, params *config.Params) (*schema.Message, error) {
+	return renderSystemMessage(ctx, topicSystemPromptTemplate, map[string]any{
+		"Base": string(params.Get().Session.TopicSystemPrompt),
+	})
+}
+
+// extractSystemPrompt 渲染记忆抽取的系统提示：管理员可编辑正文 + 示例段 + 冲突处理段 +
+// 输出前自检段。
+func extractSystemPrompt(ctx context.Context, params *config.Params) (*schema.Message, error) {
+	return renderSystemMessage(ctx, extractSystemPromptTemplate, map[string]any{
+		"Base":         string(params.Get().Memory.ExtractSystemPrompt),
+		"FewShot":      extractFewShot,
+		"ConflictHint": extractConflictHint,
+		"SelfCheck":    extractSelfCheckHint,
+	})
+}
+
+// buildExtractRetryPrompt 构造记忆抽取的重试消息：附上本次校验错误，要求重新输出完整 JSON。
+func buildExtractRetryPrompt(ctx context.Context, cause string) (*schema.Message, error) {
+	return renderUserMessage(ctx, extractRetryPromptTemplate, map[string]any{"Cause": cause})
 }
 
 // promptMessages 把持久化消息转换为提示词模板数据：跳过 nil，正文去首尾空白后按字节截断。

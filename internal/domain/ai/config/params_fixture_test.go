@@ -125,9 +125,9 @@ func agentParamsSection(t *testing.T, raw string) string {
 		t.Fatalf("%s has no INSERT INTO agent_params section", fixturePath)
 	}
 	rest := raw[start:]
-	end := strings.Index(rest, "ON CONFLICT (key) DO NOTHING")
+	end := strings.Index(rest, "ON CONFLICT (key) DO UPDATE")
 	if end < 0 {
-		t.Fatalf("%s: the agent_params INSERT has no ON CONFLICT (key) DO NOTHING clause", fixturePath)
+		t.Fatalf("%s: the agent_params INSERT has no ON CONFLICT (key) DO UPDATE clause", fixturePath)
 	}
 	return rest[:end]
 }

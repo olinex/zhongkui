@@ -131,6 +131,10 @@ type Sessions interface {
 	UpdateSummaryAndCheckpoint(ctx context.Context, session *ai.AgentSession, summary string, uptoSeq uint, reason string, metrics contract.CompactionMetrics) error
 }
 
+// memoryExtractMaxAttempts 是记忆抽取的最大尝试次数：首次失败后回传校验错误重写一次，仍失败即
+// 放弃本次抽取（压缩路径只告警，绝不影响摘要结果）。
+const memoryExtractMaxAttempts = 2
+
 // extract 从被摘要的消息中抽取长期记忆并落库：用 flash 档位生成结果、容错解析 JSON，逐条经
 // Store.Write 落库（归属取自会话）。返回成功条数与非致命告警；任何失败都不返回错误，
 // 以告警形式由 Compact 汇总，从而绝不影响摘要结果。
@@ -143,20 +147,33 @@ func (m *Service) extract(ctx context.Context, session *ai.AgentSession, msgs []
 	if err != nil {
 		return 0, []string{"memory: build extraction prompt failed: " + err.Error()}
 	}
-	messages := []*schema.Message{
-		schema.SystemMessage(string(m.params.Get().Memory.ExtractSystemPrompt)),
-		userMessage,
-	}
-	resp, err := chat.Generate(ctx, messages, llm.NoThinkingOptions(chat)...)
+	systemMessage, err := extractSystemPrompt(ctx, m.params)
 	if err != nil {
-		return 0, []string{"memory: extraction model call failed: " + err.Error()}
+		return 0, []string{"memory: build extraction system prompt failed: " + err.Error()}
 	}
-	if resp == nil {
-		return 0, []string{"memory: extraction model returned no response"}
-	}
-	items, err := ParseExtractedMemories(resp.Content, m.params.Get().Memory.ExtractMaxItems)
-	if err != nil {
-		return 0, []string{"memory: cannot parse the extraction response: " + err.Error()}
+	messages := []*schema.Message{systemMessage, userMessage}
+	var items []ExtractedMemory
+	for attempt := 0; attempt < memoryExtractMaxAttempts; attempt++ {
+		resp, callErr := chat.Generate(ctx, messages, llm.NoThinkingOptions(chat)...)
+		if callErr != nil {
+			return 0, []string{"memory: extraction model call failed: " + callErr.Error()}
+		}
+		if resp == nil {
+			return 0, []string{"memory: extraction model returned no response"}
+		}
+		items, err = ParseExtractedMemories(resp.Content, m.params.Get().Memory.ExtractMaxItems)
+		if err == nil {
+			break
+		}
+		// 解析失败：把具体校验错误回传给模型要求重写，不在本地修补输出。
+		if attempt == memoryExtractMaxAttempts-1 {
+			return 0, []string{"memory: cannot parse the extraction response: " + err.Error()}
+		}
+		retry, renderErr := buildExtractRetryPrompt(ctx, err.Error())
+		if renderErr != nil {
+			return 0, []string{"memory: build extraction retry prompt failed: " + renderErr.Error()}
+		}
+		messages = append(messages, schema.AssistantMessage(resp.Content, nil), retry)
 	}
 	agentKind := session.AgentKind
 	count := 0
@@ -215,10 +232,11 @@ func (m *Service) SummarizeStream(ctx context.Context, session *ai.AgentSession,
 	if err != nil {
 		return "", 0, nil, errors.WithStack(err)
 	}
-	messages := []*schema.Message{
-		schema.SystemMessage(string(settings.Memory.SummarySystemPrompt)),
-		userMessage,
+	systemMessage, err := summarySystemPrompt(ctx, m.params)
+	if err != nil {
+		return "", 0, nil, errors.WithStack(err)
 	}
+	messages := []*schema.Message{systemMessage, userMessage}
 	var content string
 	var usage *schema.TokenUsage
 	if onDelta == nil {
@@ -267,8 +285,13 @@ func (m *Service) GenerateTopic(ctx context.Context, query string) string {
 		m.warnf(ctx, "memory: session topic generation skipped, using the query as the topic: %v", err)
 		return fallback
 	}
+	systemMessage, err := topicSystemPrompt(ctx, m.params)
+	if err != nil {
+		m.warnf(ctx, "memory: session topic system prompt build failed, using the query as the topic: %v", err)
+		return fallback
+	}
 	messages := []*schema.Message{
-		schema.SystemMessage(string(m.params.Get().Session.TopicSystemPrompt)),
+		systemMessage,
 		schema.UserMessage(query),
 	}
 	resp, err := chat.Generate(ctx, messages, llm.NoThinkingOptions(chat)...)

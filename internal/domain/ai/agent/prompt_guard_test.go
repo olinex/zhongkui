@@ -113,6 +113,52 @@ func TestFixturePromptsCarryNoProtocolTokens(t *testing.T) {
 	}
 }
 
+// TestAgentPromptsCarryOptimizationSections 校验主对话、审核分级与下一步推荐的系统提示都带上了
+// 输出格式控制、冲突处理、示例与输出前自检段：这些段落由代码侧固定维护，缺失即说明模板被改坏。
+func TestAgentPromptsCarryOptimizationSections(t *testing.T) {
+	params := mustParams(t, nil)
+	for _, kind := range []models.AgentKind{models.AgentKindGeneral, models.AgentKindRego} {
+		rc := RunContext[*schema.Message]{
+			Request: Request{Query: "如何排查这条告警？", AgentKind: kind, SessionID: 1},
+		}
+		messages, err := buildModelInput[*schema.Message](t.Context(), params, rc)
+		if err != nil {
+			t.Fatalf("buildModelInput(%s) error = %v", kind, err)
+		}
+		joined := joinMessageContents(messages)
+		for _, want := range []string{"## 输出格式", "## 冲突处理", "## 示例", "## 输出前自检"} {
+			if !strings.Contains(joined, want) {
+				t.Errorf("system prompt of %s misses the fixed section %q", kind, want)
+			}
+		}
+		wantContract := outputContractForAgentKind(kind)
+		if !strings.Contains(joined, wantContract) {
+			t.Errorf("system prompt of %s misses the output contract of its kind", kind)
+		}
+	}
+
+	auditor := newAuditor(auditorDeps{Params: params})
+	auditMessage, err := auditor.buildSystemPrompt(t.Context())
+	if err != nil {
+		t.Fatalf("auditor.buildSystemPrompt() error = %v", err)
+	}
+	for _, want := range []string{auditFewShot, auditSelfCheckHint} {
+		if !strings.Contains(auditMessage.Content, want) {
+			t.Errorf("audit system prompt misses the fixed section %q", want)
+		}
+	}
+
+	nextStepsMessage, err := buildNextStepsSystemPrompt(t.Context(), params)
+	if err != nil {
+		t.Fatalf("buildNextStepsSystemPrompt() error = %v", err)
+	}
+	for _, want := range []string{nextStepsFieldsHint, nextStepsFewShot, nextStepsSelfCheckHint} {
+		if !strings.Contains(nextStepsMessage.Content, want) {
+			t.Errorf("next steps system prompt misses the fixed section %q", want)
+		}
+	}
+}
+
 // assertNoTemplateResidue 校验消息内容不含未注入变量痕迹或残留模板语法。
 func assertNoTemplateResidue(t *testing.T, messages []*schema.Message) {
 	t.Helper()

@@ -56,10 +56,11 @@ func generateAnswer(ctx context.Context, params *config.Params, chat llmaccess.C
 	if err != nil {
 		return "", contract.CallMeta{Stage: contract.EvalStageAnswer}, errors.WithStack(err)
 	}
-	messages := []*schema.Message{
-		schema.SystemMessage(string(params.Get().Eval.AnswerSystemPrompt)),
-		userMessage,
+	systemMessage, err := evalSystemPrompt(ctx, string(params.Get().Eval.AnswerSystemPrompt), evalAnswerFewShot, "")
+	if err != nil {
+		return "", contract.CallMeta{Stage: contract.EvalStageAnswer}, errors.WithStack(err)
 	}
+	messages := []*schema.Message{systemMessage, userMessage}
 	content, meta, err := streamChat(ctx, chat, contract.EvalStageAnswer, messages, report)
 	if err != nil {
 		return "", meta, errors.WithStack(err)
@@ -81,10 +82,11 @@ func judgeChunkRelevance(ctx context.Context, params *config.Params, chat llmacc
 	if err != nil {
 		return nil, contract.CallMeta{Stage: contract.EvalStageChunkRelevance}, errors.WithStack(err)
 	}
-	messages := []*schema.Message{
-		schema.SystemMessage(string(params.Get().Eval.ChunkRelevanceSystemPrompt)),
-		userMessage,
+	systemMessage, err := evalSystemPrompt(ctx, string(params.Get().Eval.ChunkRelevanceSystemPrompt), evalChunkRelevanceFewShot, evalChunkRelevanceConflictHint)
+	if err != nil {
+		return nil, contract.CallMeta{Stage: contract.EvalStageChunkRelevance}, errors.WithStack(err)
 	}
+	messages := []*schema.Message{systemMessage, userMessage}
 	content, meta, err := streamChat(ctx, chat, contract.EvalStageChunkRelevance, messages, report)
 	if err != nil {
 		return nil, meta, errors.WithStack(err)
@@ -123,10 +125,11 @@ func judgeClaims(ctx context.Context, params *config.Params, chat llmaccess.Chat
 	if err != nil {
 		return nil, contract.CallMeta{Stage: contract.EvalStageClaims}, errors.WithStack(err)
 	}
-	messages := []*schema.Message{
-		schema.SystemMessage(string(params.Get().Eval.ClaimsSystemPrompt)),
-		userMessage,
+	systemMessage, err := evalSystemPrompt(ctx, string(params.Get().Eval.ClaimsSystemPrompt), evalClaimsFewShot, evalClaimsConflictHint)
+	if err != nil {
+		return nil, contract.CallMeta{Stage: contract.EvalStageClaims}, errors.WithStack(err)
 	}
+	messages := []*schema.Message{systemMessage, userMessage}
 	content, meta, err := streamChat(ctx, chat, contract.EvalStageClaims, messages, report)
 	if err != nil {
 		return nil, meta, errors.WithStack(err)
@@ -164,10 +167,11 @@ func judgeReverseQuestions(ctx context.Context, params *config.Params, chat llma
 	if err != nil {
 		return nil, contract.CallMeta{Stage: contract.EvalStageReverseQuestions}, errors.WithStack(err)
 	}
-	messages := []*schema.Message{
-		schema.SystemMessage(string(params.Get().Eval.ReverseQuestionsSystemPrompt)),
-		userMessage,
+	systemMessage, err := evalSystemPrompt(ctx, string(params.Get().Eval.ReverseQuestionsSystemPrompt), evalReverseQuestionsFewShot, "")
+	if err != nil {
+		return nil, contract.CallMeta{Stage: contract.EvalStageReverseQuestions}, errors.WithStack(err)
 	}
+	messages := []*schema.Message{systemMessage, userMessage}
 	content, meta, err := streamChat(ctx, chat, contract.EvalStageReverseQuestions, messages, report)
 	if err != nil {
 		return nil, meta, errors.WithStack(err)

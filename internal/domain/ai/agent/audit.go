@@ -30,6 +30,30 @@ const auditUserPromptTemplate = `待评估的工具调用：
 {{end}}  arguments: {{.Arguments}}
 {{end}}`
 
+// auditSystemPromptTemplate 是重要级评估的系统提示组装模板：管理员可编辑的判定口径在前，代码侧的
+// 示例段与输出前自检段追加在后——库内正文不再重复示例与自检项。
+const auditSystemPromptTemplate = `{{.Base}}
+
+## 示例
+{{.FewShot}}
+
+{{.SelfCheck}}`
+
+// auditFewShot 是审核分级的示例段：四档各一例，并保留 callID 与输出信封的对应关系，使模型看到
+// 「一档一条、按 callID 对齐」的输出形态。
+const auditFewShot = `- 删除既有标签：必须审核（不可逆的破坏性副作用）。
+- 新建标签或数据源：建议审核（会改变数据但可撤销）。
+- 查询数据源列表、统计流量：可自动审核（只读且结果依赖可变业务数据）。
+- 读取平台静态枚举字典、健康检查：无需审核（只读且不依赖业务数据）。
+对应输出：{"levels":[{"callID":"a","level":"must"},{"callID":"b","level":"suggest"},{"callID":"c","level":"auto"},{"callID":"d","level":"none"}]}`
+
+// auditSelfCheckHint 是审核分级的输出前自检段：自检是提示词内动作，不追加模型调用。
+const auditSelfCheckHint = `输出前自检（任一项不满足则先修正再输出）：
+- 是否为唯一一个 JSON 对象，且首个字符是 {、末个字符是 }；
+- levels 是否覆盖全部待评估调用，callID 是否原样复制、不重复、不新增；
+- level 是否只取 must、suggest、auto、none 之一；
+- 是否没有任何解释文字、Markdown 代码围栏或思考过程。`
+
 // auditorDeps 是审核评估器的装配依赖。
 type auditorDeps struct {
 	// Chats 按档位解析对话模型（可空：为空时全部调用回落 must）
@@ -93,10 +117,12 @@ func (e *auditor) Levels(ctx context.Context, calls []contract.PendingCall) []co
 		e.warnf(ctx, "agent: audit level prompt build failed, falling back to must for all calls: %v", err)
 		return levels
 	}
-	messages := []*schema.Message{
-		schema.SystemMessage(string(e.params.Get().Agent.AuditLevelSystemPrompt)),
-		userMessage,
+	systemMessage, err := e.buildSystemPrompt(ctx)
+	if err != nil {
+		e.warnf(ctx, "agent: audit level system prompt build failed, falling back to must for all calls: %v", err)
+		return levels
 	}
+	messages := []*schema.Message{systemMessage, userMessage}
 	resp, err := chat.Generate(ctx, messages, llm.NoThinkingOptions(chat)...)
 	if err != nil {
 		e.warnf(ctx, "agent: audit level evaluation failed, falling back to must for all calls: %v", err)
@@ -237,6 +263,16 @@ func (e *auditor) buildPrompt(ctx context.Context, calls []contract.PendingCall)
 		return nil, errors.WithStack(err)
 	}
 	return messages[0], nil
+}
+
+// buildSystemPrompt 组装审核分级的系统提示：管理员可编辑的判定口径在前，代码侧的示例段与
+// 输出前自检段追加在后。
+func (e *auditor) buildSystemPrompt(ctx context.Context) (*schema.Message, error) {
+	return renderTemplateMessage[*schema.Message](ctx, true, auditSystemPromptTemplate, map[string]any{
+		"Base":      strings.TrimSpace(string(e.params.Get().Agent.AuditLevelSystemPrompt)),
+		"FewShot":   auditFewShot,
+		"SelfCheck": auditSelfCheckHint,
+	})
 }
 
 // auditPromptCall 是模板中的单条待评估调用数据。

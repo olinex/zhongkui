@@ -19,10 +19,126 @@ import (
 // JSON 花括号也不会被误当作模板语法。
 
 // suggestionsSystemPromptTemplate 是改进建议阶段系统提示词的组装模板：管理员可编辑的提示词
-// 正文作为数据注入，语言约束只在请求带有语言标签时追加，避免管理员编辑提示词时丢失该约束。
-const suggestionsSystemPromptTemplate = `{{.Base}}{{if .LanguageTag}}
+// 正文作为数据注入，代码侧的示例段与输出前自检段追加在后；语言约束只在请求带有语言标签时追加，
+// 避免管理员编辑提示词时丢失该约束。
+const suggestionsSystemPromptTemplate = `{{.Base}}
+
+## 示例
+{{.FewShot}}
+
+{{.SelfCheck}}{{if .LanguageTag}}
 
 请用 BCP-47 语言标签 "{{.LanguageTag}}" 指定的语言书写每一条 "detail"；JSON 键与类别标识保持英文。{{end}}`
+
+// suggestionsFewShot 是改进建议的示例段：同时示意「有建议」与「本次运行健康」两种输出形态。
+const suggestionsFewShot = `示例一（有建议）：
+{"suggestions":[{"category":"coverage","detail":"知识库缺少该接口的字段说明文档，需补充后重新索引"},{"category":"ranking","detail":"相关分块排在末尾，需下调候选数或调整融合权重"}]}
+示例二（本次运行健康）：
+{"suggestions":[]}`
+
+// suggestionsSelfCheckHint 是改进建议的输出前自检段。
+const suggestionsSelfCheckHint = `输出前自检（任一项不满足则先修正再输出）：
+- 是否为唯一一个 JSON 对象，且只含 suggestions 字段；
+- 每条 category 是否只取 coverage、ranking、generation、context、other 之一；
+- 是否按重要性降序排列，条数不超过本次请求给出的建议条数上限；
+- 是否没有解释文字、代码围栏或思考过程。`
+
+// rerankSystemPromptTemplate 是重排系统提示的组装模板：可编辑正文在前，代码侧的示例段、
+// 冲突处理段与输出前自检段追加在后。
+const rerankSystemPromptTemplate = `{{.Base}}
+
+## 示例
+{{.FewShot}}
+
+{{.ConflictHint}}
+
+{{.SelfCheck}}`
+
+// rerankFewShot 是重排的示例段：分别示意无冲突与存在冲突两种输出形态。
+const rerankFewShot = `示例一（无冲突）：
+{"order":[1,2,0],"conflicts":[]}
+示例二（前 K 条内存在冲突）：
+{"order":[0,2,1],"conflicts":[{"indices":[0,2],"reason":"两块对同一参数的默认值给出不同数值"}]}`
+
+// rerankConflictHint 是重排的冲突处理段：定义冲突、限定登记范围并要求如实报告。
+const rerankConflictHint = `冲突处理：
+- 冲突指同一问题在数值、结论、版本适用区间、策略配置或有效时间上互相矛盾；互补信息、详略差异与同义表述不算冲突。
+- 仅当双方都进入最终选取条数内时登记冲突，每条冲突给出双方候选序号与一句话分歧点。
+- 没有冲突时输出空数组；既不要为凑数报告冲突，也不要隐瞒真实冲突。`
+
+// rerankSelfCheckHint 是重排的输出前自检段。
+const rerankSelfCheckHint = `输出前自检（任一项不满足则先修正再输出）：
+- 是否为唯一一个 JSON 对象，首个字符是 {、末个字符是 }；
+- order 是否覆盖全部候选序号，无遗漏、无重复；
+- conflicts 的 indices 是否都落在 order 的前 K 条内，reason 是否不超过本次请求给出的长度上限；
+- 是否没有解释文字、代码围栏或思考过程。`
+
+// queryRewriteSystemPromptTemplate 是查询改写系统提示的组装模板：可编辑正文在前，代码侧的
+// 示例段与输出前自检段追加在后。
+const queryRewriteSystemPromptTemplate = `{{.Base}}
+
+## 示例
+{{.FewShot}}
+
+{{.SelfCheck}}`
+
+// queryRewriteFewShot 是查询改写的示例段：示意「多变体」与「无可用变体」两种输出形态。
+const queryRewriteFewShot = `示例（maxVariants 为 2）：
+["标签规则 匹配字段", "tag rule matching fields"]
+无可用变体时：
+[]`
+
+// queryRewriteSelfCheckHint 是查询改写的输出前自检段。
+const queryRewriteSelfCheckHint = `输出前自检（任一项不满足则先修正再输出）：
+- 是否为唯一一个 JSON 字符串数组，首个字符是 [、末个字符是 ]；
+- 条数是否不超过 maxVariants，且没有与原查询完全相同的变体；
+- 每个变体是否都能独立检索，并保留原查询的核心意图与专有名词；
+- 是否没有解释文字、代码围栏或思考过程。`
+
+// evalSystemPromptTemplate 是评估链路的系统提示组装模板：可编辑正文在前，示例段、冲突处理段与
+// 输出前自检段按环节是否有内容决定是否追加。
+const evalSystemPromptTemplate = `{{.Base}}{{if .FewShot}}
+
+## 示例
+{{.FewShot}}{{end}}{{if .ConflictHint}}
+
+{{.ConflictHint}}{{end}}{{if .SelfCheck}}
+
+{{.SelfCheck}}{{end}}`
+
+// evalAnswerFewShot 是回答生成的示例段：示意上下文不含答案时的输出形态。
+const evalAnswerFewShot = `示例（上下文不含答案）：
+{"answer":"上下文分块中未找到相关内容，无法回答该问题。"}`
+
+// evalChunkRelevanceFewShot 是分块相关性判定的示例段。
+const evalChunkRelevanceFewShot = `示例：
+{"judgments":[{"index":0,"relevant":true,"score":0.9,"reason":"直接回答了查询的核心问题"},{"index":1,"relevant":false,"score":0.1,"reason":"只出现查询中的关键词但未回答问题"}]}`
+
+// evalChunkRelevanceConflictHint 是分块相关性判定的冲突处理段：冲突不影响相关性判定本身。
+const evalChunkRelevanceConflictHint = `冲突处理：
+- 多个分块互相矛盾时，各自按「是否与查询相关」独立判定，不因存在冲突而降低相关度；
+- 冲突本身写进该分块的 reason，说明与哪个序号的分块在哪一点上矛盾；
+- 都相关但结论相反时，不得只把其中一方判为相关。`
+
+// evalClaimsFewShot 是声明核验的示例段。
+const evalClaimsFewShot = `示例：
+{"claims":[{"statement":"该接口支持批量删除","supported":true,"chunkIndexes":[0,2]},{"statement":"默认超时为一分钟","supported":false,"chunkIndexes":[]}]}`
+
+// evalClaimsConflictHint 是声明核验的冲突处理段：存在否定来源时不得判为被支持。
+const evalClaimsConflictHint = `冲突处理：
+- 分块之间存在相反表述时，声明只有在不存在否定来源时才判为被支持；
+- 存在否定来源时 supported 取 false，chunkIndexes 只列支持方分块，并在核验说明中指出存在相反来源。`
+
+// evalReverseQuestionsFewShot 是反推问题的示例段。
+const evalReverseQuestionsFewShot = `示例：
+{"questions":["如何查看某个数据源的采集状态？","采集数据缺失时应先排查哪些环节？"]}`
+
+// evalSelfCheckHint 是评估链路的输出前自检段。
+const evalSelfCheckHint = `输出前自检（任一项不满足则先修正再输出）：
+- 是否为唯一一个 JSON 对象，首个字符是 {、末个字符是 }；
+- 引用的分块序号是否都在输入清单范围内，且已覆盖全部待评判分块；
+- 枚举字段是否落在约定取值空间内，布尔与数值字段是否用原生类型而非字符串；
+- 是否没有解释文字、代码围栏或思考过程。`
 
 // suggestionsPromptTemplate 是改进建议请求的用户消息模板：查询、生效参数、回答、指标、
 // 分块清单与降级警告均由变量注入，回答缺失时在模板内切换到「生成失败」文案。
@@ -101,13 +217,50 @@ type promptChunk struct {
 }
 
 // suggestionsSystemPrompt 渲染改进建议阶段的系统提示词：以管理员可编辑的
-// eval.suggestionsSystemPrompt 出厂值为主体，按模板追加以请求语言输出建议正文的指令。语言指令
-// 由代码侧注入而不是写进提示词，避免管理员编辑提示词时丢失语言约束。
+// eval.suggestionsSystemPrompt 出厂值为主体，按模板追加代码侧的示例段、输出前自检段，以及以请求
+// 语言输出建议正文的指令。语言指令由代码侧注入而不是写进提示词，避免管理员编辑提示词时丢失语言约束。
 func suggestionsSystemPrompt(ctx context.Context, params *config.Params, languageTag string) (*schema.Message, error) {
-	messages, err := schema.SystemMessage(suggestionsSystemPromptTemplate).Format(ctx, map[string]any{
+	return renderSystemPrompt(ctx, suggestionsSystemPromptTemplate, map[string]any{
 		"Base":        string(params.Get().Eval.SuggestionsSystemPrompt),
+		"FewShot":     suggestionsFewShot,
+		"SelfCheck":   suggestionsSelfCheckHint,
 		"LanguageTag": strings.TrimSpace(languageTag),
-	}, schema.GoTemplate)
+	})
+}
+
+// rerankSystemPrompt 渲染重排的系统提示词：可编辑正文 + 示例段 + 冲突处理段 + 输出前自检段。
+func rerankSystemPrompt(ctx context.Context, params *config.Params) (*schema.Message, error) {
+	return renderSystemPrompt(ctx, rerankSystemPromptTemplate, map[string]any{
+		"Base":         string(params.Get().Retrieval.RerankSystemPrompt),
+		"FewShot":      rerankFewShot,
+		"ConflictHint": rerankConflictHint,
+		"SelfCheck":    rerankSelfCheckHint,
+	})
+}
+
+// queryRewriteSystemPrompt 渲染查询改写的系统提示词：可编辑正文 + 示例段 + 输出前自检段。
+func queryRewriteSystemPrompt(ctx context.Context, params *config.Params) (*schema.Message, error) {
+	return renderSystemPrompt(ctx, queryRewriteSystemPromptTemplate, map[string]any{
+		"Base":      string(params.Get().Retrieval.QueryRewriteSystemPrompt),
+		"FewShot":   queryRewriteFewShot,
+		"SelfCheck": queryRewriteSelfCheckHint,
+	})
+}
+
+// evalSystemPrompt 渲染评估链路的系统提示词：可编辑正文在前，示例段、冲突处理段与输出前自检段
+// 按环节传入（空串表示该环节不需要该段）。
+func evalSystemPrompt(ctx context.Context, base, fewShot, conflictHint string) (*schema.Message, error) {
+	return renderSystemPrompt(ctx, evalSystemPromptTemplate, map[string]any{
+		"Base":         base,
+		"FewShot":      fewShot,
+		"ConflictHint": conflictHint,
+		"SelfCheck":    evalSelfCheckHint,
+	})
+}
+
+// renderSystemPrompt 按 GoTemplate 渲染单条 system 消息；模板只引用受控变量，渲染失败时返回错误。
+func renderSystemPrompt(ctx context.Context, tpl string, vars map[string]any) (*schema.Message, error) {
+	messages, err := schema.SystemMessage(tpl).Format(ctx, vars, schema.GoTemplate)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}

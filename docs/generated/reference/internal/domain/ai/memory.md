@@ -168,7 +168,7 @@ func NewService(store *Store, sessions Sessions, resolver llmaccess.ChatResolver
 NewService 构造 Service 服务：store/sessions/params 为空时返回英文错误，resolver 与 logger 允许为 nil（resolver 缺失在调用 Summarize/抽取时才报错）。会话能力由装配层注入，记忆层不 自行构造会话存储。
 
 <a name="Service.Compact"></a>
-### func \(\*Service\) [Compact](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/service.go#L369>)
+### func \(\*Service\) [Compact](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/service.go#L392>)
 
 ```go
 func (m *Service) Compact(ctx context.Context, session *ai.AgentSession) (*contract.CompactResult, error)
@@ -177,7 +177,7 @@ func (m *Service) Compact(ctx context.Context, session *ai.AgentSession) (*contr
 Compact 压缩一个会话：先把 summary\_upto\_seq 之后的全部消息折叠进滚动摘要并落库，再 用 flash 从中抽取不超过 memory.extractMaxItems 条长期记忆写入记忆库。摘要失败（flash 不可用 或模型空响应）返回 \(nil, err\)；长期记忆抽取或落库失败只追加进 Warnings、不影响摘要结果，函数 仍返回 \(result, nil\)。memory.enabled=false 时仍刷新摘要，但跳过长期记忆抽取（Extracted=0）。
 
 <a name="Service.CompactStream"></a>
-### func \(\*Service\) [CompactStream](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/service.go#L291>)
+### func \(\*Service\) [CompactStream](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/service.go#L314>)
 
 ```go
 func (m *Service) CompactStream(ctx context.Context, session *ai.AgentSession, evicted []*ai.AgentMessage, reason string, metrics contract.CompactionMetrics, onDelta func(string) error) (*contract.CompactResult, error)
@@ -195,7 +195,7 @@ func (m *Service) Delete(ctx context.Context, tenantName string, userUnionID ser
 Delete 软删除指定租户下属于该用户的若干长期记忆，语义完全委托 Store.Delete。
 
 <a name="Service.GenerateTopic"></a>
-### func \(\*Service\) [GenerateTopic](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/service.go#L259>)
+### func \(\*Service\) [GenerateTopic](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/service.go#L277>)
 
 ```go
 func (m *Service) GenerateTopic(ctx context.Context, query string) string
@@ -240,7 +240,7 @@ func (m *Service) SetStatus(ctx context.Context, tenantName string, userUnionID 
 SetStatus 设置指定租户下属于该用户的一条长期记忆的状态（active/archived），语义完全委托 Store.SetStatus。
 
 <a name="Service.Summarize"></a>
-### func \(\*Service\) [Summarize](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/service.go#L251>)
+### func \(\*Service\) [Summarize](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/service.go#L269>)
 
 ```go
 func (m *Service) Summarize(ctx context.Context, session *ai.AgentSession, evicted []*ai.AgentMessage) (string, uint, error)
@@ -249,7 +249,7 @@ func (m *Service) Summarize(ctx context.Context, session *ai.AgentSession, evict
 Summarize 用 flash 档位把「既有摘要 \+ 被挤出消息」重写为新的滚动摘要：返回新摘要与被挤出 消息的最后一条会话内 seq（即新的 summary\_upto\_seq）。evicted 为空时原样返回既有摘要与游标。 resolver 为 nil、档位未绑定或解析失败、模型返回空内容时均返回英文错误（由调用方降级为不推进 游标）。摘要自身按 session.maxContextBytes 截断，避免摘要膨胀。
 
 <a name="Service.SummarizeStream"></a>
-### func \(\*Service\) [SummarizeStream](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/service.go#L202>)
+### func \(\*Service\) [SummarizeStream](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/ai/memory/service.go#L219>)
 
 ```go
 func (m *Service) SummarizeStream(ctx context.Context, session *ai.AgentSession, evicted []*ai.AgentMessage, onDelta func(string) error) (string, uint, *schema.TokenUsage, error)

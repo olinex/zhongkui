@@ -117,7 +117,7 @@ func TestSummarize_Advances(t *testing.T) {
 		t.Fatalf("chat calls = %d, want 1", len(chat.gotInputs))
 	}
 	req := chat.gotInputs[0]
-	if len(req) != 2 || req[0].Content != "summary system prompt" {
+	if len(req) != 2 || !strings.HasPrefix(req[0].Content, "summary system prompt") {
 		t.Fatalf("summary request = %+v, want the system prompt plus the user prompt", req)
 	}
 	for _, want := range []string{"old summary", "user: u", "assistant: a"} {
@@ -211,7 +211,7 @@ func TestGenerateTopic_GeneratesAndTruncates(t *testing.T) {
 		t.Fatalf("chat calls = %d, want 1", len(chat.gotInputs))
 	}
 	req := chat.gotInputs[0]
-	if len(req) != 2 || req[0].Content != "topic system prompt" || req[1].Content != "用户的首条问题" {
+	if len(req) != 2 || !strings.HasPrefix(req[0].Content, "topic system prompt") || req[1].Content != "用户的首条问题" {
 		t.Fatalf("topic request = %+v, want the topic system prompt plus the trimmed query", req)
 	}
 }
@@ -343,7 +343,7 @@ func TestCompact_ExtractionFailureOnlyWarnings(t *testing.T) {
 	if len(chat.gotInputs) != 2 {
 		t.Errorf("chat calls = %d, want 2 (summary + extraction)", len(chat.gotInputs))
 	}
-	if got := chat.gotInputs[1][0].Content; got != "ep" {
+	if got := chat.gotInputs[1][0].Content; !strings.HasPrefix(got, "ep") {
 		t.Errorf("extraction system prompt = %q, want the configured prompt", got)
 	}
 	got, err := store.GetSession(ctx, session.ID, session.TenantName, session.UserUnionID)

@@ -288,11 +288,14 @@ func buildNextStepsPrompt[M adk.MessageType](ctx context.Context, summary string
 }
 
 // buildNextStepsSystemPrompt 组装兜底推荐请求的系统提示：管理员可编辑的正文（任务与语气）在前，
-// 代码侧的推荐项输出契约追加在后。字段、条数与长度上限只在共享契约里出现一次，库内正文不再重复。
+// 代码侧的推荐项输出契约、示例与自检清单追加在后。字段、条数与长度上限只在共享契约里出现一次，
+// 库内正文不再重复。
 func buildNextStepsSystemPrompt(ctx context.Context, params *config.Params) (*schema.Message, error) {
 	return renderTemplateMessage[*schema.Message](ctx, true, nextStepsSystemPromptTemplate, map[string]any{
 		"BasePrompt": strings.TrimSpace(string(params.Get().Agent.NextStepsSystemPrompt)),
 		"FieldsHint": nextStepsFieldsHint,
+		"FewShot":    nextStepsFewShot,
+		"SelfCheck":  nextStepsSelfCheckHint,
 	})
 }
 
