@@ -22,6 +22,7 @@
           @click="emit('focus')"
         >
           <template #default="{ props: fieldProps }">
+            <!-- 内联 style：运行期计算值（minHeight 来自 props） -->
             <div
               v-bind="fieldProps"
               class="cm-field-input"

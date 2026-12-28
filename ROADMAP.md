@@ -99,26 +99,10 @@
 
 ## 5. 前端
 
-- **`getResponse` 会吞掉回调异常**：`getResponse` 的 `success` / `failed` 回调没有被 `await`，且 `finally` 块内 `return status` 会覆盖 `try` 中抛出的异常。现象：`success` 里的数据解析失败不会进入任何错误分支，调用方拿到 `Status.Success` 但状态未更新。影响：错误被静默，排查只能看控制台。 建议：把 `return status` 移出 `finally`，并 `await success(...)` / `await failed(...)`，让回调异常能被 `catch` 归类。
-- **`requiresPerm` 只声明不生效**：44 个页面声明了 `meta.requiresPerm`，但没有代码读取它。现象：直接输入无权页面的 URL 会完整渲染，随后列表接口 403，界面表现为空表 + 提示。影响：用户无法区分「无数据」与「无权限」。 建议：沿用 `featureOfRoute` 的模式补一个 `permOfRoute(routeName)`，守卫命中无权限时跳 403 页（或复用说明页语义）。
-- **布局靠页面自觉包裹**：`setupLayouts(routes)` 没有 `default.vue` 可套，布局是页面模板的一部分。现象：新增页面若忘记写 `<main-layout>`，页面将失去 AppBar 与侧边栏，但仍能正常访问。影响：难以在构建期发现。 建议：引入 `layouts/default.vue` 作为兜底（例如仅渲染 `<main-layout>` 并给出开发期告警），把「忘记包裹」变成可见问题。
-- **语言切换会重建整棵页面**：`router-view` 以 `params.language` 为 key，语言切换等价于卸载重建页面。现象：填写一半的表单、滚动位置、已展开的分组全部丢失。影响：多语言用户的编辑体验受损。 建议：确需保留状态时，把语言改为响应式而非 key 重建；或在页面卸载前持久化草稿（当前 `agent-queue-*` 已是这种思路的单点先例）。
-- **SSE 没有统一重连策略**：`streamSSE` 与 `streamAssistantSSE` 只把错误交给 `onError`，是否重连由调用方自行决定；助手侧依赖 `lastSeq` 手工续播，检索试运行则直接结束。现象：弱网下不同流式功能的恢复行为不一致。影响：用户对「运行中但没输出」缺乏一致预期。 建议：在 `apis/ai.ts` 之上抽一层带指数退避 + `after` 游标的统一重连封装，各消费方只声明「是否可续播」。
-- **首页开关判定缺少一致性测试**：`pages/[language]/index.vue` 的报告看板已统一用 `featuresStore.isEnable(FEATURE_AI)`，与其余调用点一致。剩余问题：没有测试拦截回退到 `enabled[key]` 的写法，而两者在「未加载」语义上并不等价。 建议：补一条组件或静态检查，断言首页看板与快速开始只经 `isEnable` 判定。
-- **前端没有测试门禁**：`web/package.json` 没有 `test` 脚本，`check` 只有 `type-check` / `lint` / `lint:style`。现象：路由守卫分支、`getResponse` 分流、SSE 解析等纯逻辑只能靠人工回归。影响：这类高频改动缺少保护。 建议：先为 `apis/base.ts` 的 `getResponse`、`apis/ai.ts` 的 `parseEventBlock` / `consumeLine`、`navigation.ts` 的四个解析函数补单元测试（都是纯函数，改造成本低）。
-- **内联 style 例外清单已落后于实现**：现象：`agent-docs/frontend-components.md` 登记「7 处」，实际 `web/src` 有 11 处（含 `CodeMirrorField`、`MarkdownEditor`、`AssistantMarkdown`、`ApiTreeNode`、`HeatmapChart`、`WordCloudChart`；三个 CodeMirror 编辑器的 `minHeight` 已下沉到共用的 `CodeMirrorField`）。原因：新增运行时计算值绑定时未回写规范。影响：清单失去白名单意义，评审无法据此判断某处内联是否为已批准例外。建议：把例外判定落到代码内统一注解（如 `// 内联 style：运行期计算值`），用一条 grep 校验比对清单；或直接把当前 11 处写进规范并注明判定标准。
-- **Stylelint 只拦颜色，不拦尺寸与属性**：现象：`declaration-property-value-disallowed-list` 仅覆盖颜色字面量；`border-radius: 8px`、`font-size: 13px`、`transition: all` 在 `*.vue` 的 `<style>` 里不会被拦截。原因：`transition` / `border` 的合法用法过多，纯正则难以区分。影响：规范里最常被违反的「就地样式」实际只有人工评审把关。建议：对 `src/{components,pages}/**/*.vue` 增加一条更窄的覆盖，禁止 `<style>` 中出现 `border` / `background-color` / `box-shadow` / `transition: all`，排除已知的 11 处内联绑定即可上线。
-- **`summary-metric` 未纳入 `.zk-*` 命名体系**：现象：`main.scss` 的 `.summary-metric` 内联 `padding: 12px 16px` 与 `border-radius: 8px`，既非 `.zk-*` 前缀，`8px` 也落在圆角四档之外。原因：由某个汇总看板先行落地后未收敛。影响：同族「指标块」再造一个就会与它不一致。建议：重命名为 `.zk-summary-metric`，圆角改 `var(--zk-radius-md)`，内边距改 `var(--zk-space-3) var(--zk-space-4)`。
-- **Vuetify 覆盖的权重策略靠逐条注释维持**：现象：浮层内覆盖必须用精确权重（如 `.zk-dialog-toolbar .v-toolbar__content > .v-toolbar-title`）且不能带前缀，应用内又必须带前缀。原因：`vite-plugin-vuetify` 延迟注入，同权重下后注入者胜。影响：新人极易踩坑，且失败是静默的。建议：在 `main.scss` 顶部加一段「覆盖速查」（应用内 / 浮层内两种模板），现状已有逐条理由注释，缺一处总览。
-- **两档字号令牌无消费点**：现象：`--zk-font-size-title`（20px）与 `--zk-font-size-heading`（24px）已登记导出，但全库无引用点；页面标题由 Vuetify 标题排版类承担。原因：标题需求被 Vuetify 覆盖后，两档令牌未随之接入或删除。影响：令牌表与实际消费不一致，读者会误以为存在统一标题入口。建议：要么把页面 / 块标题统一切到这两档并补 `.zk-page-title` / `.zk-block-title` 外壳类，要么删除令牌以维持「所有令牌都有消费点」。
-- **无自动化视觉回归**：现象：`web/package.json` 只有 `type-check` / `lint` / `lint:style` / `format`，没有测试或截图基线。原因：前端测试基建未建立。影响：主题、令牌与外壳类调整只能人工目测，跨页面回归成本高。建议：先用最小页面清单（登录 / 列表 / 对话框 / 展开面板 / 图表）建立亮暗两套截图基线，再接入 CI 对比。
+当前仅剩以下两条需视觉回归与浏览器级 E2E 基建支撑：
+
+- **无自动化视觉回归**：现象：`web/package.json` 有 Vitest 单元测试（`pnpm test`）与约定静态检查（`pnpm conventions`），但没有截图基线。原因：视觉回归基建未建立。影响：主题、令牌与外壳类调整只能人工目测，跨页面回归成本高。建议：先用最小页面清单（登录 / 列表 / 对话框 / 展开面板 / 图表）建立亮暗两套截图基线，再接入 CI 对比。
 - **门禁重定向缺少浏览器级回归**：现状：门禁分支已改为 `return next({ name: "Feature Unavailable", ... })`，以 push 语义原子中止本次导航，历史行为与代码注释一致。剩余问题：现有检查以类型与静态约定为主，没有自动化用例覆盖「被拦截导航 → 说明页 → 浏览器后退回到原页面」这条路径。建议：补一条路由级 E2E（或 router 单测），断言 `window.history` 中保留被拦截页面，且原导航没有被末尾 `next()` 二次完成。
-- **开关拉取失败与「功能确实关闭」不可区分**：现象：`load()` 失败时清空 `enabled`，`isEnable` 对所有键返回 `false`。影响：依赖服务抖动时，用户看到的是「AI 未开通」而非「状态查询失败」，说明页也回退为通用提示；有开通权限的用户可能被引导去重复配置。建议：在 store 增加 `loadFailed` 标志，说明页据此区分文案（如「暂时无法获取功能状态，请稍后重试」并给重试按钮），守卫在 `loadFailed` 时**放行**并让后端在接口处报错，而不是把用户拦在说明页。
-- **顶栏 AI 助手入口的隐藏未登记为例外**：现象：`AppHeader.vue` 用 `v-show="aiAssistantAvailable"` 隐藏入口，与「入口不隐藏、只置灰」的核心原则不同。原因：助手是抽屉，没有可跳转的说明页，且置灰入口点了也没有目的地。影响：规范里登记的例外只有「无处可去的非导航入口」，此处未登记，评审时容易被判为违规。建议：把「抽屉 / 浮层类能力入口可隐藏」写入 `agent-docs/frontend-components.md` 的例外条款，并注明隐藏后须在打开路径上提供原因与开通引导（现状已在抽屉内以 `v-alert` 实现）。
-- **首页报告看板缺少开关一致性测试**：现状：`pages/[language]/index.vue` 的 `periodicReportBoardVisible` 已统一改为 `featuresStore.isEnable(FEATURE_AI)`，与其余调用点一致。剩余问题：没有测试拦截回退到 `enabled[key]` 的写法，而两者在「未加载」语义上并不等价。建议：补一条静态检查或组件测试，断言首页看板与快速开始都只经 `isEnable` 判定。
-- **无「开关变更」推送，长驻页面状态会过期**：现象：除守卫与 LLM 绑定面板外，前端没有任何刷新触发。影响：另一窗口解绑 embedding 档位后，当前页侧边栏与顶栏仍按旧状态显示，直到下一次导航或整页刷新。建议：复用既有的 SSE 或轮询通道下发开关变更（当前配置同步 `configSync` 已有变更通道），或在窗口重新获得焦点（`visibilitychange`）时 `load()`（它按语言去重，代价极低）。
-- **门禁覆盖缺少自动化校验**：现象：`featureOfRoute` 只认导航中已登记的路由，未登记的页面（如 AI 文档详情页）只能靠作者自觉自判。影响：新增一个 AI 子页面若忘记在 `navigation.ts` 登记，功能关闭时它仍可访问。建议：加一条轻量单测或脚本断言——凡路径或路由名匹配 `ai/` 前缀的页面，要么在导航中登记、要么在页面内显式调用 `isEnable(FEATURE_AI)` 并在注释里说明，二者缺一即报错。
-- **说明页在缺少 `feature` 参数时没有引导**：现象：直接打开 `/feature-unavailable` 时 `featureKey` 为空，标题回退通用键，正文回退 hint，且不渲染任何开通按钮。影响：用户不知道发生了什么，也不知道去哪里。建议：无 `feature` 时隐藏整页空态，改为重定向首页或展示「未指定功能」+ 返回首页单一按钮。
 
 ## 6. 后端与工程治理
 
@@ -187,5 +171,5 @@
 
 1. **认领**：在 issue 中引用本文件条目名称（例如「认领：h2 行没有 HTTP 指纹」），说明准备改动的范围与验证方式。
 2. **先补测试**：多数条目都建议先写出能复现的测试，再改实现；测试文件与被测源码放在一起。
-3. **提交前自检**：Go 侧 `scripts/check.sh fmt`、`build`、`vet`、`test`、`lint`、`arch`；前端 `scripts/web.sh lint`、`lint:style`、`type-check`；涉及文档时另跑 `scripts/check.sh docs`。
+3. **提交前自检**：Go 侧 `scripts/check.sh fmt`、`build`、`vet`、`test`、`lint`、`arch`；前端 `scripts/check.sh web`（串联 `scripts/web.sh lint`、`lint:style`、`type-check`、`test`、`conventions`）；涉及文档时另跑 `scripts/check.sh docs`。
 4. **改完回写**：已完成的条目从本文件删除；若发现新的限制，写进对应技术文档的失败模式或本文件，而不是只留在 issue 里。

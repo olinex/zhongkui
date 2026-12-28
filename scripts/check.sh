@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # check.sh - 代码检查统一入口
 #
-# 封装 gofmt、构建、vet、测试、基准基线、注释、许可证、文档与部署配置漂移检查；
+# 封装 gofmt、构建、vet、测试、基准基线、注释、许可证、文档、前端与部署配置漂移检查；
 # 文档生成等构建输入维护仍由 make docs / make rag-snapshot 负责。
 #
 # 用法：
@@ -14,6 +14,7 @@
 #   scripts/check.sh arch         # internal 六层依赖方向的架构门禁
 #   scripts/check.sh license      # 第三方依赖许可证门禁
 #   scripts/check.sh docs         # 文档生成物与 RAG 快照漂移检查
+#   scripts/check.sh web          # 前端门禁：lint / lint:style / type-check / test / conventions（缺 pnpm 时跳过）
 #   scripts/check.sh tsgen        # 前端协议类型生成物漂移检查
 #   scripts/check.sh paramsgen    # 参数出厂 fixture 与双语文案骨架漂移检查
 #   scripts/check.sh config       # 部署配置样例漂移检查（需要 helm）
@@ -30,7 +31,7 @@ if [ "$(uname -s)" = "Darwin" ]; then
 fi
 
 usage() {
-	sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
+	sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 case "${1:-}" in
@@ -189,6 +190,19 @@ license)
 docs)
 	go run cmd/zki/main.go create docs --check
 	go run cmd/docsnap/main.go -root . -check
+	;;
+web)
+	# 前端门禁统一由本子命令串联，CI 只调这一处；缺 pnpm 时打印跳过原因并返回 0，
+	# 与 license 的 WebSkipped 口径一致——本地没有前端工具链不应阻断其余检查。
+	if ! command -v pnpm >/dev/null 2>&1; then
+		echo "跳过前端门禁：未找到 pnpm，可先运行 scripts/install-tools.sh ts 安装后重试"
+		exit 0
+	fi
+	scripts/web.sh lint
+	scripts/web.sh lint:style
+	scripts/web.sh type-check
+	scripts/web.sh test
+	scripts/web.sh conventions
 	;;
 tsgen)
 	go run cmd/tsgen/main.go -check

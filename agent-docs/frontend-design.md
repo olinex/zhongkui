@@ -200,8 +200,6 @@ $zk-font-mono:
 | `--zk-font-size-caption`  | 0.75rem (12px)   | 提示、表头、时间戳与次级元信息  |
 | `--zk-font-size-body`     | 0.875rem (14px)  | 正文、表格单元格、字段标签      |
 | `--zk-font-size-subtitle` | 1rem (16px)      | 区块标题（`.zk-section-title`） |
-| `--zk-font-size-title`    | 1.25rem (20px)   | 块标题                          |
-| `--zk-font-size-heading`  | 1.5rem (24px)    | 页面标题                        |
 | `--zk-editor-font-size`   | 0.8125rem (13px) | CodeMirror 编辑器正文           |
 
 **字重**：`--zk-font-weight-regular`(400) / `--zk-font-weight-medium`(500) / `--zk-font-weight-semibold`(600)。

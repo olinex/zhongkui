@@ -276,7 +276,7 @@ const taskState = ref("archived" as TaskState);
 const page = ref(1);
 const pageSize = ref(10);
 const taskTotal = ref(0);
-const taskHeaders = ref([
+const taskHeaders = computed<Array<TableHeader>>(() => [
   {
     key: "id",
     title: i18n.global.t("model.task.field.id"),
@@ -391,7 +391,7 @@ const taskHeaders = ref([
     sortable: false,
     fixed: "end",
   },
-] as Array<TableHeader>);
+]);
 // 任务表格的列显示配置：持久化到 localStorage，表头/行渲染统一使用 visibleHeaders
 const {
   allToggleable: taskAllToggleable,

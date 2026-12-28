@@ -40,7 +40,7 @@
 
         <!-- 计数 / 仪表类指标：定时段总量；指标名、单位与口径取自后端目录 -->
         <div v-if="counterMetrics.length > 0" class="d-flex flex-wrap ga-3">
-          <div v-for="row in counterMetrics" :key="row.key" class="summary-metric">
+          <div v-for="row in counterMetrics" :key="row.key" class="zk-summary-metric">
             <div class="d-flex align-center ga-2">
               <span class="zk-label-caps">{{ row.title }}</span>
               <v-tooltip

@@ -1,7 +1,8 @@
 <template>
   <div class="api-tree-node">
+    <!-- 内联 style：运行期计算值（缩进深度决定行内左右留白） -->
     <div
-      class="api-tree-row api-tree-row-link d-flex flex-wrap align-center ga-2 py-1"
+      class="api-tree-row zk-api-tree-row-link d-flex flex-wrap align-center ga-2 py-1"
       :style="rowStyle"
       @click="onRowClick"
     >
@@ -39,11 +40,7 @@
       </v-chip>
 
       <!-- 非固定值节点展示自身变体离散度：变体数 / 命中次数，悬停给出解释与公式 -->
-      <v-tooltip
-        v-if="showValueType"
-        location="top"
-        :max-width="TOOLTIP_MAX_WIDTH"
-      >
+      <v-tooltip v-if="showValueType" location="top" :max-width="TOOLTIP_MAX_WIDTH">
         <template #activator="{ props: dispersionProps }">
           <v-chip
             v-bind="dispersionProps"
@@ -296,13 +293,5 @@ const onDetailsChild = (node: ApiTreeNode): void => {
   font-variant-numeric: tabular-nums;
 }
 
-/* 可打开的明细行：整行可点击并以 pointer 提示，hover 时叠加浅色背景 */
-.api-tree-row-link {
-  cursor: pointer;
-  border-radius: var(--zk-radius-sm);
-}
-
-.api-tree-row-link:hover {
-  background-color: rgb(var(--v-theme-primary), 0.08);
-}
+/* 明细行的圆角与 hover 底色（含 pointer 光标）见 styles/main.scss 的 .zk-api-tree-row-link */
 </style>

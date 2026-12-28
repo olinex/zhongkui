@@ -100,7 +100,7 @@ const servers = ref([] as InspectorServerListOut);
 // serverSubtitle 面板标题说明行：展示服务状态（其余元信息作为标题行内 chip）
 const serverSubtitle = (server: InspectorServerListItem): string =>
   `${i18n.global.t("model.server.field.status")}: ${server.status}`;
-const taskHeaders = ref([
+const taskHeaders = computed<TableHeader[]>(() => [
   {
     key: "id",
     title: i18n.global.t("model.task.field.id"),
@@ -145,7 +145,7 @@ const taskHeaders = ref([
     align: "start",
     sortable: true,
   },
-] as TableHeader[]);
+]);
 
 onMounted(async () => {
   // 预取任务类型枚举，使处理中任务的类型列按 label 展示

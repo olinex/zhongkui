@@ -2,6 +2,7 @@
   <!-- 全屏时 Teleport 到 body，脱离对话框 .v-overlay__content 的 transform 祖先，
        否则 position: fixed 的相对包含块仍是对话框容器，无法真正铺满视口 -->
   <teleport to="body" :disabled="!fullscreen">
+    <!-- 内联 style：运行期计算值（全屏浮层位置来自运行期状态） -->
     <div
       class="markdown-editor-wrap"
       :class="{ 'is-fullscreen': fullscreen, 'bg-surface': fullscreen }"

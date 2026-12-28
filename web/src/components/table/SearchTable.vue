@@ -74,7 +74,7 @@
         <template #item="{ index, item, internalItem, isSelected, toggleSelect }">
           <tr
             class="text-no-wrap"
-            :class="{ 'row-clickable': !!rowClick, 'row-highlight': highlightRow?.(item) }"
+            :class="{ 'row-clickable': !!rowClick, 'zk-row-highlight': highlightRow?.(item) }"
           >
             <td
               v-if="effectiveBatchActions"
@@ -185,15 +185,25 @@ async function getSearchOptionsResponse(
   return await getResponse<MetaOut>(request, success, failed, noResponse, noRequest, final);
 }
 
-async function extractSearchHeaders(out: MetaOut): Promise<Record<string, FilterByOption>> {
-  // 枚举字段经 enumType（filterBy 显式声明，缺省回退 bodyOutput 自省）确定枚举类名，
-  // 先统一 ensure 全部枚举类按当前语言缓存，再构造筛选元数据
+// searchEnumTypes 取筛选字段涉及的枚举类名：filterBy 显式声明优先，缺省回退 bodyOutput 自省
+function searchEnumTypes(out: MetaOut): Array<string> {
   const enumTypes = new Set<string>();
   for (const cur of out.filterBy) {
     const enumType = cur.enumType ?? enumFieldTypeOfMeta(out.meta, cur.name);
     if (enumType) enumTypes.add(enumType);
   }
-  await Promise.all([...enumTypes].map((t) => ensureEnum(t)));
+  return [...enumTypes];
+}
+
+// prefetchSearchEnums 按当前语言预取筛选字段的枚举类：使首屏展开筛选下拉即有选项，
+// 不必等到首次展开才加载
+async function prefetchSearchEnums(out: MetaOut): Promise<void> {
+  await Promise.all(searchEnumTypes(out).map((t) => ensureEnum(t)));
+}
+
+// extractSearchHeaders 构造高级筛选字段元数据。字段标题取 i18n、枚举选项取枚举 store，
+// 两者都是响应式依赖，故该函数由 computed 调用，语言切换后即时更新
+function extractSearchHeaders(out: MetaOut): Record<string, FilterByOption> {
   return out.filterBy.reduce(
     (prev, cur) => {
       // 枚举类名命中则为枚举下拉（options 经枚举 store 解析），未命中保持后端字段类型
@@ -410,9 +420,16 @@ const filterBy = ref([...(props.initialFilterBy ?? [])]);
 const items = ref([] as Record<string, any>[]);
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const selectItems = ref([] as Record<string, any>[]);
-// OPTIONS 派生的表头/筛选字段元数据（无自定义源时使用）
-const optionsTableHeaders = ref([] as Array<TableHeader>);
-const optionsSearchHeaders = ref({} as Record<string, FilterByOption>);
+// OPTIONS 原始元数据：表头与筛选字段由它派生（无自定义源时使用）。
+// 派生必须放在 computed 内：字段标题取 i18n、枚举选项取枚举 store，二者都是响应式依赖，
+// 语言切换后表头文案随之更新——页面不再因语言变化重建，若在挂载期一次性求值会停留在旧语言。
+const optionsOut = ref<MetaOut | null>(null);
+const optionsTableHeaders = computed((): Array<TableHeader> =>
+  optionsOut.value ? extractTableHeaders(optionsOut.value) : [],
+);
+const optionsSearchHeaders = computed((): Record<string, FilterByOption> =>
+  optionsOut.value ? extractSearchHeaders(optionsOut.value) : {},
+);
 
 // permGranted 判断页面声明的权限点是否放行：未声明视为放行。
 // 授权快照未加载时 can() 恒为 false，此时未声明的入口不受影响、声明过的入口按无权限处理，
@@ -566,17 +583,16 @@ onBeforeMount(async () => {
   }
   // optionsRequest 允许返回 Promise（异步预取枚举类后返回选项）；Promise.resolve 统一归一：
   // 真 AxiosPromise（axios）原样透传，页面返回的包装 Promise 解包为响应对象后走同一解析路径。
-  // getResponse 调用 success 回调时不 await（extractSearchHeaders 内部仍 await ensureEnum），
-  // getSearchOptionsResponse 返回时表头可能尚未填充；故以显式 Promise 门闩等待表头真正就绪，
-  // 再发起首次查询，避免可见列尚未填充使字段投影遗漏 createdAt/updatedAt 等默认可见列，
-  // 导致列表返回字段不全（首屏单元格显示为未定义）
+  // 元数据存入 optionsOut 即触发表头派生；枚举类预取仍在门闩内完成，使首屏筛选下拉即有选项。
+  // 门闩的作用是等表头真正就绪再发起首次查询，避免可见列尚未填充使字段投影遗漏
+  // createdAt/updatedAt 等默认可见列，导致列表返回字段不全（首屏单元格显示为未定义）
   const headersReady = new Promise<void>((resolve) => {
     void getSearchOptionsResponse(
       Promise.resolve(optionsRequest()),
       async (rsp) => {
         try {
-          optionsSearchHeaders.value = await extractSearchHeaders(rsp.data);
-          optionsTableHeaders.value = extractTableHeaders(rsp.data);
+          optionsOut.value = rsp.data;
+          await prefetchSearchEnums(rsp.data);
         } finally {
           resolve();
         }
@@ -718,8 +734,5 @@ defineExpose({
   cursor: pointer;
 }
 
-/* 行高亮：从其它视图（如 API 树节点）定位到本列表时叠加主题色浅底，便于快速识别 */
-.row-highlight {
-  background-color: rgb(var(--v-theme-primary), 0.1);
-}
+/* 行高亮（定位到某条记录时叠加主题色浅底）见 styles/main.scss 的 .zk-row-highlight */
 </style>

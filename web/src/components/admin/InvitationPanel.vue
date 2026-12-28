@@ -151,7 +151,8 @@ const projectFields = (visible: string[]): string[] => [
 ];
 
 // extraHeaders 状态列：由撤销 / 兑换 / 过期三项时间推导，后端不落冗余状态列
-const extraHeaders: TableHeader[] = [
+// 以 computed 承载：切换语言时不卸载页面，列标题需随语言包更新
+const extraHeaders = computed<TableHeader[]>(() => [
   {
     key: "status",
     title: i18n.global.t("model.tenant.field.status"),
@@ -159,7 +160,7 @@ const extraHeaders: TableHeader[] = [
     align: "center",
     sortable: false,
   },
-];
+]);
 
 // InvitationStatus 单条邀请的展示状态：label 为已翻译文案，revocable 表示是否仍可撤销
 interface InvitationStatus {

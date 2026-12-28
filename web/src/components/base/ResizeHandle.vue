@@ -4,7 +4,7 @@
        常驻握把短条的朝向随可调轴向切换——左右边框为竖条（可拖宽）、
        上下边框为横条（可拖高），让用户静态即可分辨能拖宽还是能拖高 -->
   <div
-    class="resize-handle"
+    class="resize-handle zk-resize-grip"
     :class="[`is-${side}`, `is-${placement}`, { 'is-resizing': resizing }]"
     role="separator"
     :aria-orientation="isWidthResize ? 'vertical' : 'horizontal'"
@@ -169,15 +169,14 @@ onUnmounted(onPointerUp);
 }
 
 /* 握把短条：居边框正中，常态低透明度常驻，悬停 / 拖拽时转 primary。
-   朝向即轴向——竖条表达可拖宽，横条表达可拖高 */
+   朝向即轴向——竖条表达可拖宽，横条表达可拖高。
+   圆角、底色与悬停 / 拖拽态见 styles/main.scss 的 .zk-resize-grip（外壳层），
+   本处只保留定位与尺寸 */
 .resize-handle::before {
   content: "";
   position: absolute;
   inset: 0;
   margin: auto;
-  border-radius: var(--zk-radius-pill);
-  background: rgb(var(--v-theme-on-surface), var(--zk-resize-grip-opacity));
-  transition: background var(--zk-transition-fast);
 }
 
 .resize-handle.is-left::before,
@@ -190,11 +189,6 @@ onUnmounted(onPointerUp);
 .resize-handle.is-bottom::before {
   width: var(--zk-resize-grip-length);
   height: var(--zk-resize-grip-thickness);
-}
-
-.resize-handle:hover::before,
-.resize-handle.is-resizing::before {
-  background: rgb(var(--v-theme-primary));
 }
 
 /* 落位 outside —— 命中条整体越过容器边框、贴到容器外侧，不再占用容器内容区的 8px。

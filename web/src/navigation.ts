@@ -470,6 +470,13 @@ export function navChildByRoute(routeName: string): NavChild | undefined {
   return undefined;
 }
 
+// permOfRoute 取该路由在导航声明中的权限点：与 featureOfRoute 同构，是「路由名 → 导航声明」
+// 的解析入口，供路由守卫判断页面是否登记了页面级权限（返回 undefined 表示该页面未在导航
+// 登记权限点，页面级判定无从展开，交由后端接口鉴权兜底）。
+export function permOfRoute(routeName: string): RequiredPerm | undefined {
+  return navChildByRoute(routeName)?.perm;
+}
+
 // navBadgeOf 解析导航项标识：功能不可用优先于受租户影响——页面既然已经不可用，再说明它是否
 // 随租户变化已无意义，故两者同时命中时只返回 lock；均未命中时无标识。父级与子级共用此规则，
 // 使其标识语义始终一致。

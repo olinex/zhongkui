@@ -136,8 +136,13 @@ const childFeature = (parent: NavGroup, child: NavChild): string | undefined =>
   child.feature ?? parent.feature;
 
 // isChildUnavailable 功能关闭的入口不隐藏，而是置为不可用态；点击后由路由守卫
-// 统一引导到「功能不可用」说明页
+// 统一引导到「功能不可用」说明页。功能开关拉取失败时状态未知（loadFailed），
+// 不能据此置灰或标记锁定，否则一次网络故障就会让整个侧边栏看起来全部不可用，
+// 此时入口按可用展示，真实可用性由页面内的后端接口裁决
 const isChildUnavailable = (parent: NavGroup, child: NavChild): boolean => {
+  if (featuresStore.loadFailed) {
+    return false;
+  }
   const key = childFeature(parent, child);
   return !!key && !featuresStore.isEnable(key);
 };
@@ -148,7 +153,8 @@ const childBadge = (parent: NavGroup, child: NavChild): NavBadgeKind | undefined
 
 // groupBadge 父级标识：仅在**全部**子项命中同一语义时才跟随展示——部分子项不可用、或部分子项
 // 与租户无关时，父级标识会以偏概全，故此时不展示。判定基于该分组当前可见（已按权限过滤）
-// 的子项，即用户实际看到的子项；两类语义同时命中时锁定优先（与子项共用 navBadgeOf）
+// 的子项，即用户实际看到的子项；两类语义同时命中时锁定优先（与子项共用 navBadgeOf）。
+// 功能状态未知（loadFailed）时子项一律不视为不可用，父级锁定标识随之不展示
 const groupBadge = (parent: NavGroup): NavBadgeKind | undefined =>
   navBadgeOf(
     parent.childrens.every((child) => isChildUnavailable(parent, child)),

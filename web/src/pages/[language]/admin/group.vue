@@ -206,7 +206,7 @@ const confirmDialogRef = useTemplateRef("confirmDialogRef");
 const createDialogRef = useTemplateRef("createDialogRef");
 const editDialogRef = useTemplateRef("editDialogRef");
 // 用户组内嵌角色表格的列定义。
-const groupRoleHeaders: Array<TableHeader> = [
+const groupRoleHeaders = computed<Array<TableHeader>>(() => [
   {
     key: "name",
     title: i18n.global.t("model.role.field.name"),
@@ -221,7 +221,7 @@ const groupRoleHeaders: Array<TableHeader> = [
     type: BackendDataType.STRING,
     sortable: false,
   },
-];
+]);
 
 // 用户组内嵌角色表格的搜索列定义。
 const groupRoleSearchHeaders: Record<string, SearchAction> = {

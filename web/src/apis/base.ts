@@ -93,6 +93,13 @@ request.interceptors.response.use(
   },
 );
 
+// getResponse 把一次请求的结果收敛为 Status：2xx 走 success，其余 HTTP 响应走 failed，
+// 传输层失败才按「有响应体 / 无响应 / 未发出」归入 failed / noResponse / noRequest。
+//
+// 所有回调都必须 await：回调内部的后续请求与状态写入要先于返回完成，否则调用方在拿到
+// Status 时读到的仍是旧状态。回调自身抛出的异常不属于请求失败分类——它通常是回调内的
+// 编程错误，若被当成 NoRequest 处理会静默丢失，故记录上下文后向上抛出，由调用方或全局
+// 错误处理暴露。final 只做收尾，不参与状态判定，且早于返回执行。
 export async function getResponse<Data>(
   request: AxiosPromise,
   success: (rsp: SuccessResponse<Data>, headers: BaseHeaders) => Promise<void>,
@@ -105,27 +112,31 @@ export async function getResponse<Data>(
   try {
     const rawRsp = await request;
     if (rawRsp.status === HttpStatusCode.Ok) {
-      success(rawRsp.data as SuccessResponse<Data>, rawRsp.headers);
+      await success(rawRsp.data as SuccessResponse<Data>, rawRsp.headers);
     } else if (failed) {
-      failed(rawRsp.data as ErrorResponse, rawRsp.headers);
+      await failed(rawRsp.data as ErrorResponse, rawRsp.headers);
       status = Status.Fail;
     }
   } catch (rawErr: unknown) {
-    const err = rawErr as AxiosError;
-    if (failed && err.response) {
-      failed(err.response.data as ErrorResponse, err.response.headers);
+    // 非 Axios 错误只可能来自回调内部：此时不做状态归类，记录后原样抛出。
+    if (!axios.isAxiosError(rawErr)) {
+      consola.error("getResponse 回调执行异常", rawErr);
+      throw rawErr;
+    }
+    if (failed && rawErr.response) {
+      await failed(rawErr.response.data as ErrorResponse, rawErr.response.headers);
       status = Status.Fail;
-    } else if (noResponse && err.request) {
-      noResponse(err.request as XMLHttpRequest);
+    } else if (noResponse && rawErr.request) {
+      await noResponse(rawErr.request as XMLHttpRequest);
       status = Status.NoResponse;
-    } else if (noRequest && err.message) {
-      noRequest(err.message as string);
+    } else if (noRequest && rawErr.message) {
+      await noRequest(rawErr.message);
       status = Status.NoRequest;
     }
   } finally {
-    if (final) final();
-    return status;
+    if (final) await final();
   }
+  return status;
 }
 
 export async function getSimpleResponse(

@@ -320,7 +320,7 @@ const appStore = useAppStore();
 const searchTableRef = useTemplateRef("searchTableRef");
 const createDialogRef = useTemplateRef("createDialogRef");
 const editDialogRef = useTemplateRef("editDialogRef");
-const userPolicyHeaders: Array<TableHeader> = [
+const userPolicyHeaders = computed<Array<TableHeader>>(() => [
   {
     key: "tenant",
     title: i18n.global.t("model.policy.field.tenant"),
@@ -349,7 +349,7 @@ const userPolicyHeaders: Array<TableHeader> = [
     type: BackendDataType.DATETIME,
     sortable: false,
   },
-];
+]);
 const userPolicySearchHeaders: Record<string, SearchAction> = {
   name: SearchAction.CONTAIN,
 };

@@ -263,8 +263,8 @@ interface SSERawEvent {
 }
 
 // parseEventBlock 解析单个 SSE 事件块（`id:` / `event:` / `data:` 行）；缺少 type 或 data 时返回 null。
-// ping 事件无 data，仅作保活，因此自然被丢弃。
-function parseEventBlock(block: string): SSERawEvent | null {
+// ping 事件无 data，仅作保活，因此自然被丢弃。负载非 JSON 时抛出，由调用方（块解析器）吞掉。
+export function parseEventBlock(block: string): SSERawEvent | null {
   let type = "";
   let data = "";
   let id: number | undefined;
@@ -304,9 +304,215 @@ async function responseErrorText(rsp: Response): Promise<string> {
   return `Request failed with status ${rsp.status}`;
 }
 
-// streamSSE 启动一个 SSE 流式请求（POST 携带 JSON 体；GET 不携带请求体，用于 ?after= 续播）并按事件
-// 分发，返回中止函数。axios 不支持流式响应，故使用原生 fetch + ReadableStream；事件以空行（\n\n）
-// 分隔，逐块取出解析。请求头与 axios 拦截器保持一致（语言、租户、JWT）。
+// ---- 事件流统一传输层 ----
+// EventStreamResume 续播策略：sessionID 拼续播路径，initialCursor 给出起点游标
+// （调用方传该会话已消费的最大事件序号）。
+export interface EventStreamResume {
+  sessionID: number;
+  initialCursor: () => number;
+}
+
+// EventStreamOptions 流式调用策略：调用方只声明「是否可续播」，重连与游标维护都在传输层完成。
+export interface EventStreamOptions {
+  resumable?: EventStreamResume;
+}
+
+// 中断重连的指数退避参数：初始 500ms、每次翻倍、单次上限 8s、最多重连 5 次。
+// 取值理由：弱网与网关抖动通常在数百毫秒内自愈，500ms 起步即可抓住这类瞬时故障；倍率 2 使累计
+// 等待（约 15.5s）仍落在「流仍在跑」的可接受区间，不让 UI 长时间无响应；单次上限 8s 兜住后端滚动
+// 重启与网络切换这类较长恢复窗口；5 次之后多为此会话已不可续播，继续等待没有收益，交给调用方按错误处理。
+const EVENT_STREAM_RETRY_BASE_MS = 500;
+const EVENT_STREAM_RETRY_FACTOR = 2;
+const EVENT_STREAM_RETRY_MAX_MS = 8000;
+const EVENT_STREAM_MAX_RETRIES = 5;
+
+// EventStreamSink 事件解析器：push 收增量文本、flush 处理读流结束后的残余缓冲。
+// 两种流共用传输层，差异只在分隔与解析方式（块解析 / 行解析）。
+interface EventStreamSink {
+  push(text: string): void;
+  flush(): void;
+}
+
+// EventStreamRequest 一次开流的请求描述：GET 不携带请求体（续播），POST 携带 JSON 体。
+interface EventStreamRequest {
+  method: "POST" | "GET";
+  path: string;
+  body: unknown;
+}
+
+// EventStreamHandlers 传输层回调：onError 为失败文案，onComplete 为正常 EOF，
+// onNoContent 为服务端返回 204（无内容可回放）时的收尾，缺省按正常 EOF 处理。
+interface EventStreamHandlers {
+  onError?: (msg: string) => void;
+  onComplete?: () => void;
+  onNoContent?: () => void;
+}
+
+// waitForRetry 退避等待：期间收到中止信号立即返回，避免关闭抽屉后仍挂着一个等待中的定时器。
+function waitForRetry(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const finish = (): void => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    if (signal.aborted) {
+      finish();
+      return;
+    }
+    signal.addEventListener("abort", finish, { once: true });
+  });
+}
+
+// openEventStream 统一事件流传输：请求头构造、fetch、AbortController、非 2xx 文案提取、读流与断流
+// 重连都收敛在这里，调用方只提供事件解析器并声明是否可续播，返回中止函数。
+//
+// 重连约束：
+//   - 仅「传输中断」（fetch 抛错 / 读流抛错）且声明了 resumable 才重连，续播固定为
+//     GET /ai/agent/<sessionID>/events?after=<游标>，绝不重发原 POST，避免重复触发模型生成；
+//   - 游标初值取 initialCursor()，随每次 onSeq 取 max 单调递增，多次重连不会回到初始值重复消费；
+//   - 非 2xx、204、空响应体属「服务端已明确答复」，不重连，直接按既有语义回调；
+//   - 主动中止（signal.aborted）静默结束，不重连也不回调；重试耗尽才回调 onError。
+function openEventStream(
+  request: EventStreamRequest,
+  createSink: (onSeq: (seq: number) => void) => EventStreamSink,
+  handlers: EventStreamHandlers,
+  options?: EventStreamOptions,
+): () => void {
+  const controller = new AbortController();
+  const resumable = options?.resumable;
+  let cursor = resumable ? resumable.initialCursor() : 0;
+  const noteSeq = (seq: number): void => {
+    if (seq > cursor) {
+      cursor = seq;
+    }
+  };
+
+  // resumeRequest 生成续播请求：固定 GET /events?after=<当前游标>，绝不重发原请求。
+  const resumeRequest = (resume: EventStreamResume): EventStreamRequest => ({
+    method: "GET",
+    path: `/ai/agent/${resume.sessionID}/events?after=${encodeURIComponent(String(cursor))}`,
+    body: undefined,
+  });
+
+  // openOnce 发起一次开流并读到 EOF：服务端明确答复（EOF / 204 / 非 2xx / 空响应体）时按回调收尾，
+  // 传输中断时抛错交由外层决定是否重连。
+  const openOnce = async (req: EventStreamRequest, sink: EventStreamSink): Promise<void> => {
+    const store = useAppStore();
+    const rsp = await fetch(`${current_base_url()}${req.path}`, {
+      method: req.method,
+      signal: controller.signal,
+      headers: {
+        [HttpHeader.CONTENT_TYPE]: "application/json",
+        [HttpHeader.ACCEPT]: "text/event-stream",
+        [HttpHeader.ACCEPT_LANGUAGE]: store.language,
+        [HttpHeader.CONTENT_LANGUAGE]: store.language,
+        // 租户可能包含非 ASCII 字符，请求头仅允许 Latin-1，故先 URL 编码
+        // （与 base.ts 拦截器行为一致，后端 TenantResolveMiddleware 会相应解码）。
+        [HttpHeader.TENANT]: encodeURIComponent(store.tenant),
+      },
+      // 认证凭据在 HttpOnly Cookie 中：跨源请求需显式携带 Cookie（同源时浏览器默认携带）
+      credentials: "include",
+      body: req.method === "POST" ? JSON.stringify(req.body) : undefined,
+    });
+    if (rsp.status === 204) {
+      (handlers.onNoContent ?? handlers.onComplete)?.();
+      return;
+    }
+    if (!rsp.ok) {
+      handlers.onError?.(await responseErrorText(rsp));
+      return;
+    }
+    if (!rsp.body) {
+      handlers.onError?.("Request failed: empty response body");
+      return;
+    }
+    const reader = rsp.body.getReader();
+    const decoder = new TextDecoder();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      sink.push(decoder.decode(value, { stream: true }));
+    }
+    sink.flush();
+    handlers.onComplete?.();
+  };
+
+  const run = async (): Promise<void> => {
+    let attempt = 0;
+    let req = request;
+    for (;;) {
+      try {
+        // 每次尝试重建解析器：中断前的半截缓冲不再参与解析，重连后从游标位置重新累积
+        await openOnce(req, createSink(noteSeq));
+        return;
+      } catch (err) {
+        if (controller.signal.aborted) {
+          return;
+        }
+        if (!resumable || attempt >= EVENT_STREAM_MAX_RETRIES) {
+          handlers.onError?.(err instanceof Error ? err.message : String(err));
+          return;
+        }
+        const delay = Math.min(
+          EVENT_STREAM_RETRY_BASE_MS * EVENT_STREAM_RETRY_FACTOR ** attempt,
+          EVENT_STREAM_RETRY_MAX_MS,
+        );
+        attempt += 1;
+        await waitForRetry(delay, controller.signal);
+        if (controller.signal.aborted) {
+          return;
+        }
+        req = resumeRequest(resumable);
+      }
+    }
+  };
+
+  void run();
+  return () => controller.abort();
+}
+
+// createBlockSink 块解析器：按空行（\n\n）切分事件块，逐块解析并分发；负载非 JSON 时静默跳过该块。
+// 块内 `id:` 由 parseEventBlock 放进事件自身，检索试运行不参与续播，故不占用 onSeq 游标。
+function createBlockSink(onEvent: (event: SSERawEvent) => void): EventStreamSink {
+  let buffer = "";
+  const dispatch = (block: string): void => {
+    let event: SSERawEvent | null = null;
+    try {
+      event = parseEventBlock(block);
+    } catch {
+      return;
+    }
+    if (event) {
+      onEvent(event);
+    }
+  };
+  return {
+    push(text: string): void {
+      buffer += text;
+      let sep = buffer.indexOf("\n\n");
+      while (sep !== -1) {
+        const block = buffer.slice(0, sep);
+        buffer = buffer.slice(sep + 2);
+        dispatch(block);
+        sep = buffer.indexOf("\n\n");
+      }
+    },
+    flush(): void {
+      // 无尾随空行的残余块也需处理
+      if (buffer.trim()) {
+        dispatch(buffer);
+      }
+      buffer = "";
+    },
+  };
+}
+
+// streamSSE 检索试运行的块解析流（POST 携带 JSON 体）：一次性模型生成重放会重复消耗额度，
+// 故声明为不可续播，传输中断时立即回调 onError。
 function streamSSE(
   method: "POST" | "GET",
   path: string,
@@ -315,82 +521,12 @@ function streamSSE(
   onError: (msg: string) => void,
   onComplete?: () => void,
 ): () => void {
-  const controller = new AbortController();
-
-  const run = async (): Promise<void> => {
-    const store = useAppStore();
-    try {
-      const rsp = await fetch(`${current_base_url()}${path}`, {
-        method,
-        signal: controller.signal,
-        headers: {
-          [HttpHeader.CONTENT_TYPE]: "application/json",
-          [HttpHeader.ACCEPT]: "text/event-stream",
-          [HttpHeader.ACCEPT_LANGUAGE]: store.language,
-          [HttpHeader.CONTENT_LANGUAGE]: store.language,
-          // 租户可能包含非 ASCII 字符，请求头仅允许 Latin-1，故先 URL 编码
-          // （与 base.ts 拦截器行为一致，后端 TenantResolveMiddleware 会相应解码）。
-          [HttpHeader.TENANT]: encodeURIComponent(store.tenant),
-        },
-        // 认证凭据在 HttpOnly Cookie 中：跨源请求需显式携带 Cookie（同源时浏览器默认携带）
-        credentials: "include",
-        body: method === "POST" ? JSON.stringify(body) : undefined,
-      });
-      if (!rsp.ok) {
-        onError(await responseErrorText(rsp));
-        return;
-      }
-      if (!rsp.body) {
-        onError("Request failed: empty response body");
-        return;
-      }
-      const reader = rsp.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) {
-          break;
-        }
-        buffer += decoder.decode(value, { stream: true });
-        let sep = buffer.indexOf("\n\n");
-        while (sep !== -1) {
-          const block = buffer.slice(0, sep);
-          buffer = buffer.slice(sep + 2);
-          dispatchEventBlock(block, onEvent);
-          sep = buffer.indexOf("\n\n");
-        }
-      }
-      // 流结束后的残余缓冲（无尾随空行）也需处理。
-      if (buffer.trim()) {
-        dispatchEventBlock(buffer, onEvent);
-      }
-      // 流正常读到 EOF：通知调用方（主动中止不会走到这里）。
-      onComplete?.();
-    } catch (err) {
-      if (controller.signal.aborted) {
-        // 调用方主动中止，静默结束。
-        return;
-      }
-      onError(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  void run();
-  return () => controller.abort();
-}
-
-// dispatchEventBlock 解析并分发单个事件块，解析失败（非 JSON 负载）时静默跳过。
-function dispatchEventBlock(block: string, onEvent: (event: SSERawEvent) => void): void {
-  let event: SSERawEvent | null = null;
-  try {
-    event = parseEventBlock(block);
-  } catch {
-    return;
-  }
-  if (event) {
-    onEvent(event);
-  }
+  return openEventStream({ method, path, body }, () => createBlockSink(onEvent), {
+    onError,
+    onComplete,
+    // 204 对试运行没有可恢复语义，仍按空响应体提示
+    onNoContent: () => onError("Request failed: empty response body"),
+  });
 }
 
 // agentInteractionReopen 「重新审批 / 重新回答」：POST /ai/agent/:sessionID/interaction/reopen。把
@@ -413,123 +549,114 @@ export interface AssistantStreamHandlers {
   onComplete?: () => void;
 }
 
-// streamAssistantSSE 启动一条事件流（POST 携带 JSON 体；GET 用于 /render 与 /events），
-// 按行解析 `id:` / `data:`，逐条分发领域事件；空响应（无任何事件）按正常 EOF 处理。
+// createAssistantLineConsumer 行解析器工厂：按行识别 `id:` / `data:` 并逐条分发领域事件。
+// 行为约束：空行、`:` 注释、`event:` / `retry:` 行直接跳过；`id:` 只更新待发游标；`data:` 为空或
+// `[DONE]` 表示游标不生效并重置；JSON 解析失败同样重置游标；解析成功时先上报 onSeq 再下发 onEvent，
+// 保证续播游标不越过已交付的事件。
+export function createAssistantLineConsumer(handlers: AssistantStreamHandlers): {
+  consume(line: string): void;
+} {
+  let pendingSeq: number | undefined;
+  const consume = (line: string): void => {
+    const trimmed = line.trim();
+    if (
+      !trimmed ||
+      trimmed.startsWith(":") ||
+      trimmed.startsWith("event:") ||
+      trimmed.startsWith("retry:")
+    ) {
+      return;
+    }
+    if (trimmed.startsWith("id:")) {
+      const parsed = Number(trimmed.slice("id:".length).trim());
+      if (Number.isFinite(parsed)) {
+        pendingSeq = parsed;
+      }
+      return;
+    }
+    if (!trimmed.startsWith("data:")) {
+      return;
+    }
+    const payload = trimmed.slice("data:".length).trim();
+    if (!payload || payload === "[DONE]") {
+      pendingSeq = undefined;
+      return;
+    }
+    let event: AssistantEventUnion;
+    try {
+      event = JSON.parse(payload) as AssistantEventUnion;
+    } catch {
+      pendingSeq = undefined;
+      return;
+    }
+    if (pendingSeq !== undefined) {
+      handlers.onSeq?.(pendingSeq);
+      pendingSeq = undefined;
+    }
+    handlers.onEvent?.(event);
+  };
+  return { consume };
+}
+
+// createLineSink 行解析适配器：把增量文本按行切开交给行解析器，并在上报序号时同步更新传输层游标，
+// 使续播的 after 始终取已交付事件的最大序号。
+function createLineSink(
+  handlers: AssistantStreamHandlers,
+  onSeq: (seq: number) => void,
+): EventStreamSink {
+  const consumer = createAssistantLineConsumer({
+    onSeq: (seq: number) => {
+      onSeq(seq);
+      handlers.onSeq?.(seq);
+    },
+    onEvent: handlers.onEvent,
+  });
+  let buffer = "";
+  return {
+    push(text: string): void {
+      buffer += text;
+      let sep = buffer.indexOf("\n");
+      while (sep !== -1) {
+        consumer.consume(buffer.slice(0, sep));
+        buffer = buffer.slice(sep + 1);
+        sep = buffer.indexOf("\n");
+      }
+    },
+    flush(): void {
+      if (buffer.trim()) {
+        consumer.consume(buffer);
+      }
+      buffer = "";
+    },
+  };
+}
+
+// streamAssistantSSE 助手领域事件流（POST 携带 JSON 体；GET 用于 /render 与 /events），按行解析
+// `id:` / `data:` 逐条分发；204 与空响应（无任何事件）都按正常 EOF 处理。
 function streamAssistantSSE(
   method: "POST" | "GET",
   path: string,
   body: unknown,
   handlers: AssistantStreamHandlers,
+  options?: EventStreamOptions,
 ): () => void {
-  const controller = new AbortController();
-
-  const run = async (): Promise<void> => {
-    const store = useAppStore();
-    try {
-      const rsp = await fetch(`${current_base_url()}${path}`, {
-        method,
-        signal: controller.signal,
-        headers: {
-          [HttpHeader.CONTENT_TYPE]: "application/json",
-          [HttpHeader.ACCEPT]: "text/event-stream",
-          [HttpHeader.ACCEPT_LANGUAGE]: store.language,
-          [HttpHeader.CONTENT_LANGUAGE]: store.language,
-          [HttpHeader.TENANT]: encodeURIComponent(store.tenant),
-        },
-        // 认证凭据在 HttpOnly Cookie 中：跨源请求需显式携带 Cookie（同源时浏览器默认携带）
-        credentials: "include",
-        body: method === "POST" ? JSON.stringify(body) : undefined,
-      });
-      if (rsp.status === 204) {
-        handlers.onComplete?.();
-        return;
-      }
-      if (!rsp.ok) {
-        handlers.onError?.(await responseErrorText(rsp));
-        return;
-      }
-      if (!rsp.body) {
-        handlers.onError?.("Request failed: empty response body");
-        return;
-      }
-      const reader = rsp.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let pendingSeq: number | undefined;
-      const consumeLine = (line: string): void => {
-        const trimmed = line.trim();
-        if (
-          !trimmed ||
-          trimmed.startsWith(":") ||
-          trimmed.startsWith("event:") ||
-          trimmed.startsWith("retry:")
-        ) {
-          return;
-        }
-        if (trimmed.startsWith("id:")) {
-          const parsed = Number(trimmed.slice("id:".length).trim());
-          if (Number.isFinite(parsed)) {
-            pendingSeq = parsed;
-          }
-          return;
-        }
-        if (!trimmed.startsWith("data:")) {
-          return;
-        }
-        const payload = trimmed.slice("data:".length).trim();
-        if (!payload || payload === "[DONE]") {
-          pendingSeq = undefined;
-          return;
-        }
-        let event: AssistantEventUnion;
-        try {
-          event = JSON.parse(payload) as AssistantEventUnion;
-        } catch {
-          pendingSeq = undefined;
-          return;
-        }
-        if (pendingSeq !== undefined) {
-          handlers.onSeq?.(pendingSeq);
-          pendingSeq = undefined;
-        }
-        handlers.onEvent?.(event);
-      };
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) {
-          break;
-        }
-        buffer += decoder.decode(value, { stream: true });
-        let sep = buffer.indexOf("\n");
-        while (sep !== -1) {
-          consumeLine(buffer.slice(0, sep));
-          buffer = buffer.slice(sep + 1);
-          sep = buffer.indexOf("\n");
-        }
-      }
-      if (buffer.trim()) {
-        consumeLine(buffer);
-      }
-      handlers.onComplete?.();
-    } catch (err) {
-      if (controller.signal.aborted) {
-        return;
-      }
-      handlers.onError?.(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  void run();
-  return () => controller.abort();
+  return openEventStream(
+    { method, path, body },
+    (onSeq) => createLineSink(handlers, onSeq),
+    handlers,
+    options,
+  );
 }
 
-// assistantChatStream 启动一轮对话：POST /ai/agent/:sessionID/chat（事件流）。
+// assistantChatStream 启动一轮对话：POST /ai/agent/:sessionID/chat（事件流）。可续播：
+// 传入 resumable 后断流由传输层经 /events?after= 续播，不会重发本条生成请求。
 export function assistantChatStream(
   sessionID: number,
   data: AgentChatIn,
   handlers: AssistantStreamHandlers,
+  options?: EventStreamOptions,
 ): () => void {
-  return streamAssistantSSE("POST", `/ai/agent/${sessionID}/chat`, data, handlers);
+  return streamAssistantSSE("POST", `/ai/agent/${sessionID}/chat`, data, handlers, options);
 }
 
 // AssistantRenderPage 历史快照的分页入参：复用统一列表搜索的分页字段；page 从 1 起、1 表示最近
@@ -540,50 +667,53 @@ export interface AssistantRenderPage {
 }
 
 // assistantRenderStream 读取历史快照（snapshot.begin/message/end + 在途实时事件）。
-// 请求体复用统一分页参数，由服务端按用户提问轮次切页。
+// 请求体复用统一分页参数，由服务端按用户提问轮次切页。快照回放失败由组件重载历史，故不可续播。
 export function assistantRenderStream(
   sessionID: number,
   handlers: AssistantStreamHandlers,
   page?: AssistantRenderPage,
+  options?: EventStreamOptions,
 ): () => void {
-  return streamAssistantSSE(
-    "POST",
-    `/ai/agent/${sessionID}/render`,
-    page ?? {},
-    handlers,
-  );
+  return streamAssistantSSE("POST", `/ai/agent/${sessionID}/render`, page ?? {}, handlers, options);
 }
 
-// assistantActionStream 提交审批 / 问卷动作并续跑（事件流）。
+// assistantActionStream 提交审批 / 问卷动作并续跑（事件流）。可续播：断流后经 /events?after= 续播，
+// 避免重发动作请求造成重复续跑。
 export function assistantActionStream(
   sessionID: number,
   data: AssistantActionRequest,
   handlers: AssistantStreamHandlers,
+  options?: EventStreamOptions,
 ): () => void {
-  return streamAssistantSSE("POST", `/ai/agent/${sessionID}/action`, data, handlers);
+  return streamAssistantSSE("POST", `/ai/agent/${sessionID}/action`, data, handlers, options);
 }
 
-// assistantEventsStream 运行中重连：GET /ai/agent/:sessionID/events?after=<seq>（事件流）。
+// assistantEventsStream 运行中重连：GET /ai/agent/:sessionID/events?after=<seq>（事件流）。可续播：
+// 传输层重连时以已消费的最大序号重新拼 after，不会退回本次的初始游标。
 export function assistantEventsStream(
   sessionID: number,
   after: number,
   handlers: AssistantStreamHandlers,
+  options?: EventStreamOptions,
 ): () => void {
   return streamAssistantSSE(
     "GET",
     `/ai/agent/${sessionID}/events?after=${encodeURIComponent(String(Math.max(0, Math.floor(after))))}`,
     undefined,
     handlers,
+    options,
   );
 }
 
 // assistantCompactStream 手动压缩上下文：POST /ai/session/:id/compact（message.compress 事件）。
+// 一次性压缩不可续播，失败即回调错误。
 export function assistantCompactStream(
   id: number,
   data: AgentSessionCompactIn,
   handlers: AssistantStreamHandlers,
+  options?: EventStreamOptions,
 ): () => void {
-  return streamAssistantSSE("POST", `/ai/session/${id}/compact`, data, handlers);
+  return streamAssistantSSE("POST", `/ai/session/${id}/compact`, data, handlers, options);
 }
 
 export function agentAbort(sessionID: number): AxiosPromise {

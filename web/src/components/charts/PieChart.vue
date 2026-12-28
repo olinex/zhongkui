@@ -1,6 +1,5 @@
 <template>
-  <!-- height / width 为公开 prop（默认 400px / 100%），由调用方按图表场景传入，
-       属运行时计算值，故保留 :style 绑定 -->
+  <!-- 内联 style：运行期计算值（尺寸来自 props，默认 400px / 100%，由调用方按图表场景传入） -->
   <v-chart :style="{ height, width }" :option="mergedOption" />
 </template>
 

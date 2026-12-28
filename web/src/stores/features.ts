@@ -21,6 +21,10 @@ export const useFeaturesStore = defineStore("features", {
     reasons: {} as Record<string, string>,
     // loadedLang 已加载的功能开关所属语言：不可用原因随请求语言本地化，语言切换后须重新拉取
     loadedLang: "",
+    // loadFailed 最近一次拉取是否失败：为 true 表示「功能状态未知」，与「功能确实关闭」
+    // （enabled 中该键为 false）语义不同，调用方不得据此把用户拦在「功能不可用」说明页
+    // 或将侧边栏入口置灰，应放行页面并由后端接口报错
+    loadFailed: false,
   }),
   actions: {
     // load 拉取一次功能开关列表（含按当前语言下发的不可用原因）并缓存；已按当前语言加载时
@@ -31,6 +35,16 @@ export const useFeaturesStore = defineStore("features", {
       if (!force && this.loadedLang === lang) {
         return;
       }
+      // markLoadFailed 拉取失败（接口报错、无响应或请求未发出）时复位为「未加载」：清空已缓存的
+      // 开关并置 loadFailed，使下一次导航自动重试（功能可用性的最终裁决方始终是后端）。
+      // 清空 enabled 是为了不误展示不可用功能入口，而 loadFailed 让调用方区分「状态未知」与
+      // 「功能确实关闭」，后者才允许拦截导航或置灰入口。
+      const markLoadFailed = async (): Promise<void> => {
+        this.enabled = {};
+        this.reasons = {};
+        this.loadedLang = "";
+        this.loadFailed = true;
+      };
       await getResponse(
         featuresListGet(),
         async (rsp) => {
@@ -44,14 +58,11 @@ export const useFeaturesStore = defineStore("features", {
           this.enabled = enabled;
           this.reasons = reasons;
           this.loadedLang = lang;
+          this.loadFailed = false;
         },
-        async () => {
-          // 拉取失败时按"全部关闭"处理，避免误展示不可用功能入口；不标记已加载，
-          // 使下一次导航自动重试（功能可用性的最终裁决方始终是后端）。
-          this.enabled = {};
-          this.reasons = {};
-          this.loadedLang = "";
-        },
+        markLoadFailed,
+        markLoadFailed,
+        markLoadFailed,
       );
     },
     // isEnable 判断某项功能是否开启；未加载/未注册统一视为关闭。

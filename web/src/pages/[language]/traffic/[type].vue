@@ -662,13 +662,13 @@ const h = (key: string, type?: BackendDataType, defaultVisible = true): TableHea
 };
 
 // 操作列：固定右侧，仅含行操作菜单（查看详情）；fixed 列不参与列设置切换与排序
-const actionsHeader: TableHeader = {
+const actionsHeader = computed<TableHeader>(() => ({
   key: "__actions",
   title: i18n.global.t("model.__base.field.__actions"),
   type: BackendDataType.ACTIONS,
   sortable: false,
   fixed: "end",
-};
+}));
 
 const headers = computed((): Array<TableHeader> => {
   // 常用审计字段默认展示；租户由当前全局租户隔离，列默认隐藏（可在列设置中开启）；
@@ -724,7 +724,7 @@ const headers = computed((): Array<TableHeader> => {
       h("fpDeviceGuess"),
       ...commonTail,
       ...HTTP_EXTRA_KEYS.map((key) => h(key, undefined, false)),
-      actionsHeader,
+      actionsHeader.value,
     ];
   }
   if (type.value === "http2-transport") {
@@ -751,7 +751,7 @@ const headers = computed((): Array<TableHeader> => {
       h("fpTcpServerOs"),
       ...commonTail,
       ...HTTP2_EXTRA_KEYS.map((key) => h(key, undefined, false)),
-      actionsHeader,
+      actionsHeader.value,
     ];
   }
   const ipv4 = type.value === "ipv4-tcp";
@@ -771,7 +771,7 @@ const headers = computed((): Array<TableHeader> => {
     ...(ipv4 ? IPV4_TCP_EXTRA_KEYS : IPV6_TCP_EXTRA_KEYS).map((key) =>
       h(key, linkFieldType(key), false),
     ),
-    actionsHeader,
+    actionsHeader.value,
   ];
 });
 

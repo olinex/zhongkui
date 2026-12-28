@@ -12,6 +12,8 @@
 #   scripts/web.sh lint         # ESLint
 #   scripts/web.sh lint:style   # Stylelint
 #   scripts/web.sh type-check   # vue-tsc 类型检查
+#   scripts/web.sh test         # Vitest 单元测试
+#   scripts/web.sh conventions  # 前端约定静态检查（内联 style 注解 / 页面布局根等）
 #
 # 退出码：0 成功；1 失败。
 set -uo pipefail
@@ -20,7 +22,7 @@ ROOT_DIR=$(cd "$(dirname "$0")/.." && pwd)
 WEB_DIR="$ROOT_DIR/web"
 
 usage() {
-	sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+	sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 case "${1:-}" in
@@ -36,7 +38,7 @@ if ! command -v pnpm >/dev/null 2>&1; then
 fi
 
 case "${1:-}" in
-install | dev | build | preview | lint | lint:style | type-check)
+install | dev | build | preview | lint | lint:style | type-check | test | conventions)
 	cd "$WEB_DIR" || exit 1
 	pnpm "$@"
 	;;

@@ -1,5 +1,5 @@
 <template>
-  <!-- height 为运行时计算值，width 固定占满容器，故保留 :style 绑定 -->
+  <!-- 内联 style：运行期计算值（高度来自 props，宽度固定占满容器） -->
   <v-chart :style="{ height, width: '100%' }" :option="option" @click="onClick" />
 </template>
 

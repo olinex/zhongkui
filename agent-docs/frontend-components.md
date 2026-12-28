@@ -7,8 +7,9 @@
 - 组件默认值集中在 `plugins/vuetify.ts`，用法处禁止重复声明；输入族 outlined + compact；开关 small + inset；展开面板单开。
 - 组件骨架固定：`AppDialog`（对话框）、`ExpansionPanelTitle`（展开标题）、`ResizeHandle`（可拖拽边框）、`.zk-editor`（编辑器外壳）、`MarkdownEditor`（Markdown 字段）、`SearchTable`（搜索列表）、`CentralLayout`（全屏居中页）。
 - 列表页骨架：筛选行 → 操作按钮组 → 表格；非搜索驱动列表页也必须逐项复用同一骨架类。
-- 样式借用令牌与外壳类，组件内只写布局；Vuetify 覆盖规则见 `agent-docs/frontend-design.md`。
-- 功能开关：入口不隐藏，以不可用态展示；说明页统一走路由守卫；导航徽章 lock 优先于 tenant；平台级入口（`systemOnly`）按当前租户隐藏。
+- 页面布局根：每个页面模板必须含 `<main-layout>` / `<central-layout>` / `<v-layout>` 之一，重定向中转页在检查脚本中显式豁免；由 `pnpm conventions` 校验。
+- 样式借用令牌与外壳类，组件内只写布局；Vuetify 覆盖规则见 `agent-docs/frontend-design.md`，覆盖速查在 `web/src/styles/main.scss` 顶部。
+- 功能开关：入口不隐藏，以不可用态展示（抽屉 / 浮层类能力入口例外，可隐藏但须在打开路径给原因与开通引导）；说明页统一走路由守卫；导航徽章 lock 优先于 tenant；平台级入口（`systemOnly`）按当前租户隐藏；`loadFailed` 表示「状态未知」（放行且不置灰）。
 - 图表统一 `useChartTheme` + `withChartTheme`，系列色取 `ChartTheme.palette`，禁止硬编码颜色。
 - 所有视觉取值（颜色 / 字号 / 圆角 / 间距）以 `agent-docs/frontend-design.md` 的令牌与专节为准。
 - 细则见下文各节。
@@ -201,19 +202,35 @@
 5. **禁止**重复声明 `plugins/vuetify.ts` 的 `defaults` 已覆盖的属性（`variant` / `density` / `rounded` / `elevation` / `maxWidth` / `size` / `inset`）；完整属性清单以「组件与变体约定 · 组件默认值清单」为准。
    - 反例：`<v-select v-model="x" variant="outlined" density="compact" />` → 正例：`<v-select v-model="x" />`
 
-`<style scoped>` 目标：每个 `.vue` 的样式块**只保留布局定位**（flex / grid / 尺寸约束 / 溢出 / 定位），其余一律抽到外壳层（`styles/main.scss`）或改用主题类。兜底校验：`web/stylelint.config.js` 的 `declaration-property-value-disallowed-list` 拦截 hex 与 `rgb(数字…)` 字面量（`src/styles/**` 令牌层与外壳层豁免）。
+`<style scoped>` 目标：每个 `.vue` 的样式块**只保留布局定位**（flex / grid / 尺寸约束 / 溢出 / 定位），其余一律抽到外壳层（`styles/main.scss`）或改用主题类。兜底校验：`web/stylelint.config.js` 对 `src/{components,pages}/**/*.vue` 叠加窄覆盖（见下条「Stylelint 覆盖范围」），令牌层与外壳层（`src/styles/**`）豁免。
+
+**Stylelint 覆盖范围**（`web/stylelint.config.js` 的 `COMPONENT_STYLE_RULES`，只对 `src/components/**/*.vue` 与 `src/pages/**/*.vue` 生效）：在「禁止颜色字面量」之上再禁四类最常被就地书写的视觉声明——
+
+| 禁用项 | 说明 |
+| --- | --- |
+| `border` | 禁简写，仅放行零值重置 `border: 0`（重置 Vuetify / md-editor 等第三方默认描边只能写简写零值，此时不存在视觉选择） |
+| `border-radius` | 圆角统一取 `--zk-radius-*`，由外壳类提供 |
+| `background-color` | 底色走主题类（`bg-*`）或外壳类，便于主题切换 |
+| `box-shadow` | 阴影统一取 `--zk-shadow-*`，由外壳类提供 |
+| `transition` | 只禁 `transition: all`，必须显式列出属性 |
+
+**Vuetify 覆盖速查**：写在 `web/src/styles/main.scss` 顶部（`Vuetify 覆盖速查` 注释块），判据只有一条——目标节点**是否渲染在 `v-overlay` 内**：应用内覆盖带 `.v-application` 前缀（与 `vite-plugin-vuetify` 延迟注入的组件样式同权重，靠更晚的注入顺序取胜）；浮层内覆盖**不带前缀**、改用精确权重选择器；同一规则要同时命中两处时改用「两个类」（0-2-0 及以上）的类名权重，与注入顺序无关。
 
 **已注册例外**（仅限以下情形，其余一律违规）：
 
-- **7 处内联 style，全部为运行期计算值，且各自带理由注释**：
-  - `RegoEditor.vue` / `GoTemplateEditor.vue` / `TagExprEditor.vue` —— `:style="{ minHeight }"` 绑定公开的 `minHeight` prop
-  - `LineChart.vue` / `PieChart.vue` / `BarsChart.vue` —— `:style="{ height, width }"` 绑定公开 props
-  - `ScrollToBottomFab.vue` —— 动态 `positionStyle`（位置依赖运行期几何）
+- **11 处内联 style，全部为运行期计算值**，按文件枚举（每处均带 `内联 style：运行期计算值（…）` 注解说明取值来源）：
+  - 图表尺寸 props（5 处）——`charts/LineChart.vue` / `charts/PieChart.vue` / `charts/BarsChart.vue` 的 `:style="{ height, width }"`（尺寸来自公开 props，默认 400px / 100%）；`charts/HeatmapChart.vue` 由行列数与单元格边长算出尺寸以保证热力单元为正方形；`charts/WordCloudChart.vue` 高度来自 props、宽度固定占满容器
+  - 编辑器最小高度（1 处）——`forms/CodeMirrorField.vue` 的 `:style="{ minHeight }"` 绑定公开 `minHeight` prop（三个 CodeMirror 编辑器的 minHeight 已下沉到该共用组件）
+  - 全屏浮层层级（3 处）——`forms/RegoEditor.vue` / `forms/MarkdownEditor.vue` / `ai/AssistantMarkdown.vue`，层级经 `utils/fullscreenLayer.ts` 的 `useFullscreenLayer(fullscreen)` 在运行期取得，禁止写死 `z-index`
+  - API 树行缩进（1 处）——`traffic/ApiTreeNode.vue` 的 `rowStyle`：左右留白由缩进深度决定
+  - 直达底部按钮位置（1 处）——`base/ScrollToBottomFab.vue` 的 `positionStyle`：拖拽位置来自运行期状态并持久化到 `localStorage`
+  - 判定方式：例外不是靠清单记忆，而是「注解 + 校验」——`:style` 绑定必须带统一前缀的注解，由 `pnpm conventions`（`web/scripts/check-conventions.mjs`）比对，新增或删除例外时注解与本节同时更新
 - **编辑器语法配色** —— `utils/editorHighlight.ts` 是唯一的语法色字面量来源，全部 CodeMirror 编辑器消费它
 - **样式层字面量** —— `web/src/styles/**/*.{css,scss}` 对 Stylelint 颜色规则豁免（令牌层正是定义令牌的地方）；`main.scss` 中每一处颜色声明都走主题变量（`rgb(var(--v-theme-*))`），包括 `html` 的 overscroll 底色：Vuetify 在 `:root` 上发布当前主题变量，`html` 可解析，overscroll 颜色随双主题同步
 
 ### 布局约定（Layout）
 
+- **页面布局根**：布局是页面模板的一部分（`setupLayouts(routes)` 没有兜底 `default.vue` 可套），因此**每个页面模板必须含 `<main-layout>` / `<central-layout>` / `<v-layout>` 之一**。漏写不会报错——页面仍能访问，只是丢掉 AppBar 与侧边栏，构建期与运行期都没有信号，只能靠人眼发现。豁免只给**重定向中转页**（只做 `router.replace`、不渲染页面内容，如通配兜底页 `pages/[...path].vue` 与分组入口页 `pages/[language]/feedback-loop/index.vue`），豁免在检查脚本中逐文件登记并注明理由，**不得按目录级别放宽**。校验由 `pnpm conventions`（`web/scripts/check-conventions.mjs`）承担。
 - **导航抽屉**（`MainLayout.vue`）：常驻抽屉 `width="220"`，开启 `rail` + `expand-on-hover`——收起为 56px rail，悬停展开。抽屉底部 `#append` 槽提供固定按钮（纯图标 `v-btn`、`variant="text"`、居中），让用户常驻展开（`expand-on-hover` 由「未固定」且「悬停展开已交还」共同决定，见下），偏好持久化到 `localStorage`（`localManager.getNavPinned` / `setNavPinned`）。父级项作为分组标题（`color="primary"`）并遵循**手风琴行为**（`v-list-group` + `open-strategy="single"` + `v-model:opened`）：默认只展开当前路由所在分组，点击其他分组会收起上一个，点击已展开分组则收起它；展开状态用 Vuetify chevron 指示，展开 / 收起的高度过渡加速到 `0.15s`（见 `MainLayout.vue` 的 `:deep(.v-list-group__items)` 覆写）。rail 模式下全部分组收起，以免在 56px 宽度内溢出；悬停 rail 时重新展开当前路由所在分组。子项缩进 16px（`margin-left: 16px`，`variant="tonal"`）。抽屉与内容区之间由 `.zk-hairline-right` 外壳类分隔。**功能开关只标注可用性、不参与过滤**：功能关闭的子项仍展示，以不可用态呈现（标题 `text-on-surface-variant` 置灰 + 锁定标识，见「功能开关与不可用态 · 导航标识徽章」），点击进入页面后由路由守卫统一引导到「功能不可用」说明页。一级分组标题行同样带标识：全部子项不可用时跟随展示锁定标识，全部子项受租户影响时跟随展示租户标识（两者同时命中时锁定优先）。**rail 收起态仅展示图标**：由 `main.scss` 统一覆写（同一处选集覆盖「不悬停展开」与「悬停展开但未悬停」两个分支），隐藏 `.v-list-item__content` 与整块 `.v-list-item__append`，只保留 `#prepend` 图标——Vuetify 原生 rail 只把 `.v-list-item__content` 的 `min-width` 归零，56px 内标题仍被挤成 0 宽并露出半个首字，同时 `#append` 的标识与展开箭头继续占宽溢出裁切；抽屉展开（悬停展开中 / pin 固定）时规则不命中，标题、标识与展开箭头自动恢复。页面与组件不得就此另行就地覆写。**取消固定需与 hover 展开交接**：Vuetify 在 `rail && expandOnHover` 时把布局让位量恒定为 56px，而元素渲染宽度在悬停时仍是 220px；点击 pin 取消固定的瞬间指针本就悬停在抽屉内（`isHovering` 只由 mouseenter/mouseleave 驱动、与 `expandOnHover` 无关），于是布局已收窄 56px 而抽屉仍渲染 220px，会盖住刚展开的主体。故 `MainLayout.vue` 在「取消固定且指针仍在抽屉内」时先暂停 `expand-on-hover`（`hoverExpandEnabled`），让抽屉与布局同步收窄，待指针离开抽屉后再交还；不得退化为在抽屉内改回 `rail` 之外的其他收窄方式。
 - **内容区**：`<v-main class="d-flex mb-6">` 包裹 `<v-container class="px-4 px-md-6 pt-0 pb-4 pb-md-6 zk-page-container">`。`.zk-page-container` 把内容上限压在 **`--zk-container-max-width`（1440px）** 并水平居中；页面内容放在 `rounded="lg"` 的 `v-sheet` 中（12px，与全局 `.v-card` 圆角对齐，避免圆角卡片嵌在直角容器里留下月牙形空底）。**容器显式 `pt-0`**：Vuetify `.v-container` 默认带 16px 全向内边距，不清零顶部会让面包屑上距被顶到 24px、下距仅 8px 而显得偏低；清零后该顶隙完全由容器首个元素（面包屑 `.zk-breadcrumbs`）的上下对称 `padding-block` 承担，使面包屑垂直居中于 AppBar 与内容表面之间、带高与内容区左侧的对齐留白同值 40px（容器 `px-md-6` 24px + 卡片 `px-4` 16px，即行高 16px + `padding-block` 各 12px）、不再单独占据一整行——页面不得给面包屑追加 `mb-*`（会重新把内容表面推下去一行）。页面不得自行内联 `max-width`，也不得改动容器内边距。认证页、错误页与功能不可用说明页改用 `CentralLayout`（见「组件与变体约定 · 全屏居中页骨架」）。
 - **AppBar**（`AppHeader.vue`）：扁平（`elevation="0"`），与页面内容之间由 `.zk-hairline-bottom` 外壳类分隔。工具栏按钮用 `variant="text"`。**两侧按钮簇由容器统一间距**：`.v-toolbar__prepend` 与 `.v-toolbar__append` 内的按钮间隔统一为 `--zk-space-3`（12px），由 `main.scss` 对 `.v-application .v-app-bar` 下的这两个容器声明 `gap` 实现——Vuetify 的这两个簇虽是 flex 容器但未设 `gap`，簇内按钮之间没有任何默认间距（默认外边距只作用于 `.v-toolbar__content > .v-btn:first-child / :last-child`）；若各按钮自行声明 `mr-*` 撑开，末尾按钮会缺外边距、左侧 logo 与租户切换按钮贴合，故顶栏按钮一律不得自行声明 `mr-*` / `ml-*` 来调间距，新增控件直接受益于容器 `gap`。
@@ -229,11 +246,12 @@
 
 **核心原则：功能未开通时，相关入口不隐藏，而是「展示但不可用」，并把用户引导到开通入口。**
 
-- **单一数据来源**：功能可用性与「不可用原因」一律由后端 `features` 接口（`internal/domain/features` → `POST /api/v1/features/list`）下发，原因按请求语言本地化。前端只保留功能键常量（`stores/features.ts` 的 `FEATURE_*`）用于引用，**禁止**在前端自行推断可用性或自造原因文案。`stores/features.ts` 是前端唯一访问点，按语言缓存（`loadedLang`），语言切换自动重载，拉取失败按「全部关闭」处理且不标记已加载（下次导航自动重试）。
+- **单一数据来源**：功能可用性与「不可用原因」一律由后端 `features` 接口（`internal/domain/features` → `POST /api/v1/features/list`）下发，原因按请求语言本地化。前端只保留功能键常量（`stores/features.ts` 的 `FEATURE_*`）用于引用，**禁止**在前端自行推断可用性或自造原因文案。`stores/features.ts` 是前端唯一访问点，按语言缓存（`loadedLang`），语言切换自动重载；拉取失败时清空缓存并置 `loadFailed`（表达「状态未知」，语义与用法见 `agent-docs/frontend-core.md`「features store 的加载态（loadFailed）」），不标记已加载，下次导航自动重试。
 - **侧边栏入口不隐藏**：`navigation.ts` 上声明了 `feature` 的导航分组 / 子项，在功能关闭时**禁止**从侧边栏过滤掉，必须以不可用态展示：
   - 标题用次级文本色（`text-on-surface-variant`）置灰；
   - 追加**锁定标识**（见下条「导航标识徽章」）；
   - 子项的功能键为「子项自身 `feature` 优先，否则继承所属分组」，见 `MainLayout.vue` 的 `childFeature`。
+  - `loadFailed`（状态未知）时**既不置灰也不挂锁定标识**：把服务故障画成「未开通」会让用户去重复配置。
 - **导航标识徽章**（`components/base/NavBadge.vue`）：侧边栏的「锁定」与「租户」两类标识是**同一组件族的两个变体**，父级与子级共用同一组件、同一套解析规则，禁止就地各写一套图标 + tooltip：
   - 标识种类由 `navigation.ts` 的 `navBadgeOf(unavailable, tenantScoped)` 统一解析：**锁定优先于租户**——页面既然已经不可用，再说明它是否随租户变化已无意义，故两者同时命中时只返回 `lock`；父级与子级共用该函数，保证同类标识语义处处一致。
   - `lock`：`mdi-lock-outline` + `color="warning"`（不可用是**状态**，用语义色）；tooltip 取 `navbar.featureUnavailable`。
@@ -244,11 +262,15 @@
   - 无标识时**不提供** `#append` 插槽（用 `v-if` 控制），避免空容器参与布局。
   - **tooltip 一律朝左展开，且必须用 `max-width` 属性限制宽度**：这不是装饰而是行为约束——Vuetify 的位置策略（`connectedLocationStrategy`）在首选方向放不下时会**自动翻到对侧**，而标识紧贴抽屉右侧、左侧可用空间只有约 133px，宽度超过该值的 tooltip 会被翻到右侧，造成同类标识方向不一致。该宽度只能用 Vuetify 的 `max-width` 属性（`makeDimensionProps` 会把它作为**行内样式**写到 `.v-overlay__content`），**不能**用 CSS 类覆盖；新增/改动这类 tooltip 文案时禁止移除该限制。
   - 父级标识复用分组标题行的 `#append` 插槽，而该插槽会接管 Vuetify 默认注入的展开箭头，故必须在同一插槽内保留一个**不指定 `icon`** 的 `v-icon` 以继承父级 `VListGroup` 经 defaults 注入的 `appendIcon`：否则展开箭头消失，或被迫重复声明箭头图标及其展开态映射（先例见 `MainLayout.vue` 的父级 `#append`）。
-- **唯一例外**：没有对应页面、无法跳转的非导航入口（如登录页「忘记密码」链接）仍按功能开关隐藏——展示置灰却无处可去没有意义。
+- **入口隐藏的两类例外**（除此之外一律「展示但不可用」）：
+  - **抽屉 / 浮层类能力入口可以隐藏**：这类入口打开的是抽屉或浮层、没有可跳转的说明页，置灰留在原地也没有目的地（先例：`AppHeader.vue` 的顶栏 AI 助手入口按 `v-show="aiAssistantAvailable"` 隐藏，因为助手是抽屉）。**隐藏后必须在打开路径上提供原因与开通引导**——现状由抽屉内的 `v-alert` 承载不可用原因与开通入口；不满足这一点就退回「展示但不可用」。
+  - **没有对应页面、无法跳转的非导航入口**：如登录页「忘记密码」链接，仍按功能开关隐藏——展示置灰却无处可去没有意义。
 - **页面级引导统一走路由守卫 + 独立说明页**，禁止各功能页各自处理不可用态：
   - 路由 → 功能的映射由 `navigation.ts` 的 `featureOfRoute` 推导（子项 `feature` 优先，否则继承分组；未登记在导航中的路由返回 `undefined`），只维护一份声明；
   - `router/index.ts` 的守卫对 `requiresAuth` 路由校验：命中关闭功能时先 `load(true)` **强制刷新一次**功能开关再重定向到 `Feature Unavailable`。理由：前端没有「配置变更推送」通道，用户刚在开通页完成开通后若直接返回，缓存中的旧可用性会把自己再次拦回说明页；
+  - 刷新后仍 `loadFailed`（状态未知）时**放行**，不重定向到说明页：把服务抖动说成「功能未开通」会误导用户去重复配置，此时失败由后端接口在页面内报错呈现；
   - 说明页 `pages/[language]/feature-unavailable.vue` 走 `CentralLayout` + `v-empty-state`（`mdi-lock-outline` + `color="warning"`），功能键经 query 传入。其文案与引导全部取自单一来源：功能展示名取导航分组标题，开通入口取分组 `activationRoute` 声明的路由名（标题与所需权限经 `navChildByRoute` 复用导航中既有子项），**禁止**在本页二次声明功能名或权限字面量；
+  - 该页同时承载「状态未知」：`loadFailed` 时改展示失败文案（`page.featureUnavailable.loadFailed`）并提供**重试按钮**（再 `load(true)`，在途时禁用防重复点击），开通引导此时不展示——拿不到状态就不该断言「未开通」；
   - 用户具备开通入口所需权限时展示「前往 {page} 开通」主按钮；不具备时改提示联系管理员，**禁止**引导其前往无权访问的页面；
   - 说明页是死胡同页面，必须同时提供「返回上一级」退出入口（`action.backPrevious`）：优先 `router.back()` 回到进入本页前的页面，直接用 URL 打开本页无历史可回退时退化为首页，避免按钮无响应或把用户带出应用。**为此守卫的该次重定向必须用 `router.push` 而非 `router.replace`**：守卫先于 `finalizeNavigation` 执行，被拦截的导航尚未写入历史，`replace` 顶掉的是用户当前所在页面的条目，说明页会变成「无上一级」的死胡同（用户点按钮或浏览器后退都只能越过该页）。
 - **该约束只覆盖侧边栏导航入口**：首页快速开始选择器（`pages/[language]/index.vue`）仍按功能开关过滤链接卡片；其卡片本身不带可用性标识，点击后同样由路由守卫引导到说明页。

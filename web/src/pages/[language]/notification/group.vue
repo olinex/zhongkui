@@ -314,7 +314,7 @@ const editDialogRef = useTemplateRef("editDialogRef");
 
 // ---- 绑定目标表格：已绑定目标分页展示 + 移除；候选目标按 name 服务端搜索后追加 ----
 // 通知目标表格列：仅展示名称 + 所属渠道，末位固定操作为「移除」
-const targetHeaders: Array<TableHeader> = [
+const targetHeaders = computed<Array<TableHeader>>(() => [
   {
     key: "name",
     title: i18n.global.t("model.notificationTarget.field.name"),
@@ -329,7 +329,7 @@ const targetHeaders: Array<TableHeader> = [
     type: BackendDataType.STRING,
     sortable: false,
   },
-];
+]);
 // 追加候选目标：按名称服务端关键字搜索
 const targetSearchHeaders: Record<string, SearchAction> = { name: SearchAction.CONTAIN };
 

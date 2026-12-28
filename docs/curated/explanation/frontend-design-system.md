@@ -104,7 +104,7 @@ flowchart TD
 | 分组 | 代表令牌 | 值 |
 | --- | --- | --- |
 | 字体族 | `--zk-font-family` / `--zk-font-mono` | 拉丁 + 中文回退栈 / 系统等宽栈 |
-| 字号 | `--zk-font-size-micro` → `--zk-font-size-heading` | 11 / 12 / 14 / 16 / 20 / 24px；编辑器另设 13px |
+| 字号 | `--zk-font-size-micro` → `--zk-font-size-subtitle` | 11 / 12 / 14 / 16px；编辑器另设 13px |
 | 字重 | `--zk-font-weight-regular` / `-medium` / `-semibold` | 400 / 500 / 600 |
 | 控件高度 | `--zk-control-height-compact` / `-dense` / `-default` | 40 / 32 / 48px |
 | chrome 高度 | `--zk-toolbar-height-compact` / `--zk-table-row-height-compact` / `--zk-table-header-height-compact` / `--zk-panel-title-height-compact` | 48 / 36 / 40 / 32px |
@@ -186,11 +186,9 @@ border: var(--zk-hairline-width) solid
 | `--zk-font-size-caption` | 12px | `.zk-hint` / `.zk-label-caps` / `.zk-error-text` / `.v-data-table th` | 提示、表头、时间戳、字段错误 |
 | `--zk-font-size-body` | 14px | `body` 基线 / `.zk-editor-title` | 正文、单元格、字段标签 |
 | `--zk-font-size-subtitle` | 16px | `.zk-section-title` / `.zk-section-subtitle` | 区块标题、对话框标题 |
-| `--zk-font-size-title` | 20px | 当前无消费点 | 块标题 |
-| `--zk-font-size-heading` | 24px | 当前无消费点 | 页面标题 |
 | `--zk-editor-font-size` | 13px | `.zk-editor` | CodeMirror 正文 |
 
-`title` / `heading` 两档已登记并导出但没有引用点：页面与块标题目前由 Vuetify 标题排版类承担（字体栈经 `$heading-font-family` 继承）。
+页面与块标题由 Vuetify 标题排版类承担（字体栈经 `$heading-font-family` 继承），令牌层只登记到 `subtitle`（16px）一档——`title`（20px）与 `heading`（24px）两档没有消费点，已随实现删除，不再导出。
 
 已由 `main.scss` 集中承载、页面不得重复声明的规则：正文基线（body 字号 + `tabular-nums`）、数据表表头（caption + 600 + uppercase + `letter-spacing: 0.05em` + `on-surface-variant`）、`.zk-section-title`、`.zk-section-subtitle`、`.zk-hint`、`.zk-label-caps`（`letter-spacing: 0.03em`）、`.font-mono`（等宽 + tabular numerals）。
 

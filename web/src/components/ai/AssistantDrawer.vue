@@ -4853,7 +4853,10 @@ const trySubmitApprovals = (msg: ChatMessage): boolean => {
   };
   prepareAssistantContinuation(sessionID, msg);
   consumeAssistantStream(sessionID, (handlers) =>
-    assistantActionStream(sessionID, request, handlers),
+    assistantActionStream(sessionID, request, handlers, {
+      // 动作续跑可续播：断流由传输层按 after 游标经 /events 恢复，不重发本次动作
+      resumable: { sessionID, initialCursor: () => agentRun.lastSeqOf(sessionID) },
+    }),
   );
   return true;
 };
@@ -5124,7 +5127,10 @@ const submitQuestionnaire = (payload: { answers: QuestionnaireAnswer[] }): void 
   };
   prepareAssistantContinuation(sessionID, msg);
   consumeAssistantStream(sessionID, (handlers) =>
-    assistantActionStream(sessionID, request, handlers),
+    assistantActionStream(sessionID, request, handlers, {
+      // 动作续跑可续播：断流由传输层按 after 游标经 /events 恢复，不重发本次动作
+      resumable: { sessionID, initialCursor: () => agentRun.lastSeqOf(sessionID) },
+    }),
   );
 };
 
@@ -5170,7 +5176,10 @@ const cancelQuestionnaire = (): void => {
   };
   prepareAssistantContinuation(sessionID, msg);
   consumeAssistantStream(sessionID, (handlers) =>
-    assistantActionStream(sessionID, request, handlers),
+    assistantActionStream(sessionID, request, handlers, {
+      // 动作续跑可续播：断流由传输层按 after 游标经 /events 恢复，不重发本次动作
+      resumable: { sessionID, initialCursor: () => agentRun.lastSeqOf(sessionID) },
+    }),
   );
 };
 
@@ -5290,7 +5299,10 @@ const startStream = (
     thinking: slotThinkingToggle.value ? (thinking.value ? "on" : "off") : undefined,
   };
   consumeAssistantStream(sessionID, (handlers) =>
-    assistantChatStream(sessionID, chatRequest, handlers),
+    assistantChatStream(sessionID, chatRequest, handlers, {
+      // 本轮生成可续播：断流由传输层按 after 游标经 /events 恢复，不重发本次对话请求
+      resumable: { sessionID, initialCursor: () => agentRun.lastSeqOf(sessionID) },
+    }),
   );
 };
 
@@ -5596,7 +5608,11 @@ const syncSessionState = async (id: number): Promise<void> => {
   bindAssistantBlocks(id, target);
   consumeAssistantStream(
     id,
-    (handlers) => assistantEventsStream(id, agentRun.lastSeqOf(id), handlers),
+    (handlers) =>
+      assistantEventsStream(id, agentRun.lastSeqOf(id), handlers, {
+        // 运行中重连可续播：断流后由传输层按已消费的最大序号重新拼 after，不退回初始游标
+        resumable: { sessionID: id, initialCursor: () => agentRun.lastSeqOf(id) },
+      }),
     { reloadOnEmpty: true },
   );
 };

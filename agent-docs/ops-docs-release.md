@@ -6,7 +6,7 @@
 
 - 版本：SemVer + annotated tag 唯一来源；`v1.0.0` 前破坏性变更升 minor；清单 `version` 固定 `0.0.0` 占位。
 - 预发布 `alpha/beta/rc` 只递增 `.n`，正式 tag 另建；发布流程见 CONTRIBUTING「版本与发布」。
-- 构建与脚本边界：检查统一 `scripts/check.sh`；CI 编排 `scripts/ci.sh`；镜像由 `scripts/image.sh` 驱动，Dockerfile 在 `deploys/containers/`。
+- 构建与脚本边界：检查统一 `scripts/check.sh`（Go 侧 fmt / build / vet / test / bench / lint / arch / license / docs / tsgen / paramsgen / config，前端用 `web` 子命令串联 `scripts/web.sh` 的 lint / lint:style / type-check / test / conventions，缺 pnpm 时打印跳过原因并返回 0）；CI 编排 `scripts/ci.sh`；镜像由 `scripts/image.sh` 驱动，Dockerfile 在 `deploys/containers/`。
 - 文档：`docs/generated` 只由生成器写入；`docs/curated` 人工维护；全部条目唯一登记在 `internal/tooling/docs/registry.go`。
 - 策展页必须带元信息头、从模板起草、只写意图与取舍（字段 / 参数表链接生成页）；每包至多一条叙述条目。
 - `zki create docs` 一次导出全部生成物；`--check` 与 `scripts/check.sh docs` 校验漂移；失败必须非零退出。

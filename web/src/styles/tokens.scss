@@ -38,16 +38,12 @@ $zk-font-mono:
 //   caption  次要说明 / 表头 / 弱化辅助文本
 //   body     正文 / 单元格 / 表单字段标签
 //   subtitle 次级区块标题
-//   title    区块标题
-//   heading  页面标题
 // ---------------------------------------------------------------------------
 
 $zk-font-size-caption: 0.75rem; // 12px
 $zk-font-size-micro: 0.6875rem; // 11px
 $zk-font-size-body: 0.875rem; // 14px
 $zk-font-size-subtitle: 1rem; // 16px
-$zk-font-size-title: 1.25rem; // 20px
-$zk-font-size-heading: 1.5rem; // 24px
 
 // ---------------------------------------------------------------------------
 // 排版 — 字重
@@ -278,8 +274,6 @@ $zk-shadow-md:
   --zk-font-size-micro: #{$zk-font-size-micro};
   --zk-font-size-body: #{$zk-font-size-body};
   --zk-font-size-subtitle: #{$zk-font-size-subtitle};
-  --zk-font-size-title: #{$zk-font-size-title};
-  --zk-font-size-heading: #{$zk-font-size-heading};
   --zk-font-weight-regular: #{$zk-font-weight-regular};
   --zk-font-weight-medium: #{$zk-font-weight-medium};
   --zk-font-weight-semibold: #{$zk-font-weight-semibold};

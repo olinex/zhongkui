@@ -113,7 +113,7 @@ const days = ref(7);
 // queue 当前选中的队列名（默认 default 队列）
 const queue = ref("default");
 // queueHeaders 队列表格列定义
-const queueHeaders = ref([
+const queueHeaders = computed<Array<TableHeader>>(() => [
   {
     key: "name",
     title: i18n.global.t("model.queue.field.queue"),
@@ -145,6 +145,7 @@ const queueHeaders = ref([
   {
     key: "processed",
     title: i18n.global.t("model.queue.field.processed"),
+    type: BackendDataType.INT64,
     align: "start",
     sortable: true,
   },
@@ -169,7 +170,7 @@ const queueHeaders = ref([
     align: "start",
     sortable: true,
   },
-] as Array<TableHeader>);
+]);
 // 队列表格的列显示配置：持久化到 localStorage，表头/行渲染统一使用 visibleHeaders
 const {
   allToggleable: queueAllToggleable,

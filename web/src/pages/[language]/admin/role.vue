@@ -260,7 +260,7 @@ const createDialogRef = useTemplateRef("createDialogRef");
 const editDialogRef = useTemplateRef("editDialogRef");
 
 // 角色内嵌权限模板表格的列定义。
-const rolePermissionHeaders: Array<TableHeader> = [
+const rolePermissionHeaders = computed<Array<TableHeader>>(() => [
   {
     key: "target",
     title: i18n.global.t("model.role.field.target"),
@@ -282,7 +282,7 @@ const rolePermissionHeaders: Array<TableHeader> = [
     type: BackendDataType.STRING,
     sortable: false,
   },
-];
+]);
 
 // 角色内嵌权限模板表格的搜索列定义。
 const rolePermissionSearchHeaders: Record<string, SearchAction> = {

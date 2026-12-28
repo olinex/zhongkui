@@ -58,6 +58,7 @@
 
   <!-- 全屏查看：Teleport 到 body，脱离对话框 / 抽屉的 transform 祖先，position: fixed 才能铺满视口 -->
   <teleport to="body">
+    <!-- 内联 style：运行期计算值（全屏浮层定位来自运行期状态） -->
     <div v-if="fullscreen" class="zk-markdown-fullscreen bg-surface" :style="fullscreenLayerStyle">
       <div class="zk-markdown-fullscreen-header">
         <span class="zk-section-title text-truncate">

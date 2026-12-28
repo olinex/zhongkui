@@ -37,7 +37,7 @@
     <!-- 指标区：每个指标一个 info tonal 指标块，块感与页面提示条（v-alert tonal）保持一致；
          四块始终等分一行，不做换行，窄容器下随宽度收缩 -->
     <div class="d-flex ga-3">
-      <div v-for="metric in metrics" :key="metric.key" class="summary-metric">
+      <div v-for="metric in metrics" :key="metric.key" class="zk-summary-metric">
         <div class="d-flex align-center ga-2">
           <v-icon :icon="metric.icon" size="x-small" />
           <span class="zk-label-caps">{{ metric.label }}</span>

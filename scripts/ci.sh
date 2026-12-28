@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # ci.sh - 提交与 CI 的统一检查入口。
 #
-# 默认串联格式、构建、vet、测试、黄金基准回归、注释、许可证、文档与部署配置漂移检查；
+# 默认串联格式、构建、vet、测试、黄金基准回归、注释、许可证、文档、前端与部署配置漂移检查；
+# 前端门禁经 scripts/check.sh web 串联 lint / lint:style / type-check / test / conventions，缺 pnpm 时跳过。
 # 黄金基准回归按可运行性执行固定 medium 参数矩阵，缺环境时打印跳过原因，在线项默认跳过。
 # --with-services 会先启动开发容器、执行迁移、下载 scifact medium 数据集并准备 RAG 基准索引，
 # 再以严格模式要求全部基线实际执行（在线基线仍要求该环境已配置 AI 运行时）。
@@ -19,7 +20,7 @@ cd "$ROOT_DIR" || exit 2
 
 case "${1:-}" in
 -h | --help)
-	sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+	sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
 	exit 0
 	;;
 "") ;;
@@ -52,6 +53,7 @@ scripts/check.sh lint
 scripts/check.sh arch
 scripts/check.sh license
 scripts/check.sh docs
+scripts/check.sh web
 scripts/check.sh config
 
 echo "CI 检查全部通过"

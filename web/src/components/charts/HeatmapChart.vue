@@ -1,5 +1,5 @@
 <template>
-  <!-- 尺寸由行列数与单元格边长计算：保证每个热力单元是正方形，整体居中由调用方负责 -->
+  <!-- 内联 style：运行期计算值（尺寸由行列数与单元格边长算出，保证热力单元为正方形，居中由调用方负责） -->
   <v-chart :style="{ height: chartHeight, width: chartWidth }" :option="option" />
 </template>
 
@@ -59,9 +59,7 @@ const gridWidth = computed<number>(() => props.xLabels.length * props.cellSize);
 const gridHeight = computed<number>(() => props.yLabels.length * props.cellSize);
 // chartWidth / chartHeight 图表整体尺寸：绘图区 + 四周标签留白
 const chartWidth = computed<string>(() => `${GRID_LEFT + gridWidth.value + GRID_RIGHT}px`);
-const chartHeight = computed<string>(
-  () => `${GRID_TOP + gridHeight.value + gridBottom.value}px`,
-);
+const chartHeight = computed<string>(() => `${GRID_TOP + gridHeight.value + gridBottom.value}px`);
 
 // maxCount 视觉映射上界：至少为 1，避免全 0 数据形成非法区间
 const maxCount = computed<number>(() => Math.max(1, ...props.values.map((item) => item[2])));

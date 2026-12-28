@@ -443,7 +443,7 @@ const editPayload = ref("{}");
 const editTypeName = ref("");
 
 const appStore = useAppStore();
-const schedulerHeaders = ref([
+const schedulerHeaders = computed<Array<TableHeader>>(() => [
   {
     key: "typeName",
     title: i18n.global.t("model.scheduler.field.typeName"),
@@ -544,7 +544,7 @@ const schedulerHeaders = ref([
     sortable: false,
     fixed: "end",
   },
-] as Array<TableHeader>);
+]);
 // 定时任务表格的列显示配置：持久化到 localStorage，表头/行渲染统一使用 visibleHeaders
 const {
   allToggleable: schedulerAllToggleable,

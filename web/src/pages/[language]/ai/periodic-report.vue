@@ -1106,7 +1106,7 @@ const historyPlanName = ref("");
 const runs = ref<PeriodicReportRunItem[]>([]);
 const runsLoading = ref(false);
 
-const runHeaders = ref([
+const runHeaders = computed<Array<TableHeader>>(() => [
   {
     key: "status",
     title: i18n.global.t("model.periodicReportRun.field.status"),
@@ -1149,7 +1149,7 @@ const runHeaders = ref([
     type: BackendDataType.STRING,
     align: "center",
   },
-] as Array<TableHeader>);
+]);
 
 const runStatusMeta = (status: string): { icon: string; color: string; spin: boolean } => {
   switch (status) {

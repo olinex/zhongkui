@@ -1802,6 +1802,7 @@ action:
   refreshInterval: Auto refresh interval
   enableAutoRefresh: Start auto refresh
   disableAutoRefresh: Stop auto refresh
+  retry: Retry
   reindex: Reindex
   reparse: Reparse
   chunks: Chunk Details
@@ -2071,6 +2072,7 @@ page:
     hint: This feature is currently unavailable. Complete the setup on its activation page first.
     activate: Go to {page} to activate
     contactAdmin: This feature must be activated by an administrator. Please contact your administrator.
+    loadFailed: Unable to retrieve the feature status right now. Please try again later.
   forbidden:
     title: No access to this page
     hint: Your account does not have permission to access this page. Contact your administrator if you need access.

@@ -19,7 +19,7 @@ import i18n from "@/utils/i18n";
 import { mitter } from "@/utils/mitter";
 
 import { AUTH_FAILED_EVENT } from "@/apis/base";
-import { featureOfRoute, navChildAllowed, navChildByRoute } from "@/navigation";
+import { featureOfRoute, navChildAllowed, navChildByRoute, permOfRoute } from "@/navigation";
 import { SupportLanguage } from "@/types";
 import { isEnumValue } from "@/utils/options";
 
@@ -73,6 +73,10 @@ mitter.on(AUTH_FAILED_EVENT, () => {
     },
   });
 });
+
+// permWarnedRoutes 已提示过「声明了 requiresPerm 但未登记权限点」的路由名：守卫每轮导航都会
+// 重新求值，用模块级集合去重，避免同一页面反复输出同一条开发期提示。
+const permWarnedRoutes = new Set<string>();
 
 router.beforeEach(async (to, from, next) => {
   const userStore = useUserStore();
@@ -150,14 +154,17 @@ router.beforeEach(async (to, from, next) => {
     // 而此处每轮导航只执行一次且总能覆盖配置同步的写入。
     userStore.ensureTenantVisible();
     // 预取功能开关：导航侧边栏按开关标注入口可用性，须在页面渲染前加载完成
-    await useFeaturesStore().load();
+    const featuresStore = useFeaturesStore();
+    await featuresStore.load();
     // 功能不可用拦截：所属功能已关闭的路由不渲染其页面，统一重定向到「功能不可用」说明页，
     // 由该页展示后端下发的不可用原因并引导前往开通入口（避免各功能页各自处理不可用态）。
     // 命中时先强制刷新一次功能开关，使刚在开通入口完成开通的用户下一次导航即可通过。
+    // 拉取失败（loadFailed）时功能状态未知，不能据此拦截：否则一次网络故障就会把所有功能
+    // 页都拦到说明页，此时放行并由页面内的后端接口报错，与「功能确实关闭」区分开。
     const featureKey = featureOfRoute(String(to.name));
-    if (featureKey && !useFeaturesStore().isEnable(featureKey)) {
-      await useFeaturesStore().load(true);
-      if (!useFeaturesStore().isEnable(featureKey)) {
+    if (featureKey && !featuresStore.loadFailed && !featuresStore.isEnable(featureKey)) {
+      await featuresStore.load(true);
+      if (!featuresStore.isEnable(featureKey)) {
         consola.warn(`feature ${featureKey} is disabled, redirect to feature-unavailable`);
         // next(location) 以 push 语义原子中止本次导航并开启说明页导航：被拦截的导航还没写入
         // 历史，若改用 replace 会顶掉用户当前页面；同时必须 return，否则后续逻辑会再次 next()
@@ -174,23 +181,37 @@ router.beforeEach(async (to, from, next) => {
         });
       }
     }
-    // 访问校验：对导航中登记的子项按同一份声明（navigationGroups）与同一判定函数
-    // （navChildAllowed）校验权限点与平台级入口的租户归属，使「侧边栏隐藏的页面」手输 URL
-    // 同样进不去。未在导航登记的页面（详情页、说明页等）没有页面级声明，交由后端接口鉴权兜底。
-    const navChild = navChildByRoute(String(to.name));
-    if (
-      navChild &&
-      !navChildAllowed(navChild, (perm) => userStore.can(perm.obj, perm.act), appStore.tenant)
-    ) {
-      consola.warn(
-        `route ${String(to.name)} is not accessible in tenant ${appStore.tenant}, redirect to 403`,
-      );
-      return next({
-        name: "403",
-        params: {
-          language: appStore.language,
-        },
-      });
+    // 访问校验：页面在 <route> 块以 requiresPerm 声明自己需要页面级权限校验，命中时按导航声明
+    // 判定——取该路由在 navigationGroups 中登记的导航子项，用同一判定函数 navChildAllowed 校验
+    // 权限点与平台级入口的租户归属，使「侧边栏隐藏的页面」手输 URL 同样进不去。
+    // 声明了 requiresPerm 但未在导航登记权限点的页面（详情页等）没有页面级声明可用，
+    // 改由后端接口鉴权兜底；该情形容错但不应成为常态，故仅在开发环境提示一次。
+    const routeName = String(to.name);
+    if (to.meta.requiresPerm === true) {
+      if (!permOfRoute(routeName)) {
+        if (import.meta.env.DEV && !permWarnedRoutes.has(routeName)) {
+          permWarnedRoutes.add(routeName);
+          consola.warn(
+            `route ${routeName} declares requiresPerm but is not registered in navigation, fall back to backend authorization`,
+          );
+        }
+      } else {
+        const navChild = navChildByRoute(routeName);
+        if (
+          navChild &&
+          !navChildAllowed(navChild, (perm) => userStore.can(perm.obj, perm.act), appStore.tenant)
+        ) {
+          consola.warn(
+            `route ${routeName} is not accessible in tenant ${appStore.tenant}, redirect to 403`,
+          );
+          return next({
+            name: "403",
+            params: {
+              language: appStore.language,
+            },
+          });
+        }
+      }
     }
   }
   if (lang !== i18n.global.locale.value) {

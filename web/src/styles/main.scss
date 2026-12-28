@@ -9,6 +9,27 @@
  * 中就地重写颜色 / 字号 / 圆角 / 边框 / 阴影（见 AGENTS.md「样式体系分层」）。
  */
 
+/**
+ * Vuetify 覆盖速查
+ *
+ * 判据只有一条：目标节点是否渲染在 `v-overlay` 里 —— 对话框 / 菜单 / 气泡被 Teleport
+ * 到 body 下的 `.v-overlay-container`，**不在** `.v-application` 祖先链内。
+ *
+ * 1) 应用内覆盖（目标在 `.v-application` 内）：带 `.v-application` 前缀。
+ *      .v-application .zk-xxx {
+ *        // 与 vite-plugin-vuetify 延迟注入的组件样式同权重，靠更晚的注入顺序取胜
+ *      }
+ *
+ * 2) 浮层内覆盖（目标在 v-overlay / Teleport 到 body 的浮层内）：不带前缀，
+ *    改用精确权重选择器（逐级写出 Vuetify 的内部元素类）。
+ *      .zk-dialog-toolbar .v-toolbar__content > .v-toolbar-title {
+ *        // 带 `.v-application` 前缀会完全不匹配
+ *      }
+ *
+ * 同一规则要同时命中应用内与浮层内：改用「两个类」（0-2-0 及以上）的类名权重，
+ * 与注入顺序无关。各覆盖点的具体权重与反例见对应区块上方注释。
+ */
+
 @use "./tokens" as *;
 
 // ---------------------------------------------------------------------------
@@ -222,23 +243,24 @@ html {
   background-color: rgb(var(--v-theme-on-surface), var(--zk-surface-subtle-opacity));
 }
 
-// 汇总指标块：沿用 info tonal 提示条的同款底色与圆角，块内前景统一为 info 色。
-// 指标块等分一行（flex-basis 0 + min-width 0），窄容器下等比收缩而不换行。
-.summary-metric {
+// 汇总指标块外壳：沿用 info tonal 提示条的同款底色与圆角，块内前景统一为 info 色。
+// 指标块等分一行（flex-basis 0 + min-width 0），窄容器下等比收缩而不换行；
+// 内边距与圆角取令牌，避免与面板 / 卡片的尺度脱节。
+.zk-summary-metric {
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  padding: 12px 16px;
+  padding: var(--zk-space-3) var(--zk-space-4);
   color: rgb(var(--v-theme-info));
   background: rgb(var(--v-theme-info), 0.12);
-  border-radius: 8px;
+  border-radius: var(--zk-radius-md);
 }
 
 // 块内标签与分项说明继承指标块前景色，避免全局次要色削弱 tonal 块的一致性
-.summary-metric .zk-label-caps,
-.summary-metric .zk-hint {
+.zk-summary-metric .zk-label-caps,
+.zk-summary-metric .zk-hint {
   color: inherit;
 }
 
@@ -532,6 +554,14 @@ html {
   }
 }
 
+// 数据表行高亮：从其它视图（如 API 树节点）定位到本列表时叠加主题色浅底，便于快速识别。
+// 登记在外壳层是因为组件 <style scoped> 禁止声明 background-color，
+// 且该视觉（primary 0.1 透明度底）没有对应的 Vuetify 工具类。
+// 行本身没有其他底色声明（Vuetify 只在 .v-table 上铺 surface 底），单个类即可生效。
+.zk-row-highlight {
+  background-color: rgb(var(--v-theme-primary), 0.1);
+}
+
 // 数据表页脚：每页数目下拉在常规紧凑控件（--zk-control-height-compact 40px）基础上
 // 再压一档（--zk-control-height-dense 32px），避免下拉把页脚撑高、与页脚文字行高不齐。
 // 全局统一（SearchTable / 原生 v-data-table / InnerEditTable 共用）；页面不得就地覆写。
@@ -705,6 +735,35 @@ html {
 // 且该视觉（primary 低透明度底）没有对应的 Vuetify 工具类。
 .zk-drag-over {
   background-color: rgb(var(--v-theme-primary), 0.12);
+}
+
+// ---------------------------------------------------------------------------
+// 交互行与拖拽握把
+// ---------------------------------------------------------------------------
+
+// 可打开的明细行（API 树）：整行可点击，cursor 提示可打开右侧明细栏；
+// 圆角与悬停浅底登记在外壳层，组件 <style scoped> 只留树行的布局与层级缩进。
+.zk-api-tree-row-link {
+  cursor: pointer;
+  border-radius: var(--zk-radius-sm);
+
+  &:hover {
+    background-color: rgb(var(--v-theme-primary), 0.08);
+  }
+}
+
+// 可拖拽边框握把的短条（ResizeHandle 的 ::before）：常态低透明度常驻，
+// 悬停 / 拖拽时转 primary。圆角、底色与过渡登记在外壳层，
+// 组件 <style scoped> 只保留短条的定位与尺寸；`is-resizing` 由组件根节点声明。
+.zk-resize-grip::before {
+  border-radius: var(--zk-radius-pill);
+  background-color: rgb(var(--v-theme-on-surface), var(--zk-resize-grip-opacity));
+  transition: background-color var(--zk-transition-fast);
+}
+
+.zk-resize-grip:hover::before,
+.zk-resize-grip.is-resizing::before {
+  background-color: rgb(var(--v-theme-primary));
 }
 
 // ---------------------------------------------------------------------------
