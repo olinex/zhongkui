@@ -119,8 +119,9 @@ flowchart TB
 | `fp_tcp_client_os` / `_quality` / `_sig` | 客户端 `SYN` 的识别结果 |
 | `fp_tcp_server_os` / `_quality` / `_sig` | 服务端 `SYN-ACK` 的识别结果 |
 | `fp_tcp_mtu` | 客户端优先，客户端缺失时回退服务端 |
+| `fp_tcp_handshake_captured` | 两侧指纹指针任一非 nil（至少捕获到 SYN / SYN-ACK 握手样本） |
 
-一侧指纹缺失时只该侧字段为空，另一侧照常落库；两侧都没有则整块为零值，**不根据 HTTP 头或端口反推**。
+`PacketIPv4TCP.TcpFingerprint` / `PacketIPv6TCP.TcpFingerprint` 对 `SYN` / `SYN-ACK` 始终返回非 nil 结构（即使指纹库未命中、字段为空），非握手包返回 nil，因此「已拿到握手样本但指纹库未命中」与「整条流没有握手样本」在 `fp_tcp_handshake_captured` 上可区分；导入统计另以 `TCPFingerprintMiss` 单独计数未命中次数。一侧指纹缺失时只该侧字段为空，另一侧照常落库；两侧都没有握手样本时指纹字段为零值且 `fp_tcp_handshake_captured=false`，**不根据 HTTP 头或端口反推**。
 
 ---
 
@@ -133,7 +134,11 @@ HTTP 指纹不在 pcap 阶段产生，而是 `HttpDetector.Extract` 把原始请
 | `huginn.AnalyzeHTTPRequest` | 原始请求头字节 | `fp_http_browser`、`fp_http_browser_quality`、`fp_http_language` |
 | `huginn.AnalyzeHTTPResponse` | 原始响应头字节 | `fp_http_server`、`fp_http_server_quality` |
 
-请求未携带原始头字节（上下文里没有 `rawHTTPKey`）时，指纹整体保持零值，不抛错。随后 `guessDevice` 按固定优先级推导 `fp_device_guess`：
+h2 行复用同一分析口径（`analyzeHttpFingerprint`）：`buildH2HttpFingerprint` 由有序头块重建等价 h1 的请求/响应头字节（头名按 HTTP/1.1 规范大小写规范化、`:authority` 映射为 `Host`、其余伪头不进入头块），因此 `http2_transports` 与 `http_transports` 带同一组 `fp_http_*` / `fp_device_guess` 列。
+
+h1 与 h2 的头名在观测提取与签名解析两侧都按 HTTP 规范做大小写规范化（HTTP 头名大小写不敏感），因此全小写头名（如 hyper/axum 等 Rust 服务端）与规范大小写命中同一签名。请求缺少 `User-Agent` 或响应缺少 `Server` 时，签名库无法给出可信身份，对应字段直接保持空串、quality 为 0，不进入匹配；请求的语言偏好仍从 `Accept-Language` 提取。`p0f.local.fp` 在 `p0f.fp` 之后拼接加载，补充现代浏览器（Chrome / Edge / Firefox / Safari）与服务端（nginx 无版本、OpenResty、Caddy）签名。
+
+请求未携带原始头字节（上下文里没有 `rawHTTPKey`）时，指纹字段保持零值、不抛错，设备类别仍由 `guessDevice` 给出显式枚举值。`guessDevice` 按固定优先级推导 `fp_device_guess`：
 
 ```text
 移动端（客户端 OS 命中 android/ios/ipad/iphone/symbian/blackberry/windows phone）
@@ -143,7 +148,7 @@ HTTP 指纹不在 pcap 阶段产生，而是 `HttpDetector.Extract` 把原始请
   > 未知
 ```
 
-这里有个容易忽略的事实：**设备类别是启发式，不是证据**。它的价值在于给运营一个「这批流量大概来自什么端」的粗粒度视角，不能作为单条告警的判定依据；质量分为 0 的指纹一律不参与「桌面端 / 服务端」判定，但会落到数据列里。
+这里有个容易忽略的事实：**设备类别是启发式，不是证据**。它的价值在于给运营一个「这批流量大概来自什么端」的粗粒度视角，不能作为单条告警的判定依据；质量分为 0 的指纹一律不参与「桌面端 / 服务端」判定，但会落到数据列里。`fp_device_guess` 取值来自枚举类 `deviceCategory`（`mobile` / `desktop` / `server` / `iot` / `unknown`），中英双语 label 由枚举注册表下发，前端经枚举缓存解析；`unknown` 是显式兜底成员，零值不承载语义。
 
 ---
 
@@ -182,8 +187,11 @@ HTTP 指纹不在 pcap 阶段产生，而是 `HttpDetector.Extract` 把原始请
 
 | 指标 / 统计 | 维度 | 用途 |
 | --- | --- | --- |
-| 导入统计 `TCPFingerprint` / `FingerprintErr` | 每次 pcap 导入任务 | 判断指纹引擎是否在正常工作；失败率骤升通常意味着签名库或包结构变化 |
+| 导入统计 `TCPFingerprint` / `TCPFingerprintMiss` / `FingerprintErr` | 每次 pcap 导入任务 | 判断指纹引擎是否在正常工作；`TCPFingerprintMiss` 单列「拿到握手样本但未命中签名」，与解析失败分开；失败率骤升通常意味着签名库或包结构变化 |
 | `tcp.h2.parse_errors` | 全局 | h2 帧/HPACK 非法导致的连接降级 |
+| `tcp.h2.refused_streams` | 全局 | 并发未完成流超限被拒绝的 h2 流数量（不产出业务行） |
+| `tcp.detector.hits` | `tcp.app.protocol` | 各协议探测器的命中次数，用于判断新增探测器是否真正生效 |
+| `tcp.detector.mismatches` | `tcp.app.protocol` | 前缀误命中后回退（`ErrProtocolMismatch`）的次数，用于识别互相抢流的探测器 |
 | `tcp.flows.discarded` | `tcp.discard.reason="encrypted"` | 未启用采集侧解密时的 TLS 记录流丢弃量 |
 | `tcp.h2.streams_flushed` | `reason="idle"\|"eof"\|"degraded"` | 未完成响应的提前收口量 |
 
@@ -197,11 +205,12 @@ HTTP 指纹不在 pcap 阶段产生，而是 `HttpDetector.Extract` 把原始请
 2. **检测器优先级常量的语义不可调整**：`h2 < http1 < encrypted`。把 encrypted 提到明文之前会把明文流误判为加密流。
 3. **同一协议只注册一次**，重复注册是装配错误，直接 panic。
 4. **探测器实例无状态**，单流状态只能放在会话对象里；连接级探测器的会话按 TCP 流唯一。
-5. **`ErrStreamDiscarded` 是终态**，不得重试；`ErrProtocolMismatch` 不得计入失败指标。
+5. **`ErrStreamDiscarded` 是终态**，不得重试；`ErrProtocolMismatch` 不得计入失败指标，回退量单独计 `tcp.detector.mismatches`。
 6. **指纹失败只计数**，绝不中断导入或丢弃数据包。
 7. **设备猜测优先级固定**：移动端 > 桌面端 > 服务端 > IoT > 未知，且质量分为 0 的指纹不参与「桌面端 / 服务端」判定。
 8. **维度取值单点定义**：`models.Dimension` 常量、`tagengine` 目标清单与 ClickHouse 物化视图展开列三者必须同名同义。
 9. **MTU 客户端优先、服务端回退**，两侧缺失时留空，不插值。
+10. **握手样本与指纹结果分开记录**：`fp_tcp_handshake_captured` 表达是否拿到握手包样本，指纹字段表达是否命中签名；流量详情对无样本显式标注「无握手样本」，对样本存在但未命中标注「指纹库未命中」。
 
 ---
 
@@ -209,14 +218,16 @@ HTTP 指纹不在 pcap 阶段产生，而是 `HttpDetector.Extract` 把原始请
 
 | 失败点 | 行为 | 是否影响主流程 |
 | --- | --- | --- |
-| 签名未命中（OS / 浏览器 / 服务端无匹配） | 对应字段为空串、quality 为 0，`sig` / `mtu` 仍填充 | 否 |
-| 包解析失败 / 缺握手包 | 返回空结果，累加 `FingerprintErr` | 否 |
+| 签名未命中（OS / 浏览器 / 服务端无匹配） | 对应字段为空串、quality 为 0，`sig` / `mtu` 仍填充；导入统计累加 `TCPFingerprintMiss` | 否 |
+| 请求缺 `User-Agent` / 响应缺 `Server` | 对应浏览器 / 服务端字段为空串、quality 为 0，不参与签名匹配（避免无依据的误判） | 否 |
+| 包解析失败 | 返回空结果，累加 `FingerprintErr` | 否 |
+| 整条流没有握手包样本 | 指纹字段为零值、`fp_tcp_handshake_captured=false`，流量详情标注「无握手样本」 | 否（该行缺指纹） |
 | HTTP 原始头字节缺失 | HTTP 指纹整块零值，设备类别退化为 unknown / IoT 判定 | 否（该行缺指纹） |
 | h2 前言被 TCP 分段 | `ErrDataIncomplete`，等待后续数据 | 否 |
 | 升级请求未收到 101 | 回退 HTTP/1 探测器，不消费字节 | 否 |
 | 未解密 TLS 记录流 | `AppEncrypted` 丢弃、释放缓冲、计 `tcp.flows.discarded` | 该流无业务行（预期行为） |
 | h2 帧/HPACK 非法 | 连接降级：已完成流照常产出，之后不再产出新行 | 部分行缺失 |
-| 单连接未完成流超过 256 / 单方向正文超过 8 MiB | 拒绝新流（`REFUSED_STREAM`）或丢弃正文（`*_body_skipped=true`） | 部分字段/行缺失 |
+| 单连接未完成流超过 256 / 单方向正文超过 8 MiB | 拒绝新流（`REFUSED_STREAM`）或截断正文并保留前缀（`*_body_truncated=true`，长度仍为真实值） | 部分字段/行缺失 |
 | 检测器重复注册 | 进程启动 panic | 是（装配错误，不降级） |
 | 目标模型未登记维度 | 该模型不出维度选项，统计静默缺失 | 否（数据不完整） |
 

@@ -282,6 +282,12 @@ other = "Print scheduler task configs from etcd.\nUse --name to specify one or m
 [cmd.describe.deps.short]
 other = "Show external dependency status"
 
+[cmd.describe.bpf.short]
+other = "Check whether a BPF filter expression can run on the capture backends"
+
+[cmd.describe.bpf.long]
+other = "Check whether a BPF filter expression can run on the capture backends.\nThe syntax comes from pcap-filter: the expression is compiled to cBPF (AF_PACKET runs it in the kernel BPF VM), then XDP translation of the same cBPF into eBPF is checked.\n\nExamples:\n  zhongkui describe bpf\n  zhongkui describe bpf --expr 'tcp port 443'"
+
 [cmd.run.short]
 other = "Run the zhongkui server process"
 
@@ -507,6 +513,9 @@ other = "show help information"
 
 [flag.describe.scheduler.name]
 other = "task type name to print (repeatable)"
+
+[flag.describe.bpf.expr]
+other = "pcap filter expression; when empty, print the supported subset and capability limits"
 
 [flag.migrate.db]
 other = "target database: core, raw, all"
@@ -1682,6 +1691,93 @@ other = "comment"
 [cli.capture.stats]
 other = "[capture stats] [[.Stats]]"
 
+[cli.bpf.col-capability]
+other = "Capability"
+
+[cli.bpf.col-supported]
+other = "Supported"
+
+[cli.bpf.col-detail]
+other = "Detail"
+
+[cli.bpf.supported-yes]
+other = "yes"
+
+[cli.bpf.supported-no]
+other = "no"
+
+[cli.bpf.expr-title]
+other = "Expression: [[.Expr]]"
+
+[cli.bpf.cap-syntax]
+other = "Syntax (cBPF)"
+
+[cli.bpf.detail-syntax]
+other = "compiled for ethernet: [[.Count]] instructions"
+
+[cli.bpf.cap-afpacket]
+other = "afpacket backend"
+
+[cli.bpf.detail-afpacket]
+other = "the kernel BPF VM runs the same cBPF program"
+
+[cli.bpf.cap-libpcap]
+other = "libpcap backend"
+
+[cli.bpf.detail-libpcap]
+other = "compiled and executed by libpcap itself"
+
+[cli.bpf.cap-xdp]
+other = "xdp backend"
+
+[cli.bpf.detail-xdp-ok]
+other = "translated to eBPF: [[.Count]] instructions"
+
+[cli.bpf.detail-xdp-no]
+other = "cannot run it: [[.Detail]]"
+
+[cli.bpf.cap-protocol]
+other = "Protocol primitives"
+
+[cli.bpf.detail-protocol]
+other = "ip / ip6 / arp / tcp / udp / icmp / icmp6, header protocol field only"
+
+[cli.bpf.cap-address]
+other = "Address / network"
+
+[cli.bpf.detail-address]
+other = "host / net with optional src / dst; host names resolve at compile time"
+
+[cli.bpf.cap-port]
+other = "Port"
+
+[cli.bpf.detail-port]
+other = "port / portrange, depends on protocol and fragment offset"
+
+[cli.bpf.cap-combine]
+other = "Composition"
+
+[cli.bpf.detail-combine]
+other = "and / or / not (&& / || / !) with parentheses, expanded into jumps"
+
+[cli.bpf.cap-stateless]
+other = "Stateless header matching"
+
+[cli.bpf.detail-stateless]
+other = "each packet is judged alone, with no connection or session memory"
+
+[cli.bpf.cap-stateful]
+other = "Maps / counters / cross-packet state"
+
+[cli.bpf.detail-stateful]
+other = "unavailable in the filter path"
+
+[cli.bpf.cap-payload]
+other = "Payload beyond snaplen"
+
+[cli.bpf.detail-payload]
+other = "invisible, only the first snap_len bytes can be matched"
+
 [cli.pcap.nil-model]
 other = "[nil model] level=[[.Level]] stack_len=[[.Len]]"
 
@@ -2322,6 +2418,8 @@ other = "Server OS identification quality"
 other = "Server TCP signature"
 ["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.fp_tcp_mtu"]
 other = "TCP MTU value"
+["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.fp_tcp_handshake_captured"]
+other = "Whether a handshake sample is captured"
 
 # ---- HttpURI ----
 ["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.url"]
@@ -3168,6 +3266,22 @@ other = "Active"
 
 [enum.tenantStatus.suspended]
 other = "Suspended"
+
+# Device category (enum class deviceCategory)
+[enum.deviceCategory.mobile]
+other = "Mobile"
+
+[enum.deviceCategory.desktop]
+other = "Desktop"
+
+[enum.deviceCategory.server]
+other = "Server"
+
+[enum.deviceCategory.iot]
+other = "IoT"
+
+[enum.deviceCategory.unknown]
+other = "Unknown"
 
 # Tag event alert status (enum class tagAlertStatus)
 [enum.tagAlertStatus.alerting]
@@ -4403,6 +4517,22 @@ other = "Configuration file"
 
 [enum.cryptoSource.kms]
 other = "KMS"
+
+# Capture backends (owned by internal/adapter/capture/wire)
+[enum.captureWireBackend.auto]
+other = "Automatic fallback"
+
+[enum.captureWireBackend.platform]
+other = "Platform native"
+
+[enum.captureWireBackend.xdp]
+other = "AF_XDP"
+
+[enum.captureWireBackend.afpacket]
+other = "AF_PACKET"
+
+[enum.captureWireBackend.libpcap]
+other = "libpcap"
 
 # Redis connection types (owned by internal/pkg/redis)
 [enum.redisType.normal]

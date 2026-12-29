@@ -332,10 +332,11 @@
 | fpTcpServerOsQuality | float64 | - | - | - | - |
 | fpTcpServerSig | string | - | - | - | - |
 | fpTcpMtu | uint16 | - | - | - | - |
-| url | string | - | - | - | - |
+| fpTcpHandshakeCaptured | bool | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| url | string | - | - | - | - |
 | scheme | string | - | - | - | - |
 | host | string | - | - | - | - |
 | path | string | - | - | - | - |
@@ -596,17 +597,17 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | fpHttpLanguage | string | - | - | - | - |
-| fpDeviceGuess | string | - | - | - | - |
+| fpDeviceGuess | models.DeviceCategory | - | - | deviceCategory：mobile、desktop、server、iot、unknown | - |
 | apiID | serializer.HexUUID | - | - | - | - |
 | api | string | - | - | - | - |
 | apiConfidence | float64 | - | - | - | - |
 | apiBatch | uint32 | - | - | - | - |
 | clientId | string | - | - | - | - |
 | userId | string | - | - | - | - |
-| clientConsumed | uint64 | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| clientConsumed | uint64 | - | - | - | - |
 | clientStartPayloadOffset | uint64 | - | - | - | - |
 | clientEndPayloadOffset | uint64 | - | - | - | - |
 | clientStartTimestamp | time.Time | - | - | - | - |
@@ -655,6 +656,7 @@
   "fpTcpServerOsQuality": 0,
   "fpTcpServerSig": "string",
   "fpTcpMtu": 0,
+  "fpTcpHandshakeCaptured": false,
   "url": "string",
   "scheme": "string",
   "host": "string",
@@ -666,14 +668,14 @@
   "rspStatusText": "string",
   "rspHttpVersion": "string",
   "requestTimestamp": "1970-01-01T00:00:00Z",
-  "reqDurationMs": 0,
-  "rspDurationMs": 0,
-  "ttfbMs": 0
+  "reqDurationMs": 0
 }
 ```
 
 ```json
 {
+  "rspDurationMs": 0,
+  "ttfbMs": 0,
   "durationMs": 0,
   "timingValid": false,
   "method": "GET",
@@ -688,13 +690,13 @@
   "reqHdrIfModifiedSince": "string",
   "reqHdrIfUnmodifiedSince": "string",
   "reqHdrIfRange": "string",
-  "reqHdrConnection": "string",
-  "reqHdrKeepAlive": "string"
+  "reqHdrConnection": "string"
 }
 ```
 
 ```json
 {
+  "reqHdrKeepAlive": "string",
   "reqHdrAccept": "string",
   "reqHdrAcceptEncoding": "string",
   "reqHdrAcceptLanguage": "string",
@@ -707,13 +709,13 @@
   "reqHdrContentType": "string",
   "reqHdrContentLength": 0,
   "reqHdrContentEncoding": "string",
-  "reqHdrContentLanguage": "string",
-  "reqHdrForwarded": "string"
+  "reqHdrContentLanguage": "string"
 }
 ```
 
 ```json
 {
+  "reqHdrForwarded": "string",
   "reqHdrVia": "string",
   "reqHdrXForwardedFor": "string",
   "reqHdrXRealIp": "string",
@@ -727,13 +729,13 @@
   "reqHdrBaggage": "string",
   "reqHdrRange": "string",
   "reqHdrFrom": "string",
-  "reqHdrHost": "string",
-  "reqHdrReferer": "string"
+  "reqHdrHost": "string"
 }
 ```
 
 ```json
 {
+  "reqHdrReferer": "string",
   "reqHdrReferrerPolicy": "string",
   "reqHdrUserAgent": "string",
   "reqHdrTe": "string",
@@ -745,13 +747,13 @@
   "reqHdrSecWebsocketExtensions": "string",
   "reqHdrSecFetchSite": "string",
   "reqHdrSecFetchMode": "string",
-  "reqHdrSecFetchUser": "string",
-  "reqHdrSecFetchDest": "string"
+  "reqHdrSecFetchUser": "string"
 }
 ```
 
 ```json
 {
+  "reqHdrSecFetchDest": "string",
   "reqHdrSecPurpose": "string",
   "reqHdrServiceWorkerNavigationPreload": "string",
   "reqHdrSecChUa": "string",
@@ -762,13 +764,13 @@
   "reqHdrSecChUaMobile": "string",
   "reqHdrSecChUaModel": "string",
   "reqHdrSecChUaPlatform": "string",
-  "reqHdrSecChUaPlatformVersion": "string",
-  "reqHdrSecChUaWow64": "string"
+  "reqHdrSecChUaPlatformVersion": "string"
 }
 ```
 
 ```json
 {
+  "reqHdrSecChUaWow64": "string",
   "reqHdrSecChPrefersColorScheme": "string",
   "reqHdrSecChPrefersReducedMotion": "string",
   "reqHdrSecChPrefersReducedTransparency": "string",
@@ -780,13 +782,13 @@
   "reqHdrUpgradeInsecureRequests": "string",
   "reqHdrDate": "string",
   "reqHdrLink": "string",
-  "reqHdrUpgrade": "string",
-  "reqHdrPriority": "string"
+  "reqHdrUpgrade": "string"
 }
 ```
 
 ```json
 {
+  "reqHdrPriority": "string",
   "reqHdrAltUsed": "string",
   "rspBody": "string",
   "rspBodyHash": "string",
@@ -801,13 +803,13 @@
   "rspHdrLastModified": "string",
   "rspHdrEtag": "string",
   "rspHdrVary": "string",
-  "rspHdrConnection": "string",
-  "rspHdrKeepAlive": "string"
+  "rspHdrConnection": "string"
 }
 ```
 
 ```json
 {
+  "rspHdrKeepAlive": "string",
   "rspHdrAcceptPatch": "string",
   "rspHdrAcceptPost": "string",
   "rspHdrSetCookie": {},
@@ -909,7 +911,7 @@
   "fpHttpServer": "string",
   "fpHttpServerQuality": 0,
   "fpHttpLanguage": "string",
-  "fpDeviceGuess": "string"
+  "fpDeviceGuess": "mobile"
 }
 ```
 

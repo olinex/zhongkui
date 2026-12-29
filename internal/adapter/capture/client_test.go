@@ -5,9 +5,11 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	. "github.com/smartystreets/goconvey/convey"
 	"go.uber.org/zap"
+	"zhongkuisec.com/zhongkui/internal/adapter/capture/totel"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
 	reporter_v1 "zhongkuisec.com/zhongkui/internal/pkg/protobuf/reporter/v1"
 )
@@ -16,6 +18,8 @@ import (
 // s3 和 gRPC client 传 nil 即可，本测试不依赖 Run 流程
 func newTestCaptureClient(t *testing.T, dumpDir string) *CaptureClient {
 	t.Helper()
+	// 采集链路的指标由 NewCaptureClient 初始化，测试内显式初始化以覆盖埋点路径。
+	totel.InitMetrics()
 	logger, err := logging.NewProductionLogger(&logging.LoggerCfg{
 		Level:            zap.NewAtomicLevelAt(zap.DebugLevel),
 		Development:      true,
@@ -58,11 +62,12 @@ func syncMapLen(m *sync.Map) int {
 	return count
 }
 
-// TestCaptureClient_Shutdown 验证 CaptureClient 关闭时对已追踪临时文件的清理行为。
+// TestCaptureClient_Shutdown 验证 CaptureClient 关闭时对未上传分片的处理：
+// 分片密钥只在内存中，退出后无法再解密，因此保留文件并保留追踪记录，不再静默删除。
 func TestCaptureClient_Shutdown(t *testing.T) {
-	Convey("CaptureClient Shutdown 临时文件清理测试", t, func() {
+	Convey("CaptureClient Shutdown 未上传分片处理", t, func() {
 
-		Convey("Shutdown 应清理所有已追踪的临时文件", func() {
+		Convey("Shutdown 保留所有未上传分片并维持追踪记录", func() {
 			dumpDir := t.TempDir()
 			client := newTestCaptureClient(t, dumpDir)
 
@@ -79,48 +84,44 @@ func TestCaptureClient_Shutdown(t *testing.T) {
 			err := client.Shutdown()
 			So(err, ShouldBeNil)
 
-			// 验证所有文件已被删除
+			// 验证文件仍保留在本地，等待人工清理
 			_, err = os.Stat(file1)
-			So(os.IsNotExist(err), ShouldBeTrue)
+			So(err, ShouldBeNil)
 
 			_, err = os.Stat(file2)
-			So(os.IsNotExist(err), ShouldBeTrue)
+			So(err, ShouldBeNil)
 
 			_, err = os.Stat(file3)
-			So(os.IsNotExist(err), ShouldBeTrue)
+			So(err, ShouldBeNil)
 
-			// 验证 pendingFiles 已清空
-			So(syncMapLen(&client.pendingFiles), ShouldEqual, 0)
+			// 追踪记录保留，供运维定位残留分片
+			So(syncMapLen(&client.pendingFiles), ShouldEqual, 3)
 		})
 
-		Convey("Shutdown 只清理未 untrack 的文件（模拟部分文件已上传成功）", func() {
+		Convey("Shutdown 不影响已上传并解除追踪的文件", func() {
 			dumpDir := t.TempDir()
 			client := newTestCaptureClient(t, dumpDir)
 
-			// 模拟 2 个文件被创建
 			uploadedFile := createTempZKCN(t, dumpDir, "1000.uploaded.zkcn")
 			pendingFile := createTempZKCN(t, dumpDir, "2000.pending.zkcn")
 
-			// 两个文件都先注册
 			client.trackFile(uploadedFile)
 			client.trackFile(pendingFile)
 
-			// 模拟 uploadedFile 上传成功，调用 untrackFile
+			// 模拟 uploadedFile 上传成功：解除追踪并删除文件
 			client.untrackFile(uploadedFile)
-			// 同时手动删除它（模拟 uploadOne 的 os.Remove）
-			err := os.Remove(uploadedFile)
+			So(os.Remove(uploadedFile), ShouldBeNil)
+
+			err := client.Shutdown()
 			So(err, ShouldBeNil)
 
-			// 执行 Shutdown — 应该只清理 pendingFile
-			err = client.Shutdown()
-			So(err, ShouldBeNil)
-
-			// pendingFile 应被 Shutdown 删除
-			_, err = os.Stat(pendingFile)
+			_, err = os.Stat(uploadedFile)
 			So(os.IsNotExist(err), ShouldBeTrue)
 
-			// pendingFiles 已清空
-			So(syncMapLen(&client.pendingFiles), ShouldEqual, 0)
+			_, err = os.Stat(pendingFile)
+			So(err, ShouldBeNil)
+
+			So(syncMapLen(&client.pendingFiles), ShouldEqual, 1)
 		})
 
 		Convey("Shutdown 对不存在的文件不应报错", func() {
@@ -130,7 +131,6 @@ func TestCaptureClient_Shutdown(t *testing.T) {
 			nonExistentPath := filepath.Join(dumpDir, "9999.nonexistent.zkcn")
 			client.trackFile(nonExistentPath)
 
-			// Shutdown 即使文件不存在也应正常返回
 			err := client.Shutdown()
 			So(err, ShouldBeNil)
 		})
@@ -141,6 +141,25 @@ func TestCaptureClient_Shutdown(t *testing.T) {
 
 			err := client.Shutdown()
 			So(err, ShouldBeNil)
+		})
+
+		Convey("Shutdown 会先尽力重投 outbox 中的分片", func() {
+			dumpDir := t.TempDir()
+			client := newTestCaptureClient(t, dumpDir)
+			client.cfg.Upload.ShutdownGrace = 2 * time.Second
+			client.outbox = newOutbox(&client.cfg.Upload, &stubUploader{}, client.logger, client.untrackFile)
+
+			path := createTempZKCN(t, dumpDir, "3000.outbox.zkcn")
+			client.trackFile(path)
+			client.outbox.Push(&outboxSegment{objectKey: "key-outbox", filePath: path, size: 17})
+
+			err := client.Shutdown()
+			So(err, ShouldBeNil)
+
+			// outbox 重投成功后文件被删除并解除追踪
+			_, statErr := os.Stat(path)
+			So(os.IsNotExist(statErr), ShouldBeTrue)
+			So(syncMapLen(&client.pendingFiles), ShouldEqual, 0)
 		})
 
 		Convey("trackFile 和 untrackFile 并发安全", func() {

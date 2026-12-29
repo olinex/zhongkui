@@ -20,6 +20,7 @@
 - [type ConnectionDetector](<#ConnectionDetector>)
 - [type ConnectionFlusher](<#ConnectionFlusher>)
 - [type ConnectionIdleFlushReporter](<#ConnectionIdleFlushReporter>)
+- [type ConnectionRefusedStreamReporter](<#ConnectionRefusedStreamReporter>)
 - [type ConnectionSessionFactory](<#ConnectionSessionFactory>)
 - [type DetectorEntry](<#DetectorEntry>)
   - [func OrderedDetectors\(\) \[\]DetectorEntry](<#OrderedDetectors>)
@@ -122,7 +123,7 @@ InjectObjectClients 为已静态注册的应用层探测器注入正文落库使
 探测器的注册与依赖注入分离：注册在包 init 中完成、静态唯一且按构造不可能重复， 注入由组包层（TCP 流重组入口）在解析 S3 客户端后调用；重复注入无副作用（幂等）， 内部以原子指针写入，调用方可安全地与并发解析并行使用。
 
 <a name="NewHttpTransport"></a>
-## func [NewHttpTransport](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/http.go#L428-L436>)
+## func [NewHttpTransport](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/http.go#L438-L446>)
 
 ```go
 func NewHttpTransport(ctx context.Context, s3Client *s3.S3Client, meta *n.BaseMeta, streamMeta *StreamMeta, streamIndex uint32, request *http.Request, response *http.Response, buildTailer BuildTailer) (transport *n.HttpTransport, err error)
@@ -342,6 +343,18 @@ type ConnectionIdleFlushReporter interface {
 }
 ```
 
+<a name="ConnectionRefusedStreamReporter"></a>
+## type [ConnectionRefusedStreamReporter](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/base.go#L335-L338>)
+
+ConnectionRefusedStreamReporter 由会因内部容量上限拒绝流的连接级会话实现（可选）。 被拒绝的流不产出任何业务对象，调用方按累计值差分导出指标，用于量化高并发下的丢行。
+
+```go
+type ConnectionRefusedStreamReporter interface {
+    // RefusedStreams 返回会话生命周期内累计因并发流上限被拒绝的流数量。
+    RefusedStreams() int
+}
+```
+
 <a name="ConnectionSessionFactory"></a>
 ## type [ConnectionSessionFactory](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/base.go#L294-L300>)
 
@@ -443,7 +456,7 @@ const (
 ```
 
 <a name="H2Detector"></a>
-## type [H2Detector](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L231-L238>)
+## type [H2Detector](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L234-L241>)
 
 H2Detector 是明文 HTTP/2 连接级探测器。 实例无状态（仅携带资源上限与 S3 客户端），单流解析状态由 NewSession 返回的会话持有。
 
@@ -454,7 +467,7 @@ type H2Detector struct {
 ```
 
 <a name="NewH2Detector"></a>
-### func [NewH2Detector](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L243>)
+### func [NewH2Detector](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L246>)
 
 ```go
 func NewH2Detector() *H2Detector
@@ -463,7 +476,7 @@ func NewH2Detector() *H2Detector
 NewH2Detector 以缺省资源上限创建 h2 探测器，正文不落 S3。 该形式供包初始化注册使用：检测器注册表是全局共享的，此时尚未注入 S3 客户端； 流水线启动后会调用 SetObjectClient 注入真实客户端，不重复注册探测器。
 
 <a name="NewH2DetectorWithLimits"></a>
-### func [NewH2DetectorWithLimits](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L248>)
+### func [NewH2DetectorWithLimits](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L251>)
 
 ```go
 func NewH2DetectorWithLimits(limits H2Limits) *H2Detector
@@ -472,7 +485,7 @@ func NewH2DetectorWithLimits(limits H2Limits) *H2Detector
 NewH2DetectorWithLimits 以显式资源上限创建 h2 探测器，零值字段回落到默认值，正文不落 S3。
 
 <a name="H2Detector.Build"></a>
-### func \(\*H2Detector\) [Build](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L292-L299>)
+### func \(\*H2Detector\) [Build](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L295-L302>)
 
 ```go
 func (d *H2Detector) Build(ctx context.Context, baseMeta *n.BaseMeta, streamMeta *StreamMeta, streamIndex uint32, clientPayload, serverPayload any, buildTailer BuildTailer) (app any, err error)
@@ -483,7 +496,7 @@ Build 把 h2 中间载荷组装为落库模型 network.Http2Transport。
 一条 TCP 流上的多条 h2 流各自调用一次 Build，streamIndex 逐条递增（仅记录在解析侧， h2 表不存 stream\_index 列）；时序取载荷携带的帧级时间戳，不使用流级 tailer 窗口—— 一次批量产出多条流时，tailer 窗口覆盖的是整批数据，按它计算会把同一窗口写进每一行。 buildTailer 与 serverPayload 为接口约定参数，h2 不使用。
 
 <a name="H2Detector.Detect"></a>
-### func \(\*H2Detector\) [Detect](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L264>)
+### func \(\*H2Detector\) [Detect](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L267>)
 
 ```go
 func (d *H2Detector) Detect(ctx context.Context, peek []byte, c2s bool) (ok bool, err error)
@@ -492,7 +505,7 @@ func (d *H2Detector) Detect(ctx context.Context, peek []byte, c2s bool) (ok bool
 Detect 判断当前方向的数据是否可能为 h2 连接：peek 是连接前言的严格前缀， 或是一个 HTTP/1.1 Upgrade: h2c 升级请求（101 之后切换为 h2）即命中。 前言分片到达时（peek 短于 24 字节且与前言前缀一致）同样判定命中， 由 ExtractBatch 返回 ErrDataIncomplete 等待后续数据，避免误判为非 h2。 服务端方向没有前言，此时通常不命中；连接级探测器只要任一方向命中即可进入提取。
 
 <a name="H2Detector.Extract"></a>
-### func \(\*H2Detector\) [Extract](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L269-L272>)
+### func \(\*H2Detector\) [Extract](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L272-L275>)
 
 ```go
 func (d *H2Detector) Extract(ctx context.Context, clientReader, serverReader *bufio.Reader) (clientPayload, serverPayload any, err error)
@@ -501,7 +514,7 @@ func (d *H2Detector) Extract(ctx context.Context, clientReader, serverReader *bu
 Extract 恒返回错误：h2 必须走连接级批量提取（ExtractBatch），单条路径不可达。
 
 <a name="H2Detector.NewSession"></a>
-### func \(\*H2Detector\) [NewSession](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L279-L282>)
+### func \(\*H2Detector\) [NewSession](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L282-L285>)
 
 ```go
 func (d *H2Detector) NewSession(clientReader, serverReader *bufio.Reader, meta *StreamMeta) ConnectionDetector
@@ -510,7 +523,7 @@ func (d *H2Detector) NewSession(clientReader, serverReader *bufio.Reader, meta *
 NewSession 为一条新的 TCP 流创建 h2 解析会话。 会话持有该连接私有的前言状态、双向帧读取状态、HPACK 解码器与流表， 之后该流的所有信号都复用同一会话，不再重复 Detect。
 
 <a name="H2Detector.SetObjectClient"></a>
-### func \(\*H2Detector\) [SetObjectClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L255>)
+### func \(\*H2Detector\) [SetObjectClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L258>)
 
 ```go
 func (d *H2Detector) SetObjectClient(client *s3.S3Client)
@@ -519,7 +532,7 @@ func (d *H2Detector) SetObjectClient(client *s3.S3Client)
 SetObjectClient 注入正文落库使用的 S3 客户端。 探测器注册唯一且发生在包初始化，流水线只能通过本方法注入依赖， 不得以重复注册的方式替换探测器实例。
 
 <a name="H2Header"></a>
-## type [H2Header](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L121-L126>)
+## type [H2Header](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L124-L129>)
 
 H2Header 表示一条 h2 头或尾字段，保留到达顺序与同名重复项。
 
@@ -533,7 +546,7 @@ type H2Header struct {
 ```
 
 <a name="H2Limits"></a>
-## type [H2Limits](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L97-L104>)
+## type [H2Limits](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L100-L107>)
 
 H2Limits 描述 h2 解析器的资源上限，零值字段在构造时取默认值。
 
@@ -549,7 +562,7 @@ type H2Limits struct {
 ```
 
 <a name="H2StreamPayload"></a>
-## type [H2StreamPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L132-L213>)
+## type [H2StreamPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/detectors/h2.go#L135-L216>)
 
 H2StreamPayload 是一条 h2 流的中间解析结果：一条流一个，请求与响应合并其中。
 
@@ -605,18 +618,18 @@ type H2StreamPayload struct {
     RspTrailers []H2Header
     // RspStatusCode 响应状态码（:status 伪头），无响应为 0
     RspStatusCode uint32
-    // ReqBody 请求正文，超限被跳过时为 nil
+    // ReqBody 请求正文（超限时仅保留前 N 字节前缀）
     ReqBody []byte
     // ReqBodyLength 请求正文真实长度（超限后仍继续累计）
     ReqBodyLength uint64
-    // ReqBodySkipped 请求正文是否因超过单流上限而未累积
-    ReqBodySkipped bool
-    // RspBody 响应正文，超限被跳过时为 nil
+    // ReqBodyTruncated 请求正文是否因超过单流上限被截断
+    ReqBodyTruncated bool
+    // RspBody 响应正文（超限时仅保留前 N 字节前缀）
     RspBody []byte
     // RspBodyLength 响应正文真实长度（超限后仍继续累计）
     RspBodyLength uint64
-    // RspBodySkipped 响应正文是否因超过单流上限而未累积
-    RspBodySkipped bool
+    // RspBodyTruncated 响应正文是否因超过单流上限被截断
+    RspBodyTruncated bool
     // FrameCount 该流相关的帧总数（两个方向合计）
     FrameCount int
     // DataFrameCount 该流相关的 DATA 帧数（两个方向合计）

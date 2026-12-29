@@ -4740,6 +4740,8 @@ func (s *Http2TransportListGetSearchIn) ResolveSelectColumns() []string {
 			add("req_body_hash")
 		case "reqBodyLength":
 			add("req_body_length")
+		case "reqBodyTruncated":
+			add("req_body_truncated")
 		case "reqBodySkipped":
 			add("req_body_skipped")
 		case "rspStatusCode":
@@ -4754,6 +4756,8 @@ func (s *Http2TransportListGetSearchIn) ResolveSelectColumns() []string {
 			add("rsp_body_hash")
 		case "rspBodyLength":
 			add("rsp_body_length")
+		case "rspBodyTruncated":
+			add("rsp_body_truncated")
 		case "rspBodySkipped":
 			add("rsp_body_skipped")
 		case "reqStart":
@@ -4810,6 +4814,20 @@ func (s *Http2TransportListGetSearchIn) ResolveSelectColumns() []string {
 			add("fp_tcp_server_sig")
 		case "fpTcpMtu":
 			add("fp_tcp_mtu")
+		case "fpTcpHandshakeCaptured":
+			add("fp_tcp_handshake_captured")
+		case "fpHttpBrowser":
+			add("fp_http_browser")
+		case "fpHttpBrowserQuality":
+			add("fp_http_browser_quality")
+		case "fpHttpServer":
+			add("fp_http_server")
+		case "fpHttpServerQuality":
+			add("fp_http_server_quality")
+		case "fpHttpLanguage":
+			add("fp_http_language")
+		case "fpDeviceGuess":
+			add("fp_device_guess")
 		case "tags":
 			add("tags")
 		}
@@ -4993,6 +5011,7 @@ func (s *Http2TransportListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"reqBody",
 			"reqBodyHash",
 			"reqBodyLength",
+			"reqBodyTruncated",
 			"reqBodySkipped",
 			"rspStatusCode",
 			"rspHeaders",
@@ -5000,6 +5019,7 @@ func (s *Http2TransportListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"rspBody",
 			"rspBodyHash",
 			"rspBodyLength",
+			"rspBodyTruncated",
 			"rspBodySkipped",
 			"reqStart",
 			"reqEnd",
@@ -5028,6 +5048,13 @@ func (s *Http2TransportListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"fpTcpServerOsQuality",
 			"fpTcpServerSig",
 			"fpTcpMtu",
+			"fpTcpHandshakeCaptured",
+			"fpHttpBrowser",
+			"fpHttpBrowserQuality",
+			"fpHttpServer",
+			"fpHttpServerQuality",
+			"fpHttpLanguage",
+			"fpDeviceGuess",
 			"tags",
 		},
 		KeywordFields: []string{},
@@ -5609,6 +5636,8 @@ func (s *HttpTransportListGetSearchIn) ResolveSelectColumns() []string {
 			add("fp_tcp_server_sig")
 		case "fpTcpMtu":
 			add("fp_tcp_mtu")
+		case "fpTcpHandshakeCaptured":
+			add("fp_tcp_handshake_captured")
 		case "url":
 			add("url")
 		case "scheme":
@@ -6189,6 +6218,7 @@ func (s *HttpTransportListGetSearchIn) GetOptions() *utils.SearchOptions {
 			"fpTcpServerOsQuality",
 			"fpTcpServerSig",
 			"fpTcpMtu",
+			"fpTcpHandshakeCaptured",
 			"url",
 			"scheme",
 			"host",

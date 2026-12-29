@@ -14,6 +14,7 @@ import (
 	"github.com/gopacket/gopacket/layers"
 	"github.com/gopacket/gopacket/pcapgo"
 	. "github.com/smartystreets/goconvey/convey"
+	"zhongkuisec.com/zhongkui/internal/models"
 	n "zhongkuisec.com/zhongkui/internal/models/network"
 	"zhongkuisec.com/zhongkui/internal/pkg/huginn"
 )
@@ -35,23 +36,21 @@ type fingerprintCase struct {
 	browser        string
 	server         string
 	language       string
-	deviceGuess    string
-	browserQuality float64 // 0 表示不校验
-	serverQuality  float64 // 0 表示不校验
+	deviceGuess    models.DeviceCategory
+	browserQuality float64
+	serverQuality  float64
 }
 
 // fingerprintCases 返回全部指纹验证用例（夹具 pcap 需先经 TestGenerateFingerprintPcapFixtures -update 生成）。
-// 期望值 = 当前 huginn 指纹库对夹具签名（testdata/fp/*.pcap）的实际识别结果（基线）。
-// 基线暴露了当前指纹库的识别缺口（浏览器/服务端/客户端 OS 误判或未识别），
-// 这正是需要改进的方向；改进指纹库后更新期望值即可跟踪行为变化。
+// 期望值为当前 huginn 指纹库对夹具签名（testdata/fp/*.pcap）的识别结果；
+// 改动签名库或识别逻辑后同步更新期望值。
 func fingerprintCases() []fingerprintCase {
 	return []fingerprintCase{
 		{
 			// 场景：Linux 客户端 + Firefox 浏览器访问 nginx 服务端。
-			// 基线：TCP 客户端 OS 识别正确；服务端 SYN-ACK 未识别 OS（server 侧签名缺失）；
-			// Firefox 头（Host,User-Agent,...:Firefox/）经定制 p0f.fp 的现代 Firefox 签名正确识别；
-			// nginx 响应头经上游 http:response 签名正确识别为 nginx 1.x（expsw 匹配）；
-			// 语言识别正确（en-US → English），设备类别因浏览器命中为 desktop。
+			// TCP 客户端 OS 识别为 Linux 3.1-3.10，服务端 SYN-ACK 无匹配 OS；
+			// Firefox 头（Host,User-Agent,...:Firefox/）经 p0f.local.fp 的现代 Firefox 签名识别；
+			// nginx 响应头经上游 http:response 签名识别为 nginx 1.x；语言 en-US → English。
 			name:           "fp_linux_firefox_nginx",
 			file:           "fp_linux_firefox_nginx.pcap",
 			clientOS:       "Linux 3.1-3.10",
@@ -63,14 +62,14 @@ func fingerprintCases() []fingerprintCase {
 			server:         "nginx 1.x",
 			serverQuality:  0.9,
 			language:       "English",
-			deviceGuess:    "desktop",
+			deviceGuess:    models.DeviceCategoryDesktop,
 		},
 		{
 			// 场景：Windows 10 客户端 + Chrome 浏览器访问 IIS 服务端。
-			// 基线：Windows 风格 SYN（TTL 128 / mss,nop,ws,nop,nop,sok）识别为 Windows 10 or 11
-			// （上游新库标签合并）；服务端 SYN-ACK 未识别 OS；Chrome 头（Host,Connection,...:Chrome/）
-			// 经定制 p0f.fp 的现代 Chrome 签名正确识别；IIS 响应（含 Date 头）识别正确；
-			// 语言识别正确（zh-CN → Chinese）。
+			// Windows 风格 SYN（TTL 128 / mss,nop,ws,nop,nop,sok）识别为 Windows 10 or 11，
+			// 服务端 SYN-ACK 无匹配 OS；Chrome 头（Host,Connection,...:Chrome/）经
+			// p0f.local.fp 的现代 Chrome 签名识别；IIS 响应（含 Date 头）识别为 IIS 7.x；
+			// 语言 zh-CN → Chinese。
 			name:           "fp_windows_chrome_iis",
 			file:           "fp_windows_chrome_iis.pcap",
 			clientOS:       "Windows 10 or 11",
@@ -82,15 +81,14 @@ func fingerprintCases() []fingerprintCase {
 			server:         "IIS 7.x",
 			serverQuality:  0.95,
 			language:       "Chinese",
-			deviceGuess:    "desktop",
+			deviceGuess:    models.DeviceCategoryDesktop,
 		},
 		{
 			// 场景：macOS 客户端（本机 Chrome）访问 rustfs 控制台的真实 loopback 抓包（pcapng，多流）。
-			// 基线：TCP 签名（mss,nop,ws,nop,nop,ts,sok,eol+1 / MSS 16344）经定制 p0f.fp 的
-			// macOS loopback 变体（IP ID 恒 0，df:0）正确识别客户端/服务端为 Mac OS X 10.x
-			// （loopback 上客户端与服务端为同一主机）；Chrome 请求头经现代 Chrome 签名识别为
-			// Chrome 11 or newer；rustfs 响应头被误判为 Google Web Server（quality 0.8，
-			// 上游 http.fp 签名误配）；设备类别为 desktop。
+			// TCP 签名（mss,nop,ws,nop,nop,ts,sok,eol+1 / MSS 16344）经 p0f.local.fp 的
+			// macOS loopback 变体（IP ID 恒 0，df:0）识别客户端/服务端为 Mac OS X 10.x；
+			// Chrome 请求头经现代 Chrome 签名识别为 Chrome 11 or newer；响应头为小写头名且
+			// 不含 Server 头，服务端软件不识别（空串、quality 0）；语言 zh-CN → Chinese。
 			name:           "rustfs",
 			file:           "rustfs.pcapng",
 			clientOS:       "Mac OS X 10.x",
@@ -99,10 +97,10 @@ func fingerprintCases() []fingerprintCase {
 			mtu:            16388,
 			browser:        "Chrome 11 or newer",
 			browserQuality: 0.95,
-			server:         "Google Web Server",
-			serverQuality:  0.8,
+			server:         "",
+			serverQuality:  0,
 			language:       "Chinese",
-			deviceGuess:    "desktop",
+			deviceGuess:    models.DeviceCategoryDesktop,
 		},
 	}
 }
@@ -286,7 +284,7 @@ func cutHeaders(data []byte) []byte {
 
 // TestFingerprintFromPcap 通过静态 pcap 夹具验证设备指纹能力：
 // 每个夹具覆盖一条完整的 TCP 会话（握手 + HTTP 事务），断言 TCP 指纹、Http 指纹与设备类别。
-// 指纹识别由 huginn cgo 绑定提供（构建期强制链接，无降级路径）；夹具缺失时需先运行夹具生成器。
+// 指纹识别由 internal/pkg/huginn 纯 Go 引擎提供；夹具缺失时需先运行夹具生成器。
 func TestFingerprintFromPcap(t *testing.T) {
 	Convey("Test device fingerprint from static pcap", t, func() {
 		for _, tc := range fingerprintCases() {
@@ -308,16 +306,13 @@ func TestFingerprintFromPcap(t *testing.T) {
 				if tc.mtu != 0 {
 					c.SoMsg("MTU 不匹配", got.tcpFP.MTU, ShouldEqual, tc.mtu)
 				}
+				c.SoMsg("握手样本标记不匹配", got.tcpFP.HandshakeCaptured, ShouldBeTrue)
 
 				// Http 指纹
 				c.SoMsg("browser 不匹配", got.httpFP.Browser, ShouldEqual, tc.browser)
-				if tc.browserQuality > 0 {
-					c.SoMsg("browser quality 不匹配", got.httpFP.BrowserQuality, ShouldAlmostEqual, tc.browserQuality, 0.01)
-				}
+				c.SoMsg("browser quality 不匹配", got.httpFP.BrowserQuality, ShouldAlmostEqual, tc.browserQuality, 0.01)
 				c.SoMsg("http server 不匹配", got.httpFP.Server, ShouldEqual, tc.server)
-				if tc.serverQuality > 0 {
-					c.SoMsg("http server quality 不匹配", got.httpFP.ServerQuality, ShouldAlmostEqual, tc.serverQuality, 0.01)
-				}
+				c.SoMsg("http server quality 不匹配", got.httpFP.ServerQuality, ShouldAlmostEqual, tc.serverQuality, 0.01)
 				c.SoMsg("language 不匹配", got.httpFP.Language, ShouldEqual, tc.language)
 				c.SoMsg("device guess 不匹配", got.httpFP.DeviceGuess, ShouldEqual, tc.deviceGuess)
 

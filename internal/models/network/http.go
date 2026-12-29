@@ -1406,6 +1406,9 @@ type TcpFingerprint struct {
 	ServerSig string `gorm:"column:fp_tcp_server_sig;type:String CODEC(ZSTD(3))" json:"fpTcpServerSig"`
 	// MTU MTU 值
 	MTU uint16 `gorm:"column:fp_tcp_mtu;type:UInt16 CODEC(ZSTD(3))" json:"fpTcpMtu"`
+	// HandshakeCaptured 是否捕获到握手包样本（至少一端有 SYN / SYN-ACK）；
+	// false 表示整条流没有握手样本，指纹字段为空不能归因于指纹库未命中
+	HandshakeCaptured bool `gorm:"column:fp_tcp_handshake_captured;type:Bool CODEC(ZSTD(3))" json:"fpTcpHandshakeCaptured"`
 }
 
 // HttpFingerprint 表示 HttpTransport 上的 Http 指纹与设备类别猜测。
@@ -1420,8 +1423,8 @@ type HttpFingerprint struct {
 	ServerQuality float64 `gorm:"column:fp_http_server_quality;type:Float64 CODEC(ZSTD(3))" json:"fpHttpServerQuality"`
 	// Language HTTP 语言
 	Language string `gorm:"column:fp_http_language;type:String CODEC(ZSTD(3))" json:"fpHttpLanguage"`
-	// DeviceGuess 设备类别猜测
-	DeviceGuess string `gorm:"column:fp_device_guess;type:String CODEC(ZSTD(3))" json:"fpDeviceGuess"`
+	// DeviceGuess 设备类别猜测，取值来自枚举类 deviceCategory
+	DeviceGuess models.DeviceCategory `gorm:"column:fp_device_guess;type:String CODEC(ZSTD(3))" json:"fpDeviceGuess"`
 }
 
 // ApiMeta 表示 HTTP 流量的 API 归属信息，由 API 识别引擎在入库前回填。

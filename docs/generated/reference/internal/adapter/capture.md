@@ -6,6 +6,7 @@
 
 - [Constants](<#constants>)
 - [func DescribeConfig\(\) config.ConfigDescriptions](<#DescribeConfig>)
+- [func IsFatal\(err error\) bool](<#IsFatal>)
 - [type CaptureClient](<#CaptureClient>)
   - [func NewCaptureClient\(logger \*logging.Logger, client reporter\_v1.ReporterServiceClient, signer MessageSigner, s3 \*s3.S3Client, cfg \*Config\) \*CaptureClient](<#NewCaptureClient>)
   - [func \(cc \*CaptureClient\) EnableStats\(interval time.Duration\)](<#CaptureClient.EnableStats>)
@@ -17,18 +18,25 @@
   - [func \(s \*CaptureStats\) RecordPacket\(bytes int\)](<#CaptureStats.RecordPacket>)
   - [func \(s \*CaptureStats\) RecordSegment\(\)](<#CaptureStats.RecordSegment>)
   - [func \(s \*CaptureStats\) SetExtraLine\(fn func\(\) string\)](<#CaptureStats.SetExtraLine>)
+  - [func \(s \*CaptureStats\) SetWireLine\(fn func\(\) string\)](<#CaptureStats.SetWireLine>)
   - [func \(s \*CaptureStats\) Snapshot\(\) CaptureStatsSnapshot](<#CaptureStats.Snapshot>)
+  - [func \(s \*CaptureStats\) WireLine\(\) string](<#CaptureStats.WireLine>)
 - [type CaptureStatsSnapshot](<#CaptureStatsSnapshot>)
   - [func \(s CaptureStatsSnapshot\) String\(\) string](<#CaptureStatsSnapshot.String>)
 - [type Config](<#Config>)
   - [func ExtractConfig\(v \*viper.Viper, validate \*validator.Validate\) \(\*Config, error\)](<#ExtractConfig>)
 - [type DecryptConfig](<#DecryptConfig>)
+- [type FatalError](<#FatalError>)
+  - [func \(e \*FatalError\) Error\(\) string](<#FatalError.Error>)
+  - [func \(e \*FatalError\) Unwrap\(\) error](<#FatalError.Unwrap>)
+- [type FatalReason](<#FatalReason>)
 - [type FeedbackConfig](<#FeedbackConfig>)
   - [func \(c \*FeedbackConfig\) TolerateIntervalTimeout\(\) time.Duration](<#FeedbackConfig.TolerateIntervalTimeout>)
 - [type MessageSigner](<#MessageSigner>)
 - [type UploadConfig](<#UploadConfig>)
 - [type WatchConfig](<#WatchConfig>)
   - [func \(c \*WatchConfig\) TolerateIntervalTimeout\(\) time.Duration](<#WatchConfig.TolerateIntervalTimeout>)
+- [type WireConfig](<#WireConfig>)
 
 
 ## Constants
@@ -44,7 +52,7 @@ const (
 ```
 
 <a name="DescribeConfig"></a>
-## func [DescribeConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/config.go#L158>)
+## func [DescribeConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/config.go#L218>)
 
 ```go
 func DescribeConfig() config.ConfigDescriptions
@@ -52,8 +60,17 @@ func DescribeConfig() config.ConfigDescriptions
 
 DescribeConfig 返回配置描述信息，用于配置文档生成 该方法生成配置的结构化描述，包括字段名、类型、默认值和说明 返回值：config.ConfigDescriptions 配置描述集合
 
+<a name="IsFatal"></a>
+## func [IsFatal](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/fatal.go#L42>)
+
+```go
+func IsFatal(err error) bool
+```
+
+IsFatal 报告错误链中是否包含不可恢复的采集错误。
+
 <a name="CaptureClient"></a>
-## type [CaptureClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/client.go#L103-L139>)
+## type [CaptureClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/client.go#L109-L148>)
 
 CaptureClient 抓包客户端，负责管理与远程服务器的通信、监控配置变化、执行数据包捕获和上传 该结构体是整个抓包系统的核心组件，负责： 1. 与远程Reporter服务建立gRPC连接，监控配置变化 2. 根据配置启动/停止数据包捕获任务 3. 管理数据包的上传流程（导出、压缩、上传到S3） 4. 定期向服务器发送状态反馈，维持连接健康状态 5. 实现重试机制，确保在网络波动或服务暂时不可用时的可靠性
 
@@ -66,7 +83,7 @@ type CaptureClient struct {
 ```
 
 <a name="NewCaptureClient"></a>
-### func [NewCaptureClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/client.go#L177>)
+### func [NewCaptureClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/client.go#L186>)
 
 ```go
 func NewCaptureClient(logger *logging.Logger, client reporter_v1.ReporterServiceClient, signer MessageSigner, s3 *s3.S3Client, cfg *Config) *CaptureClient
@@ -102,7 +119,7 @@ client := capture.NewCaptureClient(logger, grpcClient, s3Client, cfg)
 ```
 
 <a name="CaptureClient.EnableStats"></a>
-### func \(\*CaptureClient\) [EnableStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/client.go#L195>)
+### func \(\*CaptureClient\) [EnableStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/client.go#L206>)
 
 ```go
 func (cc *CaptureClient) EnableStats(interval time.Duration)
@@ -117,7 +134,7 @@ interval - 统计信息打印间隔，例如 5*time.Second 表示每 5 秒打印
 ```
 
 <a name="CaptureClient.Run"></a>
-### func \(\*CaptureClient\) [Run](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/client.go#L803>)
+### func \(\*CaptureClient\) [Run](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/client.go#L876>)
 
 ```go
 func (cc *CaptureClient) Run(ctx context.Context, sessionID serializer.HexUUID) (err error)
@@ -126,16 +143,16 @@ func (cc *CaptureClient) Run(ctx context.Context, sessionID serializer.HexUUID) 
 Run 启动抓包客户端的全部子任务：配置监听（watch）、状态反馈（feedback）、数据包上传 （upload）与可选的统计打印，任一子任务返回错误或上下文取消时整体退出。
 
 <a name="CaptureClient.Shutdown"></a>
-### func \(\*CaptureClient\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/client.go#L874>)
+### func \(\*CaptureClient\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/client.go#L958>)
 
 ```go
 func (cc *CaptureClient) Shutdown() error
 ```
 
-Shutdown 实现 do.ShutdownerWithError 接口，在 DI 容器关闭时被调用 清理所有尚未上传或正在导入的临时 zkcn 文件，防止文件溢出
+Shutdown 实现 do.ShutdownerWithError 接口，在 DI 容器关闭时被调用。 先按 upload.shutdownGrace 尽力清空 outbox；仍未上传的分片保留在本地并计数， 因为分片密钥只在进程内存中，进程退出后这些文件无法再解密。
 
 <a name="CaptureStats"></a>
-## type [CaptureStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/stats.go#L16-L29>)
+## type [CaptureStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/stats.go#L16-L31>)
 
 CaptureStats 抓包统计收集器，使用原子操作保证并发安全 用于在命令行调试模式下实时追踪抓包的关键指标： \- 累计写出的数据包数量（启用解密时为解密后的明文帧） \- 累计写出的字节数 \- 累计完成的数据段（segment）数量 \- 抓包启动时间，用于计算速率（pps、mbps）
 
@@ -146,7 +163,7 @@ type CaptureStats struct {
 ```
 
 <a name="NewCaptureStats"></a>
-### func [NewCaptureStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/stats.go#L32>)
+### func [NewCaptureStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/stats.go#L34>)
 
 ```go
 func NewCaptureStats() *CaptureStats
@@ -155,7 +172,7 @@ func NewCaptureStats() *CaptureStats
 NewCaptureStats 创建新的统计收集器实例，记录当前时间为启动时间
 
 <a name="CaptureStats.ExtraLine"></a>
-### func \(\*CaptureStats\) [ExtraLine](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/stats.go#L57>)
+### func \(\*CaptureStats\) [ExtraLine](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/stats.go#L59>)
 
 ```go
 func (s *CaptureStats) ExtraLine() string
@@ -164,7 +181,7 @@ func (s *CaptureStats) ExtraLine() string
 ExtraLine 返回当前附加统计行的文本；未注册时返回空字符串。
 
 <a name="CaptureStats.RecordPacket"></a>
-### func \(\*CaptureStats\) [RecordPacket](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/stats.go#L73>)
+### func \(\*CaptureStats\) [RecordPacket](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/stats.go#L100>)
 
 ```go
 func (s *CaptureStats) RecordPacket(bytes int)
@@ -173,7 +190,7 @@ func (s *CaptureStats) RecordPacket(bytes int)
 RecordPacket 逐包记录写入 pcap 的一个数据包，原子性地累加包计数和字节数 该方法由 dump goroutine 在抓包循环内部调用，保证定时打印能看到实时变化的数据 bytes 为该数据包实际写出的字节数（启用解密时为明文帧长度）
 
 <a name="CaptureStats.RecordSegment"></a>
-### func \(\*CaptureStats\) [RecordSegment](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/stats.go#L40>)
+### func \(\*CaptureStats\) [RecordSegment](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/stats.go#L42>)
 
 ```go
 func (s *CaptureStats) RecordSegment()
@@ -182,7 +199,7 @@ func (s *CaptureStats) RecordSegment()
 RecordSegment 记录一次 dumpOne 的结果，原子性地累加 segment 计数 该方法由 dump goroutine 在每次完成 segment 写入后调用
 
 <a name="CaptureStats.SetExtraLine"></a>
-### func \(\*CaptureStats\) [SetExtraLine](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/stats.go#L47>)
+### func \(\*CaptureStats\) [SetExtraLine](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/stats.go#L49>)
 
 ```go
 func (s *CaptureStats) SetExtraLine(fn func() string)
@@ -190,8 +207,17 @@ func (s *CaptureStats) SetExtraLine(fn func() string)
 
 SetExtraLine 注册附加统计行，由采集会话在初始化时调用；nil 表示取消该行。 回调返回完整可打印文本（含前缀），统计打印会将其单独输出为一行。 采集流程与统计器之间只通过回调交互，不依赖解密等具体子系统。
 
+<a name="CaptureStats.SetWireLine"></a>
+### func \(\*CaptureStats\) [SetWireLine](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/stats.go#L74>)
+
+```go
+func (s *CaptureStats) SetWireLine(fn func() string)
+```
+
+SetWireLine 注册抓包后端统计行，由采集会话在初始化时调用；nil 表示取消该行。 与附加统计行分开存放，便于解密指标与后端丢包指标各自独立输出。
+
 <a name="CaptureStats.Snapshot"></a>
-### func \(\*CaptureStats\) [Snapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/stats.go#L80>)
+### func \(\*CaptureStats\) [Snapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/stats.go#L107>)
 
 ```go
 func (s *CaptureStats) Snapshot() CaptureStatsSnapshot
@@ -199,8 +225,17 @@ func (s *CaptureStats) Snapshot() CaptureStatsSnapshot
 
 Snapshot 获取当前统计数据的原子快照，返回一份不可变的副本 用于定时打印线程安全地读取统计数据，避免数据竞争
 
+<a name="CaptureStats.WireLine"></a>
+### func \(\*CaptureStats\) [WireLine](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/stats.go#L84>)
+
+```go
+func (s *CaptureStats) WireLine() string
+```
+
+WireLine 返回当前抓包后端统计行的文本；未注册时返回空字符串。
+
 <a name="CaptureStatsSnapshot"></a>
-## type [CaptureStatsSnapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/stats.go#L90-L99>)
+## type [CaptureStatsSnapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/stats.go#L117-L126>)
 
 CaptureStatsSnapshot 统计数据的不可变快照
 
@@ -218,7 +253,7 @@ type CaptureStatsSnapshot struct {
 ```
 
 <a name="CaptureStatsSnapshot.String"></a>
-### func \(CaptureStatsSnapshot\) [String](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/stats.go#L103>)
+### func \(CaptureStatsSnapshot\) [String](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/stats.go#L130>)
 
 ```go
 func (s CaptureStatsSnapshot) String() string
@@ -227,7 +262,7 @@ func (s CaptureStatsSnapshot) String() string
 String 格式化统计快照为人类可读的单行输出。 基础字段按实际写出帧统计。
 
 <a name="Config"></a>
-## type [Config](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/config.go#L137-L153>)
+## type [Config](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/config.go#L194-L213>)
 
 Config 抓包功能的完整配置，包含资源定义和各个模块的配置 该结构体是整个抓包功能的配置入口，通过Viper配置框架进行解析和加载
 
@@ -246,13 +281,16 @@ type Config struct {
     // Upload 上传配置，定义了数据包捕获和上传的相关参数
     Upload UploadConfig `mapstructure:"upload"`
 
+    // Wire 抓包后端与读路径配置，定义 XDP 队列数与空闲等待策略
+    Wire WireConfig `mapstructure:"wire"`
+
     // Decrypt TLS 解密配置，定义本地 keylog 与解密流资源控制参数
     Decrypt DecryptConfig `mapstructure:"decrypt"`
 }
 ```
 
 <a name="ExtractConfig"></a>
-### func [ExtractConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/config.go#L178>)
+### func [ExtractConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/config.go#L238>)
 
 ```go
 func ExtractConfig(v *viper.Viper, validate *validator.Validate) (*Config, error)
@@ -281,7 +319,7 @@ cfg, err := ExtractConfig(v)
 ```
 
 <a name="DecryptConfig"></a>
-## type [DecryptConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/config.go#L103-L133>)
+## type [DecryptConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/config.go#L157-L190>)
 
 DecryptConfig 采集侧 TLS 解密配置，定义本地 keylog、流缓冲与资源上限
 
@@ -316,11 +354,68 @@ type DecryptConfig struct {
 
     // IdleTimeout 解密流空闲淘汰时间
     IdleTimeout time.Duration `mapstructure:"idleTimeout" default:"30s" comment:"解密流空闲淘汰时间"`
+
+    // StatsInterval 解密统计指标的采样间隔，用于把累计流计数换算成增量导出
+    StatsInterval time.Duration `mapstructure:"statsInterval" default:"10s" binding:"gte=1s" comment:"解密统计指标的采样间隔"`
 }
 ```
 
+<a name="FatalError"></a>
+## type [FatalError](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/fatal.go#L19-L24>)
+
+FatalError 是采集端的不可恢复错误：配置错位会让采集端按过期参数抓包并上传错位的会话数据， 因此既不重试也不降级，由 CaptureClient.Run 上抛后以非零码退出，交由编排层重启并重建会话。
+
+```go
+type FatalError struct {
+    // Reason 错误分类。
+    Reason FatalReason
+    // Err 具体原因。
+    Err error
+}
+```
+
+<a name="FatalError.Error"></a>
+### func \(\*FatalError\) [Error](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/fatal.go#L27>)
+
+```go
+func (e *FatalError) Error() string
+```
+
+Error 实现 error 接口。
+
+<a name="FatalError.Unwrap"></a>
+### func \(\*FatalError\) [Unwrap](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/fatal.go#L32>)
+
+```go
+func (e *FatalError) Unwrap() error
+```
+
+Unwrap 返回被包装的错误，保持 errors.Is / errors.As 可用。
+
+<a name="FatalReason"></a>
+## type [FatalReason](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/fatal.go#L6>)
+
+FatalReason 是采集端不可恢复错误的分类，决定指标 reason 维度与处置方式。
+
+```go
+type FatalReason string
+```
+
+<a name="FatalReasonHeartbeatTimeout"></a>
+
+```go
+const (
+    // FatalReasonHeartbeatTimeout 心跳间隔超过容忍阈值，链路已不可信。
+    FatalReasonHeartbeatTimeout FatalReason = "heartbeat_timeout"
+    // FatalReasonGlobalVersion 本地全局版本没有落后于服务端，说明错过了配置事件。
+    FatalReasonGlobalVersion FatalReason = "global_version"
+    // FatalReasonConfigVersion 配置版本不连续，说明中间的事件丢失。
+    FatalReasonConfigVersion FatalReason = "config_version"
+)
+```
+
 <a name="FeedbackConfig"></a>
-## type [FeedbackConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/config.go#L46-L59>)
+## type [FeedbackConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/config.go#L47-L60>)
 
 FeedbackConfig 反馈配置，用于配置向服务器发送状态反馈的参数 该配置定义了状态反馈的发送频率、容差和重试机制
 
@@ -342,7 +437,7 @@ type FeedbackConfig struct {
 ```
 
 <a name="FeedbackConfig.TolerateIntervalTimeout"></a>
-### func \(\*FeedbackConfig\) [TolerateIntervalTimeout](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/config.go#L64>)
+### func \(\*FeedbackConfig\) [TolerateIntervalTimeout](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/config.go#L65>)
 
 ```go
 func (c *FeedbackConfig) TolerateIntervalTimeout() time.Duration
@@ -351,7 +446,7 @@ func (c *FeedbackConfig) TolerateIntervalTimeout() time.Duration
 TolerateIntervalTimeout 计算允许的超时间隔，基于基础间隔和容差比率 返回值：允许的最大超时时间，计算公式：IntervalTimeout \* \(1 \+ TolerateRatio\) 示例：如果IntervalTimeout=5s，TolerateRatio=3，则返回20s
 
 <a name="MessageSigner"></a>
-## type [MessageSigner](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/client.go#L143-L146>)
+## type [MessageSigner](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/client.go#L152-L155>)
 
 MessageSigner 为流式消息提供签名能力。 生产实现是 \*grpc.Client：它持有访问密钥明文，并用同一密钥为每条 Feedback 消息计算 HMAC。
 
@@ -363,7 +458,7 @@ type MessageSigner interface {
 ```
 
 <a name="UploadConfig"></a>
-## type [UploadConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/config.go#L70-L100>)
+## type [UploadConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/config.go#L71-L123>)
 
 UploadConfig 上传配置，用于配置数据包捕获和上传的相关参数 该配置定义了数据包捕获、压缩、存储和上传的完整流程参数
 
@@ -387,9 +482,13 @@ type UploadConfig struct {
     // 默认值：1m，建议根据数据量和网络带宽进行调整
     IntervalTimeout time.Duration `mapstructure:"intervalTimeout" default:"1m"`
 
-    // PacketBufferSize 数据包缓冲区大小，定义了内存中缓存的数据包大小
+    // SegmentMaxBytes 单个分片的字节上限，达到后结束当前分片
     // 默认值：100MB，根据可用内存和网络流量进行调整
-    PacketBufferSize serializer.BibyteSize `mapstructure:"packetBufferSize" default:"100MB"`
+    SegmentMaxBytes serializer.BibyteSize `mapstructure:"segmentMaxBytes" default:"100MB" comment:"单个分片的字节上限"`
+
+    // WriteBufferSize 分片写盘的 bufio 缓冲大小，与分片上限解耦
+    // 默认值：64KiB，过小会增加系统调用，过大会放大单分片协程的内存占用
+    WriteBufferSize serializer.BibyteSize `mapstructure:"writeBufferSize" default:"64KiB" binding:"gte=4096,lte=16777216" comment:"分片写盘的 bufio 缓冲大小"`
 
     // PacketCount 数据包缓冲区大小，定义了内存中缓存的数据包数量
     // 默认值：1000000，根据可用内存和网络流量进行调整
@@ -398,11 +497,29 @@ type UploadConfig struct {
     // MaxRetries 最大重试次数，当上传失败时的重试次数
     // 达到最大重试次数后，数据包可能被丢弃或延迟上传
     MaxRetries uint `mapstructure:"maxRetries" default:"5"`
+
+    // RetryMaxAttempts 单个分片上传的内部重试次数上限（含首次尝试），重试耗尽后分片移交 outbox
+    RetryMaxAttempts uint `mapstructure:"retryMaxAttempts" default:"5" binding:"gte=1,lte=20" comment:"单个分片上传的内部重试次数上限（含首次尝试）"`
+
+    // RetryInitialInterval 分片上传重试的初始退避间隔
+    RetryInitialInterval time.Duration `mapstructure:"retryInitialInterval" default:"1s" comment:"分片上传重试的初始退避间隔"`
+
+    // RetryMaxInterval 分片上传重试与 outbox 重投的退避间隔上限
+    RetryMaxInterval time.Duration `mapstructure:"retryMaxInterval" default:"30s" comment:"分片上传重试与 outbox 重投的退避间隔上限"`
+
+    // OutboxMaxSegments 进程内 outbox 允许积压的分片数上限，超限时淘汰最旧分片
+    OutboxMaxSegments uint `mapstructure:"outboxMaxSegments" default:"512" binding:"gte=1" comment:"进程内 outbox 允许积压的分片数上限，超限时淘汰最旧分片"`
+
+    // OutboxMaxBytes 进程内 outbox 允许积压的字节数上限，超限时淘汰最旧分片
+    OutboxMaxBytes serializer.BibyteSize `mapstructure:"outboxMaxBytes" default:"2GB" comment:"进程内 outbox 允许积压的字节数上限，超限时淘汰最旧分片"`
+
+    // ShutdownGrace 退出时等待 outbox 清空的最长时间，超时后保留未上传分片
+    ShutdownGrace time.Duration `mapstructure:"shutdownGrace" default:"30s" comment:"退出时等待 outbox 清空的最长时间，超时后保留未上传分片"`
 }
 ```
 
 <a name="WatchConfig"></a>
-## type [WatchConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/config.go#L22-L35>)
+## type [WatchConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/config.go#L23-L36>)
 
 WatchConfig 监控配置，用于配置与远程服务器的监控连接参数 该配置定义了心跳检测、重试机制和容差计算等监控相关参数
 
@@ -424,10 +541,47 @@ type WatchConfig struct {
 ```
 
 <a name="WatchConfig.TolerateIntervalTimeout"></a>
-### func \(\*WatchConfig\) [TolerateIntervalTimeout](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/config.go#L40>)
+### func \(\*WatchConfig\) [TolerateIntervalTimeout](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/config.go#L41>)
 
 ```go
 func (c *WatchConfig) TolerateIntervalTimeout() time.Duration
 ```
 
 TolerateIntervalTimeout 计算允许的超时间隔，基于基础间隔和容差比率 返回值：允许的最大超时时间，计算公式：IntervalTimeout \* \(1 \+ TolerateRatio\) 示例：如果IntervalTimeout=60s，TolerateRatio=3，则返回240s
+
+<a name="WireConfig"></a>
+## type [WireConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/config.go#L126-L154>)
+
+WireConfig 抓包后端与读路径配置，控制抓包后端选择、AF\_XDP 绑定的队列数与空闲等待策略
+
+```go
+type WireConfig struct {
+    // Backend 抓包后端选择：auto 按平台默认顺序降级（XDP → afpacket → libpcap），
+    // platform 只用平台原生实现，xdp / afpacket / libpcap 强制指定；显式指定失败即报错，不回退
+    Backend wire.Backend `mapstructure:"backend" default:"auto" binding:"enum=captureWireBackend" comment:"抓包后端选择（auto / platform / xdp / afpacket / libpcap）"`
+
+    // QueueCount AF_XDP 绑定的 RX 队列数，0 表示按网卡 RX 队列数自动选择（上限 64）
+    QueueCount uint `mapstructure:"queueCount" default:"0" binding:"lte=64" comment:"AF_XDP 绑定的 RX 队列数，0 表示自动（上限 64）"`
+
+    // IdlePollTimeout RX 环为空时的阻塞等待上限，0 表示保持忙轮询（仅压测对照使用）
+    IdlePollTimeout time.Duration `mapstructure:"idlePollTimeout" default:"20ms" binding:"gte=0,lte=1s" comment:"XDP 读路径在 RX 环为空时的阻塞等待上限，0 表示忙轮询"`
+
+    // StatsInterval 读取 XDP socket 统计（丢包、ring 满）的间隔
+    StatsInterval time.Duration `mapstructure:"statsInterval" default:"10s" binding:"gte=1s" comment:"读取 XDP socket 统计的间隔"`
+
+    // FrameSize AF_XDP 单帧字节数，0 表示按网卡 MTU 自动选择（2048 / 4096 / 8192）
+    FrameSize uint `mapstructure:"frameSize" default:"0" binding:"omitempty,oneof=1024 2048 4096 8192" comment:"AF_XDP 单帧字节数，0 表示按 MTU 自动选择"`
+
+    // UMEMFrameCount 每队列 UMEM 帧数，决定在途帧上限
+    UMEMFrameCount uint `mapstructure:"umemFrameCount" default:"4096" binding:"omitempty,gte=256,lte=65536" comment:"每队列 UMEM 帧数"`
+
+    // RXRingSize RX 环容量，必须是 2 的幂
+    RXRingSize uint `mapstructure:"rxRingSize" default:"2048" binding:"omitempty,gte=64,lte=8192" comment:"RX 环容量（2 的幂）"`
+
+    // FillRingSize Fill 环容量，必须是 2 的幂
+    FillRingSize uint `mapstructure:"fillRingSize" default:"2048" binding:"omitempty,gte=64,lte=8192" comment:"Fill 环容量（2 的幂）"`
+
+    // CompRingSize Completion 环容量，必须是 2 的幂
+    CompRingSize uint `mapstructure:"compRingSize" default:"2048" binding:"omitempty,gte=64,lte=8192" comment:"Completion 环容量（2 的幂）"`
+}
+```

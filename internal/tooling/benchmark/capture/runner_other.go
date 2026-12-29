@@ -19,10 +19,12 @@ import (
 func wireFactoryFor(kind WireKind) (wireFactory, bool) {
 	switch kind {
 	case WireLibpcap:
-		return wire.NewLibpcapWire, true
+		return func(_ context.Context, cfg *reporter_v1.Config) (wire.Wire, error) {
+			return wire.NewLibpcapWire(cfg)
+		}, true
 	case WirePlatform:
-		return func(cfg *reporter_v1.Config) (wire.Wire, error) {
-			return wire.NewWire(context.Background(), cfg, newBenchLogger())
+		return func(ctx context.Context, cfg *reporter_v1.Config) (wire.Wire, error) {
+			return wire.NewWire(ctx, cfg, newBenchLogger(), wire.Options{})
 		}, true
 	default:
 		return nil, false

@@ -73,15 +73,18 @@ type Http2Stream struct {
 }
 
 // Http2RequestBody 表示 h2 请求正文的持久化信息。
-// 正文经 storeBody 写入 S3 内容寻址存储；超限被跳过或 S3 客户端缺失时只保留真实长度并标记 skipped。
+// 正文经 storeBody 写入 S3 内容寻址存储；超过单流上限时保留前 N 字节并标记 truncated，
+// S3 客户端缺失时不写入 S3、只保留真实长度并标记 skipped。
 type Http2RequestBody struct {
 	// ReqBody 请求正文在 S3 中的对象键（经 s3crypto 序列化器封装），空值表示内容为空或未上传
 	ReqBody serializer.S3Crypto `gorm:"column:req_body;type:String CODEC(ZSTD(3));serializer:s3crypto" json:"reqBody" s3crypto:"offset=13305,length=32"`
-	// ReqBodyHash 请求正文内容的 HMAC-SHA256 摘要（hex 编码，带密钥防离线爆破）；跳过上传时为空
+	// ReqBodyHash 请求正文内容的 HMAC-SHA256 摘要（hex 编码，带密钥防离线爆破）；未上传时为空
 	ReqBodyHash serializer.Hash `gorm:"column:req_body_hash;type:String CODEC(ZSTD(3));serializer:hash" json:"reqBodyHash" hash:"offset=13306,length=32"`
-	// ReqBodyLength 请求正文真实字节长度（正文被跳过时仍为真实长度）
+	// ReqBodyLength 请求正文真实字节长度（正文被截断或未上传时仍为真实长度）
 	ReqBodyLength int64 `gorm:"column:req_body_length;type:Int64 CODEC(ZSTD(3))" json:"reqBodyLength"`
-	// ReqBodySkipped 请求正文是否未写入 S3（超过单流上限或 S3 客户端缺失）
+	// ReqBodyTruncated 请求正文是否因超过单流上限被截断（S3 中只保存前 N 字节前缀）
+	ReqBodyTruncated bool `gorm:"column:req_body_truncated;type:Bool" json:"reqBodyTruncated"`
+	// ReqBodySkipped 请求正文是否未写入 S3（S3 客户端缺失）
 	ReqBodySkipped bool `gorm:"column:req_body_skipped;type:Bool" json:"reqBodySkipped"`
 }
 
@@ -89,11 +92,13 @@ type Http2RequestBody struct {
 type Http2ResponseBody struct {
 	// RspBody 响应正文在 S3 中的对象键（经 s3crypto 序列化器封装），空值表示内容为空或未上传
 	RspBody serializer.S3Crypto `gorm:"column:rsp_body;type:String CODEC(ZSTD(3));serializer:s3crypto" json:"rspBody" s3crypto:"offset=13307,length=32"`
-	// RspBodyHash 响应正文内容的 HMAC-SHA256 摘要（hex 编码，带密钥防离线爆破）；跳过上传时为空
+	// RspBodyHash 响应正文内容的 HMAC-SHA256 摘要（hex 编码，带密钥防离线爆破）；未上传时为空
 	RspBodyHash serializer.Hash `gorm:"column:rsp_body_hash;type:String CODEC(ZSTD(3));serializer:hash" json:"rspBodyHash" hash:"offset=13308,length=32"`
-	// RspBodyLength 响应正文真实字节长度（正文被跳过时仍为真实长度）
+	// RspBodyLength 响应正文真实字节长度（正文被截断或未上传时仍为真实长度）
 	RspBodyLength int64 `gorm:"column:rsp_body_length;type:Int64 CODEC(ZSTD(3))" json:"rspBodyLength"`
-	// RspBodySkipped 响应正文是否未写入 S3（超过单流上限或 S3 客户端缺失）
+	// RspBodyTruncated 响应正文是否因超过单流上限被截断（S3 中只保存前 N 字节前缀）
+	RspBodyTruncated bool `gorm:"column:rsp_body_truncated;type:Bool" json:"rspBodyTruncated"`
+	// RspBodySkipped 响应正文是否未写入 S3（S3 客户端缺失）
 	RspBodySkipped bool `gorm:"column:rsp_body_skipped;type:Bool" json:"rspBodySkipped"`
 }
 
@@ -187,6 +192,7 @@ type Http2FrameStats struct {
 //   - ApiMeta:           API 归属（由 API 识别阶段回填）
 //   - IdentityMeta:      客户端 / 用户标识（由身份识别阶段回填）
 //   - TcpFingerprint:    TCP 被动指纹
+//   - HttpFingerprint:   Http 指纹与设备类别猜测
 //   - TagsMeta:          风险标签（由标签识别阶段回填）
 type Http2Transport struct {
 	// RowMeta 行唯一标识元数据，提供全局唯一 ID
@@ -215,6 +221,8 @@ type Http2Transport struct {
 	IdentityMeta
 	// TcpFingerprint TCP 被动指纹信息
 	TcpFingerprint
+	// HttpFingerprint Http 指纹与设备类别猜测
+	HttpFingerprint
 	// TagsMeta 风险标签元数据
 	TagsMeta
 }
@@ -288,20 +296,19 @@ func NewHttp2Settings(settings map[string][]uint32) string {
 // NewHttp2RequestBody 构建 h2 请求正文信息：正文经 storeBody 写入 S3 内容寻址存储，
 // 摘要与对象键均由 req_body_hash / req_body 两个字段的标签就地派生的密钥计算。
 //
-// length 是解析阶段统计的真实正文长度；skipped 表示正文因超过单流上限未被累积。
-// 以下两种情况不执行上传，只如实保留长度并把 req_body_skipped 置真：
-//   - skipped 为真（超限，正文未累积）；
-//   - client 为空（单元测试等无 S3 环境），此时上传不可用且不应报错。
+// length 是解析阶段统计的真实正文长度；truncated 表示正文因超过单流上限只保留了前 N 字节前缀。
+// 此时仍上传前缀内容并保留真实长度，由 req_body_truncated 标记内容不完整。
+// client 为空（单元测试等无 S3 环境）时不执行上传，只如实保留长度并把 req_body_skipped 置真。
 func NewHttp2RequestBody(
 	ctx context.Context,
 	client *s3.S3Client,
 	body []byte,
 	length int64,
-	skipped bool,
+	truncated bool,
 	tenant string,
 ) (*Http2RequestBody, error) {
-	info := &Http2RequestBody{ReqBodyLength: length}
-	if skipped || client == nil {
+	info := &Http2RequestBody{ReqBodyLength: length, ReqBodyTruncated: truncated}
+	if client == nil {
 		info.ReqBodySkipped = true
 		return info, nil
 	}
@@ -319,7 +326,10 @@ func NewHttp2RequestBody(
 	}
 	info.ReqBody = serializer.NewS3Crypto(stored.Key)
 	info.ReqBodyHash = serializer.NewHashDigest(stored.Hash)
-	info.ReqBodyLength = stored.Length
+	// 未截断时以实际上传字节数为准；截断时保留解析阶段的真实总长度
+	if !truncated {
+		info.ReqBodyLength = stored.Length
+	}
 	return info, nil
 }
 
@@ -331,11 +341,11 @@ func NewHttp2ResponseBody(
 	client *s3.S3Client,
 	body []byte,
 	length int64,
-	skipped bool,
+	truncated bool,
 	tenant string,
 ) (*Http2ResponseBody, error) {
-	info := &Http2ResponseBody{RspBodyLength: length}
-	if skipped || client == nil {
+	info := &Http2ResponseBody{RspBodyLength: length, RspBodyTruncated: truncated}
+	if client == nil {
 		info.RspBodySkipped = true
 		return info, nil
 	}
@@ -353,6 +363,8 @@ func NewHttp2ResponseBody(
 	}
 	info.RspBody = serializer.NewS3Crypto(stored.Key)
 	info.RspBodyHash = serializer.NewHashDigest(stored.Hash)
-	info.RspBodyLength = stored.Length
+	if !truncated {
+		info.RspBodyLength = stored.Length
+	}
 	return info, nil
 }

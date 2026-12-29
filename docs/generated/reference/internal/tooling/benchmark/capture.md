@@ -7,8 +7,6 @@
 - [Constants](<#constants>)
 - [func BaselinePlatform\(\) string](<#BaselinePlatform>)
 - [func DefaultBaselinePath\(platform string\) string](<#DefaultBaselinePath>)
-- [func FindPhysicalEthernetNics\(\) \[\]string](<#FindPhysicalEthernetNics>)
-- [func FindXdpCapableNics\(n int\) \[\]string](<#FindXdpCapableNics>)
 - [func FormatRate\(rate float64\) string](<#FormatRate>)
 - [func GateOf\(comparison BaselineComparison, path string\) corpus.Gate](<#GateOf>)
 - [func GenerateFallbackPcap\(outputPath string, numPackets int\) error](<#GenerateFallbackPcap>)
@@ -18,7 +16,6 @@
 - [func OpenLoopback\(\) \(\*pcap.Handle, error\)](<#OpenLoopback>)
 - [func Prepare\(ctx context.Context, dataDir string, progress PrepareProgress\) error](<#Prepare>)
 - [func PrintResultsTable\(\)](<#PrintResultsTable>)
-- [func ProbeAFXdpSupport\(ifaceName string\) bool](<#ProbeAFXdpSupport>)
 - [func SaveBaseline\(path string, baseline Baseline\) error](<#SaveBaseline>)
 - [func SetupVethPair\(\) \(capIface, sendIface string, cleanup func\(\), err error\)](<#SetupVethPair>)
 - [func WriteReport\(path string, report Report\) error](<#WriteReport>)
@@ -91,24 +88,6 @@ func DefaultBaselinePath(platform string) string
 ```
 
 DefaultBaselinePath 返回给定平台标识的黄金基线路径。
-
-<a name="FindPhysicalEthernetNics"></a>
-## func [FindPhysicalEthernetNics](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/phys_nic.go#L39>)
-
-```go
-func FindPhysicalEthernetNics() []string
-```
-
-FindPhysicalEthernetNics 返回所有物理有线网卡名称列表。 排除虚拟网卡（veth、bridge 等）、loopback 和无线网卡。
-
-<a name="FindXdpCapableNics"></a>
-## func [FindXdpCapableNics](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/phys_nic.go#L88>)
-
-```go
-func FindXdpCapableNics(n int) []string
-```
-
-FindXdpCapableNics 返回最多 n 个支持 AF\_XDP 的物理有线网卡。 先找出物理网卡，再逐个探测 AF\_XDP 支持。
 
 <a name="FormatRate"></a>
 ## func [FormatRate](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/metrics.go#L103>)
@@ -190,15 +169,6 @@ func PrintResultsTable()
 ```
 
 PrintResultsTable 以表格形式打印所有收集到的基准指标。
-
-<a name="ProbeAFXdpSupport"></a>
-## func [ProbeAFXdpSupport](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/phys_nic.go#L65>)
-
-```go
-func ProbeAFXdpSupport(ifaceName string) bool
-```
-
-ProbeAFXdpSupport 探测指定网卡是否支持 AF\_XDP。 创建 AF\_XDP socket 并尝试 bind，成功表示支持。 此探测轻量级，不分配 UMEM，不加载 eBPF 程序。
 
 <a name="SaveBaseline"></a>
 ## func [SaveBaseline](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/baseline.go#L125>)
@@ -555,7 +525,7 @@ type Outcome struct {
 ```
 
 <a name="Run"></a>
-### func [Run](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L338>)
+### func [Run](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/benchmark/capture/runner.go#L339>)
 
 ```go
 func Run(ctx context.Context, c Case) (Outcome, error)

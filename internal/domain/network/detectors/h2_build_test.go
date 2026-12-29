@@ -69,10 +69,10 @@ func h2BuildPayload() *H2StreamPayload {
 		},
 		RspTrailers:   nil,
 		RspStatusCode: 201,
-		// 请求正文超限被跳过，长度仍为真实值；响应正文正常累积
-		ReqBody:          nil,
+		// 请求正文超限被截断为前 N 字节前缀，长度仍为真实值；响应正文正常累积
+		ReqBody:          []byte("prefix"),
 		ReqBodyLength:    9 << 20,
-		ReqBodySkipped:   true,
+		ReqBodyTruncated: true,
 		RspBody:          []byte("created"),
 		RspBodyLength:    7,
 		FrameCount:       9,
@@ -178,11 +178,14 @@ func TestH2BuildTransport(t *testing.T) {
 			So(decodeH2Headers(t, transport.RspTrailers), ShouldBeNil)
 		})
 
-		Convey("正文跳过与长度", func() {
+		Convey("正文截断、跳过与长度", func() {
+			// 请求正文超限截断：保留真实长度并标记截断；无 S3 客户端时同时标记跳过
+			So(transport.ReqBodyTruncated, ShouldBeTrue)
 			So(transport.ReqBodySkipped, ShouldBeTrue)
 			So(transport.ReqBodyLength, ShouldEqual, 9<<20)
 			So(transport.ReqBody.Key(), ShouldBeEmpty)
 			// 响应正文本身未超限，但探测器没有 S3 客户端，仍按跳过处理并保留真实长度
+			So(transport.RspBodyTruncated, ShouldBeFalse)
 			So(transport.RspBodySkipped, ShouldBeTrue)
 			So(transport.RspBodyLength, ShouldEqual, 7)
 			So(transport.RspBody.Key(), ShouldBeEmpty)

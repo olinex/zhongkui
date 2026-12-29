@@ -187,7 +187,7 @@ h2 使用独立表，一条流一行，连接级字段冗余到行上，使单�
 
 正文复用既有 S3 内容寻址存储与租户前缀约定，不新增明文落库路径。表约束与 `http_transports` 对齐：`ORDER BY (timestamp, tenant, client_port, server_port, ip_version, client_ip, server_ip)`、`PARTITION BY toStartOfHour(created_at)`、TTL 180 天；`id`、`client_ip`、`server_ip`、`authority`、`path`、`tcp_stream_id` 建 `bloom_filter` 索引，`method`、`rsp_status_code` 建 `set(N)` 索引。
 
-h2 行与 h1 行经过同一条后续处理链：`apiStage` 回填 `api_id`/`api`/`api_confidence`/`api_batch`，标签引擎按注册的 h2 目标模型写入 `tags`，`http2_transports_2_tag_summings_mv` 把结果聚合到 `tag_summings`（含 `api` 维度的 `method + ' ' + api` 展开）。
+h2 行与 h1 行经过同一条后续处理链：`apiStage` 回填 `api_id`/`api`/`api_confidence`/`api_batch`，标签引擎按注册的 h2 目标模型写入 `tags`，`http2_transports_2_tag_summings_mv` 把结果聚合到 `tag_summings`（含 `api` 维度的 `method + ' ' + api` 展开）。h2 行与 h1 一样携带 HTTP 指纹与设备类别：由有序头块重建等价 h1 的请求/响应头字节（头名按 HTTP/1.1 规范大小写规范化、`:authority` 映射为 `Host`）后复用 h1 的分析口径，`fp_device_guess` 取值来自枚举类 `deviceCategory`。
 
 参考：[network 模型参考](../../generated/reference/internal/models/network.md)、[`http2_transports` 表参考](../../generated/reference/schema/network/http2_transports.md)
 
@@ -195,8 +195,8 @@ h2 行与 h1 行经过同一条后续处理链：`apiStage` 回填 `api_id`/`api
 
 解析器对单连接设置有界资源，超限行为是确定的，不会无限增长内存：
 
-- **单流单方向正文上限 8 MiB**：超限后该方向正文不再累积（已累积内容一并丢弃），`*_body_length` 仍为真实长度，`*_body_skipped=true`，其余字段正常落库。
-- **单连接并发未完成流上限 256**：超限的新流被拒绝，记录 `rst_error_code=REFUSED_STREAM` 且不产出，已在解析中的流不受阻塞。
+- **单流单方向正文上限 8 MiB**：超限后保留前 8 MiB 前缀、`*_body_truncated=true`，后续字节只继续累计真实长度，`*_body_length` 仍为真实长度，其余字段正常落库；S3 客户端缺失导致未上传时另标 `*_body_skipped=true`。
+- **单连接并发未完成流上限 256**：超限的新流被拒绝，记录 `rst_error_code=REFUSED_STREAM` 且不产出，已在解析中的流不受阻塞；被拒绝的累计数量由会话报告，经重组器差分导出为 `tcp.h2.refused_streams`。
 - 帧长度上限默认 16384，收到对端 `SETTINGS_MAX_FRAME_SIZE` 后按声明调整；超过上限的帧使整条连接降级。
 - HPACK 动态表尺寸随对端 `SETTINGS_HEADER_TABLE_SIZE` 调整。
 
@@ -250,7 +250,7 @@ h2 行与 h1 行经过同一条后续处理链：`apiStage` 回填 `api_id`/`api
 5. **头/尾必须整块加密**：不得把 `req_headers` / `rsp_headers` / trailers 退化为明文 JSON；`settings` 只允许放不含凭据的协商参数。
 6. **HPACK 两方向独立**：动态表按方向各自维护，且必须按连接到达顺序解码，乱序解码会产生错误头。
 7. **未完成响应必须产出**（`idle` / `eof` / `degraded`），语义固定为 `rsp_status_code=0`、`rsp_end_stream=false`、`timing_valid=false`；强制关闭（ctx 取消）路径不冲刷。
-8. **资源上限行为确定**：正文超限保留真实长度并标 `*_body_skipped=true`；并发未完成流超限只拒绝新流（`REFUSED_STREAM`），不阻塞在途流。
+8. **资源上限行为确定**：正文超限保留前 8 MiB 前缀、真实长度并标 `*_body_truncated=true`；并发未完成流超限只拒绝新流（`REFUSED_STREAM`），不阻塞在途流。
 9. **协议是 API 身份的一部分**：同路径双协议产出两条 API 元信息，`hits` 与 `status_codes` 不混合，不做跨协议回退。
 10. **解析器实例无状态**：单连接状态只能放在 `NewSession` 创建的会话里，一条 TCP 流一个会话。
 
@@ -263,8 +263,8 @@ h2 行与 h1 行经过同一条后续处理链：`apiStage` 回填 `api_id`/`api
 | 升级请求带 chunked 请求体 | 不支持在升级路径解析，整条按 HTTP/1 处理 | 该流无 h2 行 |
 | HPACK 解码失败 / 帧结构非法 | 连接降级：已完成流照常产出，之后不再产新行，计 `tcp.h2.parse_errors` | 部分行缺失 |
 | 帧长超过 `SETTINGS_MAX_FRAME_SIZE` | 整条连接降级 | 部分行缺失 |
-| 单方向正文超过 8 MiB | 丢弃该方向正文，`*_body_length` 仍为真实长度、`*_body_skipped=true` | 字段缺失，行保留 |
-| 单连接并发未完成流超过 256 | 新流被拒绝，标 `rst_error_code=REFUSED_STREAM` 且不产出 | 少数行缺失 |
+| 单方向正文超过 8 MiB | 截断并保留前 8 MiB 前缀，`*_body_length` 仍为真实长度、`*_body_truncated=true` | 正文不完整，行保留 |
+| 单连接并发未完成流超过 256 | 新流被拒绝，标 `rst_error_code=REFUSED_STREAM` 且不产出，计 `tcp.h2.refused_streams` | 少数行缺失 |
 | 单流空闲超过 `IdleTimeout` | 提前收口并产出，计 `tcp.h2.streams_flushed{reason="idle"}` | 否 |
 | TCP 流结束 | 冲刷全部未收口流，计 `reason="eof"` | 否 |
 | 解析降级 | 先冲刷已解析出请求头的未收口流，再结束解析，计 `reason="degraded"` | 部分行缺失 |

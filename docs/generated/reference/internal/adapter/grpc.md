@@ -23,7 +23,7 @@ func ExtractConfig(v *viper.Viper, validate *validator.Validate) (*grpc.ServerCo
 ExtractConfig 提取 Reporter 服务端配置（\`grpc.server.reporter\`）， 其中 Feedback.LeaseDuration 即 Feedback 状态写入 etcd 的租约时长。
 
 <a name="Deps"></a>
-## type [Deps](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/grpc/service.go#L85-L102>)
+## type [Deps](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/grpc/service.go#L86-L103>)
 
 Deps 是上报 gRPC 服务的显式依赖集合。
 
@@ -51,7 +51,7 @@ type Deps struct {
 ```
 
 <a name="ReporterService"></a>
-## type [ReporterService](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/grpc/service.go#L59-L79>)
+## type [ReporterService](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/grpc/service.go#L60-L80>)
 
 ReporterService 实现了 reporter\_v1.ReporterServiceServer 接口 该服务提供两个主要功能：
 
@@ -75,7 +75,7 @@ type ReporterService struct {
 ```
 
 <a name="NewReportService"></a>
-### func [NewReportService](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/grpc/service.go#L105>)
+### func [NewReportService](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/grpc/service.go#L106>)
 
 ```go
 func NewReportService(deps Deps) (*ReporterService, error)
@@ -84,7 +84,7 @@ func NewReportService(deps Deps) (*ReporterService, error)
 NewReportService 由显式依赖装配并注册上报服务。
 
 <a name="ReporterService.Feedback"></a>
-### func \(\*ReporterService\) [Feedback](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/grpc/service.go#L597>)
+### func \(\*ReporterService\) [Feedback](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/grpc/service.go#L603>)
 
 ```go
 func (srv *ReporterService) Feedback(stream g.ClientStreamingServer[reporter_v1.FeedbackRequest, emptypb.Empty]) (err error)
@@ -114,7 +114,7 @@ Feedback 实现 gRPC 客户端流式接口，用于接收客户端的反馈信�
 6. 客户端发送完成后，返回空的响应
 
 <a name="ReporterService.Run"></a>
-### func \(\*ReporterService\) [Run](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/grpc/service.go#L731>)
+### func \(\*ReporterService\) [Run](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/grpc/service.go#L744>)
 
 ```go
 func (srv *ReporterService) Run(ctx context.Context) (err error)
@@ -123,7 +123,7 @@ func (srv *ReporterService) Run(ctx context.Context) (err error)
 Run 启动 gRPC 服务，等待上下文取消后优雅关闭或启动失败退出。
 
 <a name="ReporterService.Watch"></a>
-### func \(\*ReporterService\) [Watch](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/grpc/service.go#L329>)
+### func \(\*ReporterService\) [Watch](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/grpc/service.go#L335>)
 
 ```go
 func (srv *ReporterService) Watch(req *reporter_v1.WatchRequest, stream g.ServerStreamingServer[reporter_v1.WatchResponse]) (err error)

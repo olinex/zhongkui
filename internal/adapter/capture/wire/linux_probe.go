@@ -1,6 +1,6 @@
 //go:build linux
 
-package bench
+package wire
 
 import (
 	"net"
@@ -101,4 +101,37 @@ func FindXdpCapableNics(n int) []string {
 		}
 	}
 	return capable
+}
+
+// ProbeBackends 探测各抓包后端在该网卡上的可用性，供采集启动期诊断与 cmd/nic_probe 使用。
+// xdp 以「能否创建 AF_XDP socket 并 bind 到 0 号队列」判定；afpacket 与 libpcap 只要求网卡存在，
+// 二者对权限（CAP_NET_RAW）与驱动的要求在创建期由内核报错。
+func ProbeBackends(device string) []BackendProbe {
+	if device == "any" {
+		return []BackendProbe{
+			{Backend: BackendLibpcap, Available: true},
+			{Backend: BackendAfpacket, Available: true},
+			{Backend: BackendXDP, Detail: "xdp does not support device any"},
+		}
+	}
+	if _, err := net.InterfaceByName(device); err != nil {
+		return []BackendProbe{
+			{Backend: BackendLibpcap, Detail: "device not found"},
+			{Backend: BackendAfpacket, Detail: "device not found"},
+			{Backend: BackendXDP, Detail: "device not found"},
+		}
+	}
+
+	xdpProbe := BackendProbe{Backend: BackendXDP, Available: true}
+	if !ProbeAFXdpSupport(device) {
+		xdpProbe = BackendProbe{
+			Backend: BackendXDP,
+			Detail:  "AF_XDP bind failed (kernel support, driver or CAP_NET_RAW)",
+		}
+	}
+	return []BackendProbe{
+		{Backend: BackendLibpcap, Available: true},
+		{Backend: BackendAfpacket, Available: true},
+		xdpProbe,
+	}
 }

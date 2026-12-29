@@ -27,6 +27,9 @@ func (f *fakeWire) LinkType() layers.LinkType { return f.linkType }
 // SnapLen 返回配置的快照长度。
 func (f *fakeWire) SnapLen() uint32 { return f.snapLen }
 
+// TimestampSource 返回 kernel：测试不区分时间戳来源，取内核语义以贴近 libpcap。
+func (f *fakeWire) TimestampSource() TimestampSource { return TimestampSourceKernel }
+
 // SetBPFFilter 记录过滤表达式。
 func (f *fakeWire) SetBPFFilter(expr string) error {
 	f.filter = expr

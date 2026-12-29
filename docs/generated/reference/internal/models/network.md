@@ -46,10 +46,10 @@
 - [type Http2FrameStats](<#Http2FrameStats>)
 - [type Http2Request](<#Http2Request>)
 - [type Http2RequestBody](<#Http2RequestBody>)
-  - [func NewHttp2RequestBody\(ctx context.Context, client \*s3.S3Client, body \[\]byte, length int64, skipped bool, tenant string\) \(\*Http2RequestBody, error\)](<#NewHttp2RequestBody>)
+  - [func NewHttp2RequestBody\(ctx context.Context, client \*s3.S3Client, body \[\]byte, length int64, truncated bool, tenant string\) \(\*Http2RequestBody, error\)](<#NewHttp2RequestBody>)
 - [type Http2Response](<#Http2Response>)
 - [type Http2ResponseBody](<#Http2ResponseBody>)
-  - [func NewHttp2ResponseBody\(ctx context.Context, client \*s3.S3Client, body \[\]byte, length int64, skipped bool, tenant string\) \(\*Http2ResponseBody, error\)](<#NewHttp2ResponseBody>)
+  - [func NewHttp2ResponseBody\(ctx context.Context, client \*s3.S3Client, body \[\]byte, length int64, truncated bool, tenant string\) \(\*Http2ResponseBody, error\)](<#NewHttp2ResponseBody>)
 - [type Http2Stream](<#Http2Stream>)
 - [type Http2Timing](<#Http2Timing>)
   - [func NewHttp2Timing\(reqStart, reqEnd, rspStart, rspEnd time.Time, valid bool\) Http2Timing](<#NewHttp2Timing>)
@@ -245,7 +245,7 @@ func MarshalTagRules(rules map[string][]uint) (datatypes.JSON, error)
 MarshalTagRules 把「标签 → 规则 ID 集合」编码为存储用的 JSON 文本。 空集合返回 nil，避免在列里写入无意义的 "\{\}"；规则 ID 由调用方保证去重排序。 编码失败返回错误，由调用方决定中断写入还是按无归属降级。
 
 <a name="NewHttp2Headers"></a>
-## func [NewHttp2Headers](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L262>)
+## func [NewHttp2Headers](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L270>)
 
 ```go
 func NewHttp2Headers(headers map[string][]string) *serializer.Crypto
@@ -256,7 +256,7 @@ NewHttp2Headers 把头/尾字段序列化为 JSON 文本并加密存储。
 序列化形态为 map\[string\]\[\]string：同名头折叠为取值数组，调用方与前端都无需 再把数组对转换成字典；空值写库时明文为空串，由序列化器按空值处理， 避免为「无头/无尾」的绝大多数行写入无意义的加密块。
 
 <a name="NewHttp2Settings"></a>
-## func [NewHttp2Settings](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L277>)
+## func [NewHttp2Settings](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L285>)
 
 ```go
 func NewHttp2Settings(settings map[string][]uint32) string
@@ -337,7 +337,7 @@ func UnmarshalTagRules(raw datatypes.JSON) (map[string][]uint, error)
 UnmarshalTagRules 解析存储的标签归属 JSON 文本：空值返回空集合； 非法内容返回错误，由调用方决定中断请求还是按「无归属」降级展示。
 
 <a name="ApiMeta"></a>
-## type [ApiMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1431-L1440>)
+## type [ApiMeta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1434-L1443>)
 
 ApiMeta 表示 HTTP 流量的 API 归属信息，由 API 识别引擎在入库前回填。 未识别到 API 时 Api、ApiID 为空、ApiConfidence 为 0， 但 ApiBatch 仍记录本次识别所依据的 API 树批次，便于排查“为何未识别”。 API 的 HTTP 方法与流量自身的 Method 恒等（方法层为精确匹配），故不重复存储。
 
@@ -355,7 +355,7 @@ type ApiMeta struct {
 ```
 
 <a name="AppTailer"></a>
-## type [AppTailer](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L441-L462>)
+## type [AppTailer](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L443-L464>)
 
 AppTailer 表示应用层的尾部信息 包含客户端和服务器端的已消耗字节数、数据偏移量、时间戳等信息
 
@@ -864,7 +864,7 @@ type Http2Connection struct {
 ```
 
 <a name="Http2FrameStats"></a>
-## type [Http2FrameStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L161-L172>)
+## type [Http2FrameStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L166-L177>)
 
 Http2FrameStats 表示 h2 流的帧统计与连接级 SETTINGS 摘要。
 
@@ -884,7 +884,7 @@ type Http2FrameStats struct {
 ```
 
 <a name="Http2Request"></a>
-## type [Http2Request](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L101-L122>)
+## type [Http2Request](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L106-L127>)
 
 Http2Request 表示 h2 流的请求侧信息：伪头映射、URL 重建结果、有序头/尾与正文。
 
@@ -914,39 +914,38 @@ type Http2Request struct {
 ```
 
 <a name="Http2RequestBody"></a>
-## type [Http2RequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L77-L86>)
+## type [Http2RequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L78-L89>)
 
-Http2RequestBody 表示 h2 请求正文的持久化信息。 正文经 storeBody 写入 S3 内容寻址存储；超限被跳过或 S3 客户端缺失时只保留真实长度并标记 skipped。
+Http2RequestBody 表示 h2 请求正文的持久化信息。 正文经 storeBody 写入 S3 内容寻址存储；超过单流上限时保留前 N 字节并标记 truncated， S3 客户端缺失时不写入 S3、只保留真实长度并标记 skipped。
 
 ```go
 type Http2RequestBody struct {
     // ReqBody 请求正文在 S3 中的对象键（经 s3crypto 序列化器封装），空值表示内容为空或未上传
     ReqBody serializer.S3Crypto `gorm:"column:req_body;type:String CODEC(ZSTD(3));serializer:s3crypto" json:"reqBody" s3crypto:"offset=13305,length=32"`
-    // ReqBodyHash 请求正文内容的 HMAC-SHA256 摘要（hex 编码，带密钥防离线爆破）；跳过上传时为空
+    // ReqBodyHash 请求正文内容的 HMAC-SHA256 摘要（hex 编码，带密钥防离线爆破）；未上传时为空
     ReqBodyHash serializer.Hash `gorm:"column:req_body_hash;type:String CODEC(ZSTD(3));serializer:hash" json:"reqBodyHash" hash:"offset=13306,length=32"`
-    // ReqBodyLength 请求正文真实字节长度（正文被跳过时仍为真实长度）
+    // ReqBodyLength 请求正文真实字节长度（正文被截断或未上传时仍为真实长度）
     ReqBodyLength int64 `gorm:"column:req_body_length;type:Int64 CODEC(ZSTD(3))" json:"reqBodyLength"`
-    // ReqBodySkipped 请求正文是否未写入 S3（超过单流上限或 S3 客户端缺失）
+    // ReqBodyTruncated 请求正文是否因超过单流上限被截断（S3 中只保存前 N 字节前缀）
+    ReqBodyTruncated bool `gorm:"column:req_body_truncated;type:Bool" json:"reqBodyTruncated"`
+    // ReqBodySkipped 请求正文是否未写入 S3（S3 客户端缺失）
     ReqBodySkipped bool `gorm:"column:req_body_skipped;type:Bool" json:"reqBodySkipped"`
 }
 ```
 
 <a name="NewHttp2RequestBody"></a>
-### func [NewHttp2RequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L295-L302>)
+### func [NewHttp2RequestBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L302-L309>)
 
 ```go
-func NewHttp2RequestBody(ctx context.Context, client *s3.S3Client, body []byte, length int64, skipped bool, tenant string) (*Http2RequestBody, error)
+func NewHttp2RequestBody(ctx context.Context, client *s3.S3Client, body []byte, length int64, truncated bool, tenant string) (*Http2RequestBody, error)
 ```
 
 NewHttp2RequestBody 构建 h2 请求正文信息：正文经 storeBody 写入 S3 内容寻址存储， 摘要与对象键均由 req\_body\_hash / req\_body 两个字段的标签就地派生的密钥计算。
 
-length 是解析阶段统计的真实正文长度；skipped 表示正文因超过单流上限未被累积。 以下两种情况不执行上传，只如实保留长度并把 req\_body\_skipped 置真：
-
-- skipped 为真（超限，正文未累积）；
-- client 为空（单元测试等无 S3 环境），此时上传不可用且不应报错。
+length 是解析阶段统计的真实正文长度；truncated 表示正文因超过单流上限只保留了前 N 字节前缀。 此时仍上传前缀内容并保留真实长度，由 req\_body\_truncated 标记内容不完整。 client 为空（单元测试等无 S3 环境）时不执行上传，只如实保留长度并把 req\_body\_skipped 置真。
 
 <a name="Http2Response"></a>
-## type [Http2Response](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L125-L134>)
+## type [Http2Response](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L130-L139>)
 
 Http2Response 表示 h2 流的响应侧信息：状态码、有序头/尾与正文。
 
@@ -964,7 +963,7 @@ type Http2Response struct {
 ```
 
 <a name="Http2ResponseBody"></a>
-## type [Http2ResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L89-L98>)
+## type [Http2ResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L92-L103>)
 
 Http2ResponseBody 表示 h2 响应正文的持久化信息，语义与请求正文一致。
 
@@ -972,20 +971,22 @@ Http2ResponseBody 表示 h2 响应正文的持久化信息，语义与请求正�
 type Http2ResponseBody struct {
     // RspBody 响应正文在 S3 中的对象键（经 s3crypto 序列化器封装），空值表示内容为空或未上传
     RspBody serializer.S3Crypto `gorm:"column:rsp_body;type:String CODEC(ZSTD(3));serializer:s3crypto" json:"rspBody" s3crypto:"offset=13307,length=32"`
-    // RspBodyHash 响应正文内容的 HMAC-SHA256 摘要（hex 编码，带密钥防离线爆破）；跳过上传时为空
+    // RspBodyHash 响应正文内容的 HMAC-SHA256 摘要（hex 编码，带密钥防离线爆破）；未上传时为空
     RspBodyHash serializer.Hash `gorm:"column:rsp_body_hash;type:String CODEC(ZSTD(3));serializer:hash" json:"rspBodyHash" hash:"offset=13308,length=32"`
-    // RspBodyLength 响应正文真实字节长度（正文被跳过时仍为真实长度）
+    // RspBodyLength 响应正文真实字节长度（正文被截断或未上传时仍为真实长度）
     RspBodyLength int64 `gorm:"column:rsp_body_length;type:Int64 CODEC(ZSTD(3))" json:"rspBodyLength"`
-    // RspBodySkipped 响应正文是否未写入 S3（超过单流上限或 S3 客户端缺失）
+    // RspBodyTruncated 响应正文是否因超过单流上限被截断（S3 中只保存前 N 字节前缀）
+    RspBodyTruncated bool `gorm:"column:rsp_body_truncated;type:Bool" json:"rspBodyTruncated"`
+    // RspBodySkipped 响应正文是否未写入 S3（S3 客户端缺失）
     RspBodySkipped bool `gorm:"column:rsp_body_skipped;type:Bool" json:"rspBodySkipped"`
 }
 ```
 
 <a name="NewHttp2ResponseBody"></a>
-### func [NewHttp2ResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L329-L336>)
+### func [NewHttp2ResponseBody](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L339-L346>)
 
 ```go
-func NewHttp2ResponseBody(ctx context.Context, client *s3.S3Client, body []byte, length int64, skipped bool, tenant string) (*Http2ResponseBody, error)
+func NewHttp2ResponseBody(ctx context.Context, client *s3.S3Client, body []byte, length int64, truncated bool, tenant string) (*Http2ResponseBody, error)
 ```
 
 NewHttp2ResponseBody 构建 h2 响应正文信息，语义与 NewHttp2RequestBody 完全对称。 摘要与对象键由响应侧字段（rsp\_body\_hash / rsp\_body）的标签就地派生， 与请求侧密钥不同源自不同的 offset，两侧正文不会共享同一把子密钥。
@@ -1021,7 +1022,7 @@ type Http2Stream struct {
 ```
 
 <a name="Http2Timing"></a>
-## type [Http2Timing](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L139-L158>)
+## type [Http2Timing](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L144-L163>)
 
 Http2Timing 表示 h2 流的时序与延迟信息。 四个时间戳取该方向首帧首字节与末帧末字节所在 TCP 包的捕获时间， 耗时字段由它们推导，口径与 h1 的 HttpTiming 完全一致。
 
@@ -1049,7 +1050,7 @@ type Http2Timing struct {
 ```
 
 <a name="NewHttp2Timing"></a>
-### func [NewHttp2Timing](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L230>)
+### func [NewHttp2Timing](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L238>)
 
 ```go
 func NewHttp2Timing(reqStart, reqEnd, rspStart, rspEnd time.Time, valid bool) Http2Timing
@@ -1058,7 +1059,7 @@ func NewHttp2Timing(reqStart, reqEnd, rspStart, rspEnd time.Time, valid bool) Ht
 NewHttp2Timing 依据 h2 流的四个帧级时间戳推导请求/响应耗时、TTFB 与事务总耗时。 口径与 NewHttpTiming 一致：valid 为 false 时四个耗时字段留 0 并由 TimingValid 标记为不可用； 时间戳为零值或差值为负时对应耗时记 0，负值不落库。
 
 <a name="Http2Transport"></a>
-## type [Http2Transport](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L191-L220>)
+## type [Http2Transport](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L197-L228>)
 
 Http2Transport 表示明文 HTTP/2（h2c）一条流的完整落库模型，对应 http2\_transports 表。
 
@@ -1077,6 +1078,7 @@ Http2Transport 表示明文 HTTP/2（h2c）一条流的完整落库模型，对�
 - ApiMeta: API 归属（由 API 识别阶段回填）
 - IdentityMeta: 客户端 / 用户标识（由身份识别阶段回填）
 - TcpFingerprint: TCP 被动指纹
+- HttpFingerprint: Http 指纹与设备类别猜测
 - TagsMeta: 风险标签（由标签识别阶段回填）
 
 ```go
@@ -1107,13 +1109,15 @@ type Http2Transport struct {
     IdentityMeta
     // TcpFingerprint TCP 被动指纹信息
     TcpFingerprint
+    // HttpFingerprint Http 指纹与设备类别猜测
+    HttpFingerprint
     // TagsMeta 风险标签元数据
     TagsMeta
 }
 ```
 
 <a name="Http2Transport.TableName"></a>
-### func \(\*Http2Transport\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L223>)
+### func \(\*Http2Transport\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http2.go#L231>)
 
 ```go
 func (m *Http2Transport) TableName() string
@@ -1166,7 +1170,7 @@ type HttpExtraHeaders struct {
 ```
 
 <a name="HttpFingerprint"></a>
-## type [HttpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1412-L1425>)
+## type [HttpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1415-L1428>)
 
 HttpFingerprint 表示 HttpTransport 上的 Http 指纹与设备类别猜测。
 
@@ -1182,8 +1186,8 @@ type HttpFingerprint struct {
     ServerQuality float64 `gorm:"column:fp_http_server_quality;type:Float64 CODEC(ZSTD(3))" json:"fpHttpServerQuality"`
     // Language HTTP 语言
     Language string `gorm:"column:fp_http_language;type:String CODEC(ZSTD(3))" json:"fpHttpLanguage"`
-    // DeviceGuess 设备类别猜测
-    DeviceGuess string `gorm:"column:fp_device_guess;type:String CODEC(ZSTD(3))" json:"fpDeviceGuess"`
+    // DeviceGuess 设备类别猜测，取值来自枚举类 deviceCategory
+    DeviceGuess models.DeviceCategory `gorm:"column:fp_device_guess;type:String CODEC(ZSTD(3))" json:"fpDeviceGuess"`
 }
 ```
 
@@ -1776,7 +1780,7 @@ func NewHttpTiming(clientStart, clientEnd, serverStart, serverEnd time.Time, val
 NewHttpTiming 依据客户端/服务端方向的起止时间戳推导请求/响应耗时、TTFB 与事务总耗时。 valid 为 false（任一侧时间戳无法定位）时只保留请求起始时刻，四个耗时字段留 0 并由 TimingValid 标记为不可用；时间戳为零值或差值为负时对应耗时记 0。
 
 <a name="HttpTransport"></a>
-## type [HttpTransport](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1471-L1510>)
+## type [HttpTransport](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1474-L1513>)
 
 HttpTransport 表示HTTP传输层信息 完整的HTTP传输数据模型，组合了所有HTTP相关的元数据和内容信息 该结构体对应数据库中的http\_transport表，用于存储完整的HTTP会话数据
 
@@ -1852,7 +1856,7 @@ type HttpTransport struct {
 ```
 
 <a name="HttpTransport.TableName"></a>
-### func \(\*HttpTransport\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1513>)
+### func \(\*HttpTransport\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1516>)
 
 ```go
 func (m *HttpTransport) TableName() string
@@ -3415,7 +3419,7 @@ func (p *PacketIPv4TCP) CaptureTimestamp() time.Time
 CaptureTimestamp 返回数据包的捕获时间戳 时间戳用于记录数据包的捕获时间，用于后续的分析和处理
 
 <a name="PacketIPv4TCP.FrameInfo"></a>
-### func \(\*PacketIPv4TCP\) [FrameInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L330>)
+### func \(\*PacketIPv4TCP\) [FrameInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L331>)
 
 ```go
 func (p *PacketIPv4TCP) FrameInfo() *FrameInfo
@@ -3424,7 +3428,7 @@ func (p *PacketIPv4TCP) FrameInfo() *FrameInfo
 FrameInfo 返回帧信息 提供对数据包时间戳和协议层堆栈信息的访问接口 返回值: 包含时间戳和层堆栈的FrameInfo结构
 
 <a name="PacketIPv4TCP.GetPayload"></a>
-### func \(\*PacketIPv4TCP\) [GetPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L347>)
+### func \(\*PacketIPv4TCP\) [GetPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L348>)
 
 ```go
 func (p *PacketIPv4TCP) GetPayload() []byte
@@ -3442,7 +3446,7 @@ func (p *PacketIPv4TCP) IngestedAt() time.Time
 IngestedAt 返回数据包的入库时间戳 入库时间标识数据包写入数据库的时间，用于分布式编排器推进消费水位
 
 <a name="PacketIPv4TCP.Meta"></a>
-### func \(\*PacketIPv4TCP\) [Meta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L323>)
+### func \(\*PacketIPv4TCP\) [Meta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L324>)
 
 ```go
 func (p *PacketIPv4TCP) Meta() *BaseMeta
@@ -3451,7 +3455,7 @@ func (p *PacketIPv4TCP) Meta() *BaseMeta
 Meta 返回基础元数据 提供对数据包基础元数据的访问接口 返回值: 指向BaseMeta结构的指针
 
 <a name="PacketIPv4TCP.NetworkFrame"></a>
-### func \(\*PacketIPv4TCP\) [NetworkFrame](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L341>)
+### func \(\*PacketIPv4TCP\) [NetworkFrame](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L342>)
 
 ```go
 func (p *PacketIPv4TCP) NetworkFrame() NetworkFrame
@@ -3460,7 +3464,7 @@ func (p *PacketIPv4TCP) NetworkFrame() NetworkFrame
 NetworkFrame 返回数据包的网络层帧信息 将数据包的网络层堆栈展平为NetworkStack记录列表，用于记录数据包的捕获上下文。 每条记录的 Seq、TraceID、Direction 与载荷字节偏移（PayloadStart/EndOffset） 由TCP流侧在数据包进入缓冲区时补充设置。
 
 <a name="PacketIPv4TCP.StreamID"></a>
-### func \(\*PacketIPv4TCP\) [StreamID](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L314>)
+### func \(\*PacketIPv4TCP\) [StreamID](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L315>)
 
 ```go
 func (p *PacketIPv4TCP) StreamID() string
@@ -3478,13 +3482,13 @@ func (m *PacketIPv4TCP) TableName() string
 TableName 返回 PacketIPv4TCP 对应的数据库表名。
 
 <a name="PacketIPv4TCP.TcpFingerprint"></a>
-### func \(\*PacketIPv4TCP\) [TcpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L303>)
+### func \(\*PacketIPv4TCP\) [TcpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L304>)
 
 ```go
 func (p *PacketIPv4TCP) TcpFingerprint() *PacketTCPFingerprint
 ```
 
-TcpFingerprint 返回数据包携带的被动 TCP 指纹。 指纹由 pcap 导入阶段对 SYN / SYN\-ACK 握手包识别并落库， 组包阶段通过该方法透传给流重组器；无指纹时返回 nil。
+TcpFingerprint 返回数据包携带的被动 TCP 指纹。 指纹由 pcap 导入阶段对 SYN / SYN\-ACK 握手包识别并落库， 组包阶段通过该方法透传给流重组器：握手包即使指纹库未命中（OS 与 Sig 均为空） 也返回非 nil 结构，供上层区分「已拿到握手样本但未命中」与「没有握手样本」；非握手包返回 nil。
 
 <a name="PacketIPv4UDP"></a>
 ## type [PacketIPv4UDP](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/udp.go#L59-L66>)
@@ -3557,7 +3561,7 @@ func (m *PacketIPv6) TableName() string
 TableName 返回 PacketIPv6 对应的数据库表名。
 
 <a name="PacketIPv6TCP"></a>
-## type [PacketIPv6TCP](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L357-L366>)
+## type [PacketIPv6TCP](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L358-L367>)
 
 PacketIPv6TCP 表示IPv6 TCP数据包 组合了PacketIPv6和TCPHeaders，表示完整的IPv6 TCP数据包信息 包含以太网层、IPv6层和TCP层的所有头部信息
 
@@ -3575,7 +3579,7 @@ type PacketIPv6TCP struct {
 ```
 
 <a name="PacketIPv6TCP.CaptureTimestamp"></a>
-### func \(\*PacketIPv6TCP\) [CaptureTimestamp](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L375>)
+### func \(\*PacketIPv6TCP\) [CaptureTimestamp](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L376>)
 
 ```go
 func (p *PacketIPv6TCP) CaptureTimestamp() time.Time
@@ -3584,7 +3588,7 @@ func (p *PacketIPv6TCP) CaptureTimestamp() time.Time
 CaptureTimestamp 返回数据包的捕获时间戳 时间戳用于记录数据包的捕获时间，用于后续的分析和处理
 
 <a name="PacketIPv6TCP.FrameInfo"></a>
-### func \(\*PacketIPv6TCP\) [FrameInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L415>)
+### func \(\*PacketIPv6TCP\) [FrameInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L417>)
 
 ```go
 func (p *PacketIPv6TCP) FrameInfo() *FrameInfo
@@ -3593,7 +3597,7 @@ func (p *PacketIPv6TCP) FrameInfo() *FrameInfo
 FrameInfo 返回帧信息 提供对数据包时间戳和协议层堆栈信息的访问接口 返回值: 包含时间戳和层堆栈的FrameInfo结构
 
 <a name="PacketIPv6TCP.GetPayload"></a>
-### func \(\*PacketIPv6TCP\) [GetPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L432>)
+### func \(\*PacketIPv6TCP\) [GetPayload](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L434>)
 
 ```go
 func (p *PacketIPv6TCP) GetPayload() []byte
@@ -3602,7 +3606,7 @@ func (p *PacketIPv6TCP) GetPayload() []byte
 GetPayload 返回TCP数据包的载荷数据 从加密存储的 Payload 字段中获取解密后的原始载荷字节
 
 <a name="PacketIPv6TCP.IngestedAt"></a>
-### func \(\*PacketIPv6TCP\) [IngestedAt](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L381>)
+### func \(\*PacketIPv6TCP\) [IngestedAt](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L382>)
 
 ```go
 func (p *PacketIPv6TCP) IngestedAt() time.Time
@@ -3611,7 +3615,7 @@ func (p *PacketIPv6TCP) IngestedAt() time.Time
 IngestedAt 返回数据包的入库时间戳 入库时间标识数据包写入数据库的时间，用于分布式编排器推进消费水位
 
 <a name="PacketIPv6TCP.Meta"></a>
-### func \(\*PacketIPv6TCP\) [Meta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L408>)
+### func \(\*PacketIPv6TCP\) [Meta](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L410>)
 
 ```go
 func (p *PacketIPv6TCP) Meta() *BaseMeta
@@ -3620,7 +3624,7 @@ func (p *PacketIPv6TCP) Meta() *BaseMeta
 Meta 返回基础元数据 提供对数据包基础元数据的访问接口 返回值: 指向BaseMeta结构的指针
 
 <a name="PacketIPv6TCP.NetworkFrame"></a>
-### func \(\*PacketIPv6TCP\) [NetworkFrame](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L426>)
+### func \(\*PacketIPv6TCP\) [NetworkFrame](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L428>)
 
 ```go
 func (p *PacketIPv6TCP) NetworkFrame() NetworkFrame
@@ -3629,7 +3633,7 @@ func (p *PacketIPv6TCP) NetworkFrame() NetworkFrame
 NetworkFrame 返回数据包的网络层帧信息 将数据包的网络层堆栈展平为NetworkStack记录列表，用于记录数据包的捕获上下文。 每条记录的 Seq、TraceID、Direction 与载荷字节偏移（PayloadStart/EndOffset） 由TCP流侧在数据包进入缓冲区时补充设置。
 
 <a name="PacketIPv6TCP.StreamID"></a>
-### func \(\*PacketIPv6TCP\) [StreamID](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L399>)
+### func \(\*PacketIPv6TCP\) [StreamID](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L401>)
 
 ```go
 func (p *PacketIPv6TCP) StreamID() string
@@ -3638,7 +3642,7 @@ func (p *PacketIPv6TCP) StreamID() string
 StreamID 返回TCP流ID 通过计算源IPv6地址、目的IPv6地址、源端口、目的端口的哈希值生成唯一的流标识符 流ID用于识别属于同一TCP连接的所有数据包，支持IPv6地址 返回值: 16字符的十六进制64\-bit哈希字符串
 
 <a name="PacketIPv6TCP.TableName"></a>
-### func \(\*PacketIPv6TCP\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L369>)
+### func \(\*PacketIPv6TCP\) [TableName](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L370>)
 
 ```go
 func (m *PacketIPv6TCP) TableName() string
@@ -3647,13 +3651,13 @@ func (m *PacketIPv6TCP) TableName() string
 TableName 返回 PacketIPv6TCP 对应的数据库表名。
 
 <a name="PacketIPv6TCP.TcpFingerprint"></a>
-### func \(\*PacketIPv6TCP\) [TcpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L388>)
+### func \(\*PacketIPv6TCP\) [TcpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/tcp.go#L390>)
 
 ```go
 func (p *PacketIPv6TCP) TcpFingerprint() *PacketTCPFingerprint
 ```
 
-TcpFingerprint 返回数据包携带的被动 TCP 指纹。 指纹由 pcap 导入阶段对 SYN / SYN\-ACK 握手包识别并落库， 组包阶段通过该方法透传给流重组器；无指纹时返回 nil。
+TcpFingerprint 返回数据包携带的被动 TCP 指纹。 指纹由 pcap 导入阶段对 SYN / SYN\-ACK 握手包识别并落库， 组包阶段通过该方法透传给流重组器：握手包即使指纹库未命中（OS 与 Sig 均为空） 也返回非 nil 结构，供上层区分「已拿到握手样本但未命中」与「没有握手样本」；非握手包返回 nil。
 
 <a name="PacketIPv6UDP"></a>
 ## type [PacketIPv6UDP](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/udp.go#L91-L98>)
@@ -4111,7 +4115,7 @@ type TagsMeta struct {
 ```
 
 <a name="TcpFingerprint"></a>
-## type [TcpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1394-L1409>)
+## type [TcpFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/models/network/http.go#L1394-L1412>)
 
 TcpFingerprint 表示 HttpTransport 上的 TCP 指纹（客户端/服务端）， 来源于 pcap 导入阶段写入 tcp 包表的指纹，经组包器 StreamMeta 透传填充。
 
@@ -4131,6 +4135,9 @@ type TcpFingerprint struct {
     ServerSig string `gorm:"column:fp_tcp_server_sig;type:String CODEC(ZSTD(3))" json:"fpTcpServerSig"`
     // MTU MTU 值
     MTU uint16 `gorm:"column:fp_tcp_mtu;type:UInt16 CODEC(ZSTD(3))" json:"fpTcpMtu"`
+    // HandshakeCaptured 是否捕获到握手包样本（至少一端有 SYN / SYN-ACK）；
+    // false 表示整条流没有握手样本，指纹字段为空不能归因于指纹库未命中
+    HandshakeCaptured bool `gorm:"column:fp_tcp_handshake_captured;type:Bool CODEC(ZSTD(3))" json:"fpTcpHandshakeCaptured"`
 }
 ```
 

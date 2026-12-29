@@ -76,6 +76,13 @@ const (
 	ebpfA = asm.R0 // cBPF 累加器
 	ebpfX = asm.R8 // cBPF 索引寄存器
 	ebpfL = asm.R9 // 预计算的包长度，供 BPF_LEN 使用
+
+	// xdpQueueIndexStackOffset 是 rx_queue_index 在 eBPF 栈上的暂存位置。
+	// cBPF 的 16 个暂存槽位映射到 r10-4 .. r10-64，因此从这里向下取槽位才不会与过滤器冲突。
+	xdpQueueIndexStackOffset int16 = -68
+	// xdpMDQueueIndexOffset 是 struct xdp_md 中 rx_queue_index 的偏移（data / data_end /
+	// data_meta / ingress_ifindex 各占 4 字节）。
+	xdpMDQueueIndexOffset int16 = 16
 )
 
 func cbpfClass(code uint16) uint16 { return code & 0x07 }
@@ -439,16 +446,12 @@ func (c *cbpfToEbpf) labelFor(cbpfIndex int) string {
 	return c.labels[cbpfIndex]
 }
 
-// CompileBPFProgramJIT 使用纯 Go eBPF 汇编器将过滤表达式编译为 *ebpf.CollectionSpec
-// 完全不需要 clang 外部调用，支持热编译热加载
+// CompileBPFProgramJIT 使用纯 Go eBPF 汇编器把过滤表达式编译为 *ebpf.CollectionSpec。
+// 表达式先由 libpcap 的 dead handle 编译成 cBPF（不打开网卡、不需要抓包权限），
+// 再逐类翻译为 eBPF，全程不需要 clang 外部调用，支持热编译热加载。
+// 链路类型固定为以太网：XDP 收到的是带以太头的帧，按 `any`（Linux cooked）编译会整体错位。
 func CompileBPFProgramJIT(filterExpr string) (*ebpf.CollectionSpec, error) {
-	pcapHandle, err := pcap.OpenLive("any", 65536, true, pcap.BlockForever)
-	if err != nil {
-		return nil, errors.WithStack(err)
-	}
-	defer pcapHandle.Close()
-
-	cbpfProg, err := pcapHandle.CompileBPFFilter(filterExpr)
+	cbpfProg, err := compileEthernetFilter(filterExpr)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -476,6 +479,10 @@ func BuildXdpCollectionSpec(cbpfInsns []pcap.BPFInstruction) (*ebpf.CollectionSp
 	}
 
 	prog := asm.Instructions{
+		// 先把入口队列号存到栈上：cBPF 翻译会占用 r0..r5 与 r10 的低位槽位。
+		asm.LoadMem(asm.R0, asm.R1, xdpMDQueueIndexOffset, asm.Word),
+		asm.StoreMem(asm.R10, xdpQueueIndexStackOffset, asm.R0, asm.Word),
+
 		// 从 xdp_md 上下文读取 data 与 data_end
 		asm.LoadMem(asm.R2, asm.R1, 0, asm.Word), // r2 = ctx->data
 		asm.LoadMem(asm.R3, asm.R1, 4, asm.Word), // r3 = ctx->data_end
@@ -499,9 +506,9 @@ func BuildXdpCollectionSpec(cbpfInsns []pcap.BPFInstruction) (*ebpf.CollectionSp
 	prog = append(prog,
 		asm.JEq.Imm(asm.R0, 0, "pass").WithSymbol("filter_done"),
 
-		// 经 xsk_map 重定向到 AF_XDP
+		// 经 xsk_map 重定向到入口队列对应的 AF_XDP socket
 		asm.LoadMapPtr(asm.R1, 0).WithReference("xsk_map"),
-		asm.Mov.Imm(asm.R2, 0),
+		asm.LoadMem(asm.R2, asm.R10, xdpQueueIndexStackOffset, asm.Word),
 		asm.Mov.Imm(asm.R3, 0),
 		asm.FnRedirectMap.Call(),
 		asm.Return(),

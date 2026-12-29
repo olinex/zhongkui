@@ -3,6 +3,7 @@ package reporter
 
 import (
 	"context"
+	stderrors "errors"
 	"io"
 	"time"
 
@@ -248,6 +249,11 @@ func validateSessionID(sessionID string) error {
 		return status.Error(codes.InvalidArgument, "session_id must be a valid uuid")
 	}
 	return nil
+}
+
+// isDuplicateTaskErr 判定入队错误是否表示任务已存在：TaskID 冲突或 Unique 窗口内重复。
+func isDuplicateTaskErr(err error) bool {
+	return stderrors.Is(err, asynq.ErrDuplicateTask) || stderrors.Is(err, asynq.ErrTaskIDConflict)
 }
 
 // validAESKey 校验 AES-GCM 密钥长度：仅 16/24/32 字节（AES-128/192/256）可用于加密器，
@@ -721,6 +727,13 @@ func (srv *ReporterService) Feedback(stream g.ClientStreamingServer[reporter_v1.
 		// Timeout 约束单次执行时长，避免异常任务长期占用 worker 槽位。
 		_, err = srv.pClient.EnqueueContext(ctx, task, asynq.Retention(time.Hour), asynq.Timeout(srv.feedbackTaskTimeout))
 		if err != nil {
+			// Feedback 是至少一次语义：同一对象键重复上报时任务已存在，按已处理返回，
+			// 不能把它判为流错误，否则客户端会重建 Feedback 流并继续重发。
+			if isDuplicateTaskErr(err) {
+				totel.RecordDuplicateTask(ctx)
+				srv.logger.Ctx(ctx).Debugf("skip duplicate pcap import task: %v", err)
+				continue
+			}
 			return errors.WithStack(err)
 		}
 		totel.RecordFeedbackTaskEnqueued(ctx)

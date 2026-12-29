@@ -74,6 +74,8 @@ model:
       # 时间范围筛选标签（通用字段，非具体模型字段）
       timestampRange: 采集时间范围
       createdAtRange: 入库时间范围
+      # TCP 握手样本标记（详情页合成行标签）
+      fpTcpHandshakeCaptured: TCP 握手样本
     content:
       condition: 条件
       doubleCheck: 请输入 `{random}` 以二次确认
@@ -85,6 +87,9 @@ model:
       no: 否
       "true": 是
       "false": 否
+      # TCP 指纹可得性标注：无握手样本与指纹库未命中是两种不同情况
+      noHandshakeSample: 无握手样本
+      fingerprintMiss: 指纹库未命中
       linkType:
         "null": 空链路
         ethernet: 以太网
@@ -1118,6 +1123,7 @@ model:
       fpTcpServerOsQuality: 服务端 OS 指纹置信度
       fpTcpServerSig: 服务端指纹签名
       fpTcpMtu: TCP MTU
+      fpTcpHandshakeCaptured: TCP 握手样本
       fpHttpBrowserQuality: 浏览器指纹置信度
       fpHttpServerQuality: 服务端指纹置信度
       fpHttpLanguage: 语言偏好
@@ -1332,6 +1338,7 @@ model:
       reqBody: 请求体
       reqBodyHash: 请求体哈希
       reqBodyLength: 请求体长度
+      reqBodyTruncated: 请求体是否截断
       reqBodySkipped: 请求体是否跳过
       # 响应
       rspStatusCode: 响应状态码
@@ -1340,6 +1347,7 @@ model:
       rspBody: 响应体
       rspBodyHash: 响应体哈希
       rspBodyLength: 响应体长度
+      rspBodyTruncated: 响应体是否截断
       rspBodySkipped: 响应体是否跳过
       # 时序
       reqStart: 请求开始时间
@@ -1370,6 +1378,14 @@ model:
       fpTcpServerOsQuality: 服务端 OS 指纹置信度
       fpTcpServerSig: 服务端指纹签名
       fpTcpMtu: TCP MTU
+      fpTcpHandshakeCaptured: TCP 握手样本
+      # HTTP 指纹
+      fpHttpBrowser: 浏览器指纹
+      fpHttpBrowserQuality: 浏览器指纹置信度
+      fpHttpServer: 服务端指纹
+      fpHttpServerQuality: 服务端指纹置信度
+      fpHttpLanguage: 语言偏好
+      fpDeviceGuess: 设备类型
       tags: 标签
   networkStack:
     name: 网络堆栈

@@ -42,7 +42,7 @@ func TransFromPacketToModel(ctx context.Context, i any) (any, error) {
 // 仅 SYN / SYN-ACK 握手包包含足够的 TCP 选项与 IP 头特征用于识别，
 // 识别结果记录到 PacketTCPFingerprint（写入 packet_ipv4_tcps / packet_ipv6_tcps 表），
 // 供后续组包阶段透传至 HttpTransport 的 TcpFingerprint。
-// 识别失败或 FFI 不可用时仅记录统计指标，不中断导入流水线。
+// 识别失败或未匹配到签名时仅记录统计指标，不中断导入流水线。
 func enrichTCPFingerprint(ctx context.Context, packet gopacket.Packet, model any) {
 	if model == nil {
 		return
@@ -75,14 +75,17 @@ func enrichTCPFingerprint(ctx context.Context, packet gopacket.Packet, model any
 		return
 	}
 	if err != nil {
-		// FFI 不可用（未启用 huginn build tag）或解析失败：仅记录指标
+		// 解析失败（握手特征不足或头字节非法）：仅记录指标
 		if stats := GetPcapStats(ctx); stats != nil {
 			stats.RecordTCPFingerprintError()
 		}
 		return
 	}
 	if fp == nil {
-		// 未匹配到已知签名（非标准握手包等），无指纹可回填
+		// 已拿到握手样本但未匹配到已知签名：单独计数，与「没有握手样本」区分
+		if stats := GetPcapStats(ctx); stats != nil {
+			stats.RecordTCPFingerprintMiss()
+		}
 		return
 	}
 	if stats := GetPcapStats(ctx); stats != nil {

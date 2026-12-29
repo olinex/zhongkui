@@ -89,9 +89,9 @@ const showActions = computed(() => {
   });
 });
 
-// plainHeader 构造 plain 字段的表头（key/title/type），供 AdaptiveCell 按列表页方式渲染
+// plainHeader 构造 plain 字段的表头（key/title/type/enumType），供 AdaptiveCell 按列表页方式渲染
 const plainHeader = (field: DetailField): TableHeader => {
-  return { key: field.key, title: field.label, type: field.type };
+  return { key: field.key, title: field.label, type: field.type, enumType: field.enumType };
 };
 
 // plainItem 构造 plain 字段的单字段行数据（{ [key]: value }），供 AdaptiveCell 取值

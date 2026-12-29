@@ -587,7 +587,7 @@ func BuildPlan(opts Options) (*Plan, error)
 BuildPlan 依据选项确定性地规划全部演示数据，并在返回前完成合法性校验。
 
 <a name="Plan.Validate"></a>
-### func \(\*Plan\) [Validate](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L2526>)
+### func \(\*Plan\) [Validate](<https://gitee.com/olinex/zhongkui/blob/master/internal/tooling/demo/plan.go#L2538>)
 
 ```go
 func (p *Plan) Validate() error

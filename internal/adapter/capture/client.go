@@ -7,12 +7,16 @@
 // ## 两条抓包路径
 //
 // 采集只依赖一个抽象：wire.Wire 接口（见 wire/base.go），它约定 Name / LinkType / SetBPFFilter /
-// ZeroCopyReadPacketData / Close 五个方法。所有平台实现都由 wire.NewWire 选择：
+// ZeroCopyReadPacketData / Close 五个方法。所有平台实现都由 wire.NewWire 选择，后端由
+// capture.wire.backend 决定（默认 auto）：
 //
 //   - Linux：优先使用 XDP（`AF_XDP`）。newPlatformWire 按 Native → Generic 的顺序降级，
-//     以求零拷贝的高吞吐；两者都不可用时回退到 afpacket。
+//     以求零拷贝的高吞吐；两者都不可用时回退到 afpacket，再由 NewWire 兜底 libpcap。
 //   - macOS（Darwin）：使用 libpcap。
 //   - 其他平台：无原生实现，统一回退到 libpcap。
+//
+// 显式指定 backend（platform / xdp / afpacket / libpcap）时只用该后端，创建失败直接报错、
+// 不再回退，避免要求零拷贝的部署悄悄退化为拷贝路径；创建前会打印该网卡的后端可用矩阵。
 //
 // 之所以分层，是因为 XDP 能绕过内核网络栈，在高流量下显著降低丢包与 CPU 开销，
 // 但它强依赖特定内核与网卡；libpcap 兼容性最好但吞吐有限。抽象接口让上层抓包逻辑与平台无关，
@@ -68,6 +72,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -78,6 +83,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/adapter/capture/totel"
 	"zhongkuisec.com/zhongkui/internal/adapter/capture/wire"
 	"zhongkuisec.com/zhongkui/internal/pkg/auth"
+	"zhongkuisec.com/zhongkui/internal/pkg/crypto/combine"
 	"zhongkuisec.com/zhongkui/internal/pkg/errgroupx"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
@@ -124,11 +130,14 @@ type CaptureClient struct {
 	// 支持多区域、多桶配置，确保数据持久性和可用性
 	s3 *s3.S3Client
 
-	// pendingFiles 待清理的临时 zkcn 文件集合，用于在 Shutdown 时统一清理
+	// pendingFiles 待清理的临时 zkcn 文件集合，用于在 Shutdown 时统一上报未上传分片
 	// key 为文件的绝对路径，value 为空结构体
 	// 包含正在导入（dump）和等待上传（upload queue）的临时文件
 	// 使用 sync.Map 保证并发安全，无需额外加锁
 	pendingFiles sync.Map
+
+	// outbox 进程内待上传队列，承接重试耗尽的分片并按退避重投
+	outbox *outbox
 
 	// stats 抓包统计收集器，用于在开启 --stats-print 时累计全局抓包指标
 	// 当 stats 为 nil 时，不进行统计收集和打印
@@ -176,13 +185,15 @@ type MessageSigner interface {
 //	client := capture.NewCaptureClient(logger, grpcClient, s3Client, cfg)
 func NewCaptureClient(logger *logging.Logger, client reporter_v1.ReporterServiceClient, signer MessageSigner, s3 *s3.S3Client, cfg *Config) *CaptureClient {
 	totel.InitMetrics()
-	return &CaptureClient{
+	cc := &CaptureClient{
 		logger: logger,
 		client: client,
 		signer: signer,
 		s3:     s3,
 		cfg:    cfg,
 	}
+	cc.outbox = newOutbox(&cfg.Upload, s3, logger, cc.untrackFile)
+	return cc
 }
 
 // EnableStats 开启抓包统计收集与定时打印功能
@@ -256,7 +267,12 @@ func (cc *CaptureClient) runWithRetry(ctx context.Context, maxRetries uint, fn f
 			}
 			// 调用用户提供的函数
 			// 如果函数返回错误，backoff.Retry会根据配置决定是否重试
-			return nil, fn(ctx)
+			err := fn(ctx)
+			if IsFatal(err) {
+				// 配置错位重连也无法自愈，重试只会拉长错误窗口，直接上抛给 Run。
+				return nil, backoff.Permanent(err)
+			}
+			return nil, err
 		},
 		// 配置重试策略参数
 		backoff.WithBackOff(expBackoff),            // 使用指数退避策略
@@ -272,6 +288,14 @@ func (cc *CaptureClient) runWithRetry(ctx context.Context, maxRetries uint, fn f
 	// 使用errors.WithStack包装错误，保留完整的调用堆栈信息
 	// 便于在错误发生时快速定位问题根源
 	return errors.WithStack(err)
+}
+
+// fatal 记录不可恢复错误的指标与日志，并返回该错误；调用方直接上抛，不进入重试。
+func (cc *CaptureClient) fatal(ctx context.Context, reason FatalReason, format string, args ...any) error {
+	err := newFatalError(reason, format, args...)
+	totel.RecordCaptureFatal(ctx, string(reason))
+	cc.logger.Ctx(ctx).Errorf("capture fatal error: %v", err)
+	return err
 }
 
 // watch 通过gRPC流监控远程配置变化，处理心跳和配置创建/修改/删除事件
@@ -302,13 +326,13 @@ func (cc *CaptureClient) runWithRetry(ctx context.Context, maxRetries uint, fn f
 //
 // 心跳机制：
 // - 服务器定期发送心跳消息，客户端记录接收时间
-// - 检查心跳间隔是否超过容忍阈值，超时则触发panic（严重错误）
+// - 检查心跳间隔是否超过容忍阈值，超时即返回不可恢复错误（不重试，进程非零码退出）
 // - 首次心跳时初始化本地心跳时间，后续心跳进行间隔检查
 //
 // 版本控制：
 // - 全局版本（GlobalVersion）：服务器维护的全局递增版本号
 // - 配置版本（ConfigVersion）：特定配置的版本号
-// - 本地版本必须小于等于远程版本，否则表示状态不一致（触发panic）
+// - 本地版本必须小于等于远程版本，否则返回不可恢复错误
 //
 // 事件处理：
 // 1. CREATED：新配置创建，更新本地配置和版本信息
@@ -318,8 +342,8 @@ func (cc *CaptureClient) runWithRetry(ctx context.Context, maxRetries uint, fn f
 // 错误处理：
 // - 连接失败：记录警告日志，返回包含堆栈信息的错误
 // - 流错误：记录警告日志，返回包含堆栈信息的错误
-// - 心跳超时：触发panic，表示严重状态不一致
-// - 版本冲突：触发panic，表示严重状态不一致
+// - 心跳超时：返回不可恢复错误，由编排层重启进程
+// - 版本冲突：返回不可恢复错误，由编排层重启进程
 // - 配置错误：记录错误日志，返回包含堆栈信息的错误
 //
 // 并发安全：
@@ -416,13 +440,14 @@ func (cc *CaptureClient) watch(ctx context.Context, mutex *captureMutex) (err er
 			// 检查心跳间隔是否超过容忍阈值
 			// 如果超时，表示连接可能假死或服务器异常
 			if interval > allowInterval {
-				// 触发panic，表示严重状态不一致
-				// 需要人工干预或系统重启
-				panic(errors.Newf(
+				// 链路已不可信，按致命错误退出，由编排层重启进程重建会话
+				return cc.fatal(
+					ctx,
+					FatalReasonHeartbeatTimeout,
 					"heartbeat interval %s must less than or equal to allow heartbeat interval %s",
 					interval,
 					allowInterval,
-				))
+				)
 			}
 
 			// 心跳正常，更新本地心跳时间
@@ -436,13 +461,14 @@ func (cc *CaptureClient) watch(ctx context.Context, mutex *captureMutex) (err er
 			// 检查版本一致性：本地全局版本必须小于等于远程全局版本
 			// 否则表示状态不一致（可能错过了某些更新）
 			if snapshot.globalVersion >= resp.GlobalVersion {
-				// 触发panic，表示严重状态不一致
-				// 需要人工干预或系统重启
-				panic(errors.Newf(
+				// 视为错过了配置事件，按致命错误退出，由编排层重启后全量对齐
+				return cc.fatal(
+					ctx,
+					FatalReasonGlobalVersion,
 					"local global version %d must less than remote global version %d",
 					mutex.globalVersion,
 					resp.GlobalVersion,
-				))
+				)
 			}
 
 			// 根据事件类型进行不同的处理
@@ -467,13 +493,14 @@ func (cc *CaptureClient) watch(ctx context.Context, mutex *captureMutex) (err er
 				// 配置修改事件
 				// 验证版本连续性：本地配置版本必须等于事件中的前一个配置版本
 				if snapshot.configVersion != content.Event.PrvSnapshot.ConfigVersion {
-					// 触发panic，表示版本不连续
-					// 可能错过了某些配置更新
-					panic(errors.Newf(
+					// 版本不连续说明中间事件丢失，按致命错误退出，由编排层重启后全量对齐
+					return cc.fatal(
+						ctx,
+						FatalReasonConfigVersion,
 						"config version not match, expect %d, got %d",
 						snapshot.configVersion,
 						content.Event.PrvSnapshot.ConfigVersion,
-					))
+					)
 				}
 
 				// 版本连续，更新本地配置、配置版本和全局版本
@@ -519,7 +546,17 @@ func (cc *CaptureClient) uploadPacketHandler(
 	var handlerErr error
 	defer totel.EndSpan(span, &handlerErr)
 
-	ws, err := wire.NewWire(ctx, snapshot.config, cc.logger)
+	ws, err := wire.NewWire(ctx, snapshot.config, cc.logger, wire.Options{
+		Backend:         cc.cfg.Wire.Backend,
+		IdlePollTimeout: cc.cfg.Wire.IdlePollTimeout,
+		QueueCount:      cc.cfg.Wire.QueueCount,
+		StatsInterval:   cc.cfg.Wire.StatsInterval,
+		FrameSize:       cc.cfg.Wire.FrameSize,
+		UMEMFrameCount:  cc.cfg.Wire.UMEMFrameCount,
+		RXRingSize:      cc.cfg.Wire.RXRingSize,
+		FillRingSize:    cc.cfg.Wire.FillRingSize,
+		CompRingSize:    cc.cfg.Wire.CompRingSize,
+	})
 	if err != nil {
 		handlerErr = err
 		cause(errors.WithStack(err))
@@ -532,6 +569,7 @@ func (cc *CaptureClient) uploadPacketHandler(
 	if cc.stats != nil {
 		// 清理上一个采集会话注册的附加统计行。
 		cc.stats.SetExtraLine(nil)
+		cc.stats.SetWireLine(nil)
 	}
 	if cc.cfg.Decrypt.Enabled {
 		manager, managerErr := decrypt.NewManager(decrypt.ManagerConfig{
@@ -558,18 +596,32 @@ func (cc *CaptureClient) uploadPacketHandler(
 			cc.stats.SetExtraLine(func() string { return "decrypt: " + manager.Stats().String() })
 		}
 		ws = wire.NewDecryptWire(ws, manager)
+		// 解密统计按 capture.decrypt.statsInterval 导出为指标：会话结束的一行文本只能事后看，
+		// 采样导出后才能持续判断 keylog 覆盖范围与丢弃环节。
+		newTLSStatsReporter(manager, cc.cfg.Decrypt.StatsInterval).start(ctx)
 		// 解密统计在会话结束时输出一次累计值，不逐分片打日志。
 		defer func() { cc.logger.Ctx(ctx).Infof("tls decrypt: %s", manager.Stats()) }()
 		cc.logger.Ctx(ctx).Infof("tls decrypt enabled, keylog: %s", cc.cfg.Decrypt.KeylogFile)
 	}
 
+	// 抓包后端统计行：XDP 报告丢包与队列数，其余后端不输出；outbox 深度同处展示，便于判断积压在采集侧还是上传侧。
+	if cc.stats != nil {
+		if reporter, ok := ws.(wire.StatsReporter); ok {
+			cc.stats.SetWireLine(func() string {
+				segments, _ := cc.outbox.Depth()
+				return fmt.Sprintf("wire: %s, outbox: %d", reporter.Stats(), segments)
+			})
+		}
+	}
+
 	cc.logger.Ctx(ctx).Infof(
-		"open wire(%s) device %s, snaplen: %d, promisc: %v, timeout: %s",
+		"open wire(%s) device %s, snaplen: %d, promisc: %v, timeout: %s, frame timestamp source: %s",
 		ws.Name(),
 		snapshot.config.Device,
 		ws.SnapLen(),
 		snapshot.config.Promisc,
 		time.Duration(snapshot.config.Timeout)*time.Second,
+		ws.TimestampSource(),
 	)
 
 	// 组合 BPF 过滤器：将用户指定的过滤表达式与 S3 上传流量的排除规则合并
@@ -594,6 +646,7 @@ func (cc *CaptureClient) uploadPacketHandler(
 		uploadCfg:   &cc.cfg.Upload,
 		logger:      cc.logger,
 		s3:          cc.s3,
+		outbox:      cc.outbox,
 		sessionID:   sessionID,
 		linkType:    linkType,
 		trackFile:   cc.trackFile,
@@ -615,6 +668,7 @@ func (cc *CaptureClient) upload(ctx context.Context, sessionID serializer.HexUUI
 	if err != nil {
 		return errors.WithStack(err)
 	}
+	cc.warnLeftoverSegments(ctx)
 	watchNotifyTicker := time.NewTicker(time.Second * 5)
 	defer watchNotifyTicker.Stop()
 	for {
@@ -666,6 +720,25 @@ func (cc *CaptureClient) upload(ctx context.Context, sessionID serializer.HexUUI
 			}
 		}
 	}
+}
+
+// warnLeftoverSegments 在采集会话开始时提示 dumpDir 中残留的未上传分片。
+// 分片密钥只在进程内存中，残留文件无法再上传，需要人工清理。
+func (cc *CaptureClient) warnLeftoverSegments(ctx context.Context) {
+	pattern := filepath.Join(cc.cfg.Upload.DumpDir, "*"+combine.FileExt)
+	leftovers, err := filepath.Glob(pattern)
+	if err != nil {
+		cc.logger.Ctx(ctx).Warnf("scan dumpDir %s for leftover segments failed: %v", cc.cfg.Upload.DumpDir, err)
+		return
+	}
+	if len(leftovers) == 0 {
+		return
+	}
+	cc.logger.Ctx(ctx).Warnf(
+		"dumpDir %s contains %d unattached segments; their secret keys are not persisted, so they can not be uploaded and need manual cleanup",
+		cc.cfg.Upload.DumpDir,
+		len(leftovers),
+	)
 }
 
 // feedback 通过gRPC流定期向服务器发送反馈，包含抓包状态和上传信息
@@ -810,6 +883,13 @@ func (cc *CaptureClient) Run(ctx context.Context, sessionID serializer.HexUUID) 
 	// 支持快照机制，避免在状态读取时发生数据竞争
 	mutex := newCaptureMutex()
 	uploadChan := make(chan notice, 100)
+	// outbox 跟随 Run 的生命周期：上传成功后把分片通知交回 Feedback 链路并解除文件追踪。
+	cc.outbox.Start(ctx, func(n notice) {
+		select {
+		case uploadChan <- n:
+		case <-ctx.Done():
+		}
+	})
 	wg, ctx := errgroupx.WithContext(ctx)
 	wg.GoNamed("watch", func() error {
 		return cc.runWithRetry(ctx, cc.cfg.Watch.MaxRetries, func(ctx context.Context) error {
@@ -849,10 +929,13 @@ func (cc *CaptureClient) Run(ctx context.Context, sessionID serializer.HexUUID) 
 	return wg.Wait()
 }
 
-// printStats 输出一行抓包统计；采集会话注册了附加统计行（如解密指标）时再单独输出一行。
+// printStats 输出一行抓包统计；采集会话注册了附加统计行（如解密指标）与抓包后端统计行时再各输出一行。
 func (cc *CaptureClient) printStats() {
 	pterm.Debug.Println(translate.T("cli.capture.stats", map[string]any{"Stats": cc.stats.Snapshot()}))
 	if line := cc.stats.ExtraLine(); line != "" {
+		pterm.Debug.Println(line)
+	}
+	if line := cc.stats.WireLine(); line != "" {
 		pterm.Debug.Println(line)
 	}
 }
@@ -869,17 +952,31 @@ func (cc *CaptureClient) untrackFile(path string) {
 	cc.pendingFiles.Delete(path)
 }
 
-// Shutdown 实现 do.ShutdownerWithError 接口，在 DI 容器关闭时被调用
-// 清理所有尚未上传或正在导入的临时 zkcn 文件，防止文件溢出
+// Shutdown 实现 do.ShutdownerWithError 接口，在 DI 容器关闭时被调用。
+// 先按 upload.shutdownGrace 尽力清空 outbox；仍未上传的分片保留在本地并计数，
+// 因为分片密钥只在进程内存中，进程退出后这些文件无法再解密。
 func (cc *CaptureClient) Shutdown() error {
+	grace := cc.cfg.Upload.ShutdownGrace
+	if grace <= 0 {
+		grace = 30 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), grace)
+	defer cancel()
+
+	// 先停后台重投协程，再由 Shutdown 同步收尾，避免同一分片被并发重投两次。
+	cc.outbox.Stop()
+	cc.outbox.flush(ctx)
+	if abandoned := cc.outbox.Abandoned(); abandoned > 0 {
+		totel.RecordOutboxAbandoned(context.Background(), int64(abandoned))
+	}
+
+	retained := 0
 	cc.pendingFiles.Range(func(key, _ any) bool {
-		path := key.(string)
-		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-			cc.logger.Errorf("shutdown cleanup remove file %s error: %v", path, err)
-		} else {
-			cc.logger.Infof("shutdown cleanup remove file %s success", path)
-		}
-		cc.pendingFiles.Delete(path)
+		retained++
+		cc.logger.Warnf(
+			"shutdown keeps local segment %s: upload not finished and secret key is not persisted",
+			key.(string),
+		)
 		return true
 	})
 	return nil

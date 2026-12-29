@@ -69,15 +69,30 @@ func (w *DecryptWire) SnapLen() uint32 {
 	return decryptMinSnapLen
 }
 
+// TimestampSource 转发内层后端的时间戳来源：装饰器不改变帧时间戳的产生方式。
+func (w *DecryptWire) TimestampSource() TimestampSource {
+	return w.inner.TimestampSource()
+}
+
 // SetBPFFilter 将过滤表达式委托给内层抓包实现。
 func (w *DecryptWire) SetBPFFilter(expr string) error {
 	return w.inner.SetBPFFilter(expr)
+}
+
+// Stats 转发内层后端的运行期统计文本；内层不支持时返回空串。
+func (w *DecryptWire) Stats() string {
+	if reporter, ok := w.inner.(StatsReporter); ok {
+		return reporter.Stats()
+	}
+	return ""
 }
 
 // ZeroCopyReadPacketData 读取并解密，返回 0..1 个待写出帧；读尽时返回 nil。
 //
 // 内层返回空批次（等待密钥或策略丢弃）时会继续读取下一帧，不向上层暴露空结果。
 // 内层返回错误时原样返回，保持 HasNext 语义。
+// 原始帧可能被丢弃（策略丢弃）或已深拷贝进流缓存（等待密钥），此时必须立即 Release，
+// 否则 AF_XDP 的该队列可用帧会逐步耗尽。
 func (w *DecryptWire) ZeroCopyReadPacketData() *RawPacket {
 	for {
 		if frame := w.pop(); frame != nil {
@@ -94,16 +109,24 @@ func (w *DecryptWire) ZeroCopyReadPacketData() *RawPacket {
 		if pkt.Err != nil {
 			return pkt
 		}
-		w.enqueue(w.processor.Process(pkt))
+		frames := w.processor.Process(pkt)
+		if !containsPacket(frames, pkt) {
+			// 原始帧未被任何输出帧引用：解密器要么丢弃它，要么已把数据深拷贝进流缓存。
+			pkt.Release()
+		}
+		w.enqueue(frames)
 	}
 }
 
-// Close 依次关闭解密器与内层抓包设备，重复调用安全。
+// Close 依次关闭解密器与内层抓包设备，重复调用安全。队列中未交付的帧在此归还。
 func (w *DecryptWire) Close() {
 	if w.closed {
 		return
 	}
 	w.closed = true
+	for w.count > 0 {
+		w.pop().Release()
+	}
 	if w.processor != nil {
 		w.processor.Close()
 	}
@@ -112,8 +135,19 @@ func (w *DecryptWire) Close() {
 	}
 }
 
+// containsPacket 报告批次中是否直接引用了目标帧（按指针比较）。
+func containsPacket(frames []*RawPacket, target *RawPacket) bool {
+	for _, frame := range frames {
+		if frame == target {
+			return true
+		}
+	}
+	return false
+}
+
 // enqueue 把批量结果写入环形队列。
-// 首帧可由下一次 pop 立即返回；其余帧需跨内层读取保留，必须深拷贝。
+// 首帧可由下一次 pop 立即返回；其余帧需跨内层读取保留，必须深拷贝，
+// 深拷贝后立即归还原帧——原帧引用的内层缓冲不能跨越下一次读取。
 func (w *DecryptWire) enqueue(frames []*RawPacket) {
 	if len(frames) == 0 {
 		return
@@ -125,7 +159,9 @@ func (w *DecryptWire) enqueue(frames []*RawPacket) {
 			continue
 		}
 		if i > 0 {
-			frame = clonePacket(frame)
+			clone := clonePacket(frame)
+			frame.Release()
+			frame = clone
 		}
 		w.queue[(w.head+w.count)&mask] = frame
 		w.count++
@@ -170,7 +206,7 @@ func (w *DecryptWire) pop() *RawPacket {
 	return frame
 }
 
-// clonePacket 复制帧数据与捕获信息，使其不依赖内层 wire 缓冲。
+// clonePacket 复制帧数据与捕获信息，使其不依赖内层 wire 缓冲；副本不再持有帧租约。
 func clonePacket(pkt *RawPacket) *RawPacket {
 	return &RawPacket{
 		Data:        append([]byte(nil), pkt.Data...),

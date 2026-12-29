@@ -21,7 +21,8 @@ Environment=OTEL_SERVICE_NAME=zhongkui-capture
 EnvironmentFile=-/etc/zhongkui/zk.env
 EnvironmentFile=-/etc/zhongkui/otel.env
 AmbientCapabilities=CAP_NET_RAW CAP_NET_ADMIN
-Restart=on-failure
+# 采集端以非零码退出的错误（如心跳超时、配置版本不一致）需要重启才能重建会话。
+Restart=always
 RestartSec=5s
 LimitNOFILE=1048576
 WorkingDirectory=/var/lib/zhongkui

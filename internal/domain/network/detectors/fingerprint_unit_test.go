@@ -10,6 +10,7 @@ import (
 	n "zhongkuisec.com/zhongkui/internal/models/network"
 
 	. "github.com/smartystreets/goconvey/convey"
+	"zhongkuisec.com/zhongkui/internal/models"
 )
 
 // TestGuessDevice 测试设备类别猜测启发式（guessDevice）。
@@ -23,49 +24,49 @@ func TestGuessDevice(t *testing.T) {
 		}
 
 		Convey("Android client OS should be mobile", func() {
-			So(guessDevice(metaWithOS("Android 10"), n.HttpFingerprint{}), ShouldEqual, "mobile")
+			So(guessDevice(metaWithOS("Android 10"), n.HttpFingerprint{}), ShouldEqual, models.DeviceCategoryMobile)
 		})
 
 		Convey("iOS client OS should be mobile even with server fingerprint", func() {
 			So(guessDevice(
 				metaWithOS("iOS 16.0"),
 				n.HttpFingerprint{Server: "nginx", ServerQuality: 0.9},
-			), ShouldEqual, "mobile")
+			), ShouldEqual, models.DeviceCategoryMobile)
 		})
 
 		Convey("Browser matched should be desktop", func() {
 			So(guessDevice(metaWithOS("Windows 10"), n.HttpFingerprint{
 				Browser:        "Chrome 120.x",
 				BrowserQuality: 0.9,
-			}), ShouldEqual, "desktop")
+			}), ShouldEqual, models.DeviceCategoryDesktop)
 		})
 
 		Convey("Browser matched without client OS should be desktop", func() {
 			So(guessDevice(&StreamMeta{}, n.HttpFingerprint{
 				Browser:        "Firefox 115.x",
 				BrowserQuality: 0.8,
-			}), ShouldEqual, "desktop")
+			}), ShouldEqual, models.DeviceCategoryDesktop)
 		})
 
 		Convey("Browser quality zero should not be desktop", func() {
 			So(guessDevice(&StreamMeta{}, n.HttpFingerprint{
 				Browser: "Chrome 120.x",
-			}), ShouldNotEqual, "desktop")
+			}), ShouldNotEqual, models.DeviceCategoryDesktop)
 		})
 
 		Convey("No browser but server matched should be server", func() {
 			So(guessDevice(metaWithOS("Windows 10"), n.HttpFingerprint{
 				Server:        "IIS 7.x",
 				ServerQuality: 0.6,
-			}), ShouldEqual, "server")
+			}), ShouldEqual, models.DeviceCategoryServer)
 		})
 
 		Convey("No browser and no client OS should be iot", func() {
-			So(guessDevice(&StreamMeta{}, n.HttpFingerprint{}), ShouldEqual, "iot")
+			So(guessDevice(&StreamMeta{}, n.HttpFingerprint{}), ShouldEqual, models.DeviceCategoryIoT)
 		})
 
 		Convey("No browser but client OS present and no server should be unknown", func() {
-			So(guessDevice(metaWithOS("Windows 10"), n.HttpFingerprint{}), ShouldEqual, "unknown")
+			So(guessDevice(metaWithOS("Windows 10"), n.HttpFingerprint{}), ShouldEqual, models.DeviceCategoryUnknown)
 		})
 	})
 }
@@ -84,6 +85,7 @@ func TestBuildTcpFingerprint(t *testing.T) {
 			So(fp.ClientOSQuality, ShouldAlmostEqual, 0.9, 1e-6)
 			So(fp.ClientSig, ShouldEqual, "4:64:0")
 			So(fp.MTU, ShouldEqual, uint16(1500))
+			So(fp.HandshakeCaptured, ShouldBeTrue)
 			So(fp.ServerOS, ShouldEqual, "")
 		})
 
@@ -96,6 +98,7 @@ func TestBuildTcpFingerprint(t *testing.T) {
 			So(fp.ServerOS, ShouldEqual, "Linux 3.x")
 			So(fp.ServerSig, ShouldEqual, "4:64:0")
 			So(fp.MTU, ShouldEqual, uint16(1400))
+			So(fp.HandshakeCaptured, ShouldBeTrue)
 			So(fp.ClientOS, ShouldEqual, "")
 		})
 
@@ -112,6 +115,7 @@ func TestBuildTcpFingerprint(t *testing.T) {
 		Convey("No fingerprint should return zero value", func() {
 			fp := buildTcpFingerprint(&StreamMeta{})
 			So(fp, ShouldResemble, n.TcpFingerprint{})
+			So(fp.HandshakeCaptured, ShouldBeFalse)
 		})
 	})
 }
@@ -149,30 +153,62 @@ func TestBuildHttpFingerprint(t *testing.T) {
 
 			fp := buildHttpFingerprint(&StreamMeta{}, requestWithRaw(reqRaw, rspRaw))
 			t.Logf("http fingerprint: %+v", fp)
-			// 本单测仅验证分析链路字段搬运（原始头存在时能填充浏览器/语言/服务端并推导设备类别）；
-			// 具体识别值由 huginn 指纹库决定，基线缺口（Firefox→BaiduSpider、nginx→Apache 2.x 误判）
-			// 在 fingerprintCases（fingerprint_pcap_test.go）中固定并跟踪，不在此锁定误判值。
-			So(fp.Browser, ShouldNotBeEmpty)
-			So(fp.BrowserQuality, ShouldBeGreaterThan, 0)
-			So(fp.Language, ShouldNotBeEmpty)
-			So(fp.Server, ShouldNotBeEmpty)
-			So(fp.ServerQuality, ShouldBeGreaterThan, 0)
-			So(fp.DeviceGuess, ShouldEqual, "desktop")
+			So(fp.Browser, ShouldEqual, "Firefox 115 or newer")
+			So(fp.BrowserQuality, ShouldAlmostEqual, 0.95, 0.01)
+			So(fp.Language, ShouldEqual, "English")
+			So(fp.Server, ShouldEqual, "nginx 1.x")
+			So(fp.ServerQuality, ShouldAlmostEqual, 0.9, 0.01)
+			So(fp.DeviceGuess, ShouldEqual, models.DeviceCategoryDesktop)
 		})
 
-		Convey("Request without raw headers should return zero fingerprint", func() {
+		Convey("Request without raw headers should keep fingerprint fields zero but set device category", func() {
 			req, err := http.ReadRequest(bufio.NewReader(bytes.NewBufferString(
 				"GET / HTTP/1.1\r\nHost: x\r\n\r\n")))
 			So(err, ShouldBeNil)
 			fp := buildHttpFingerprint(&StreamMeta{}, req)
-			So(fp, ShouldResemble, n.HttpFingerprint{})
+			// 无原始头字节时指纹字段为零值；设备类别仍按流元数据给出显式枚举值（无浏览器且无 OS → iot）
+			So(fp, ShouldResemble, n.HttpFingerprint{DeviceGuess: models.DeviceCategoryIoT})
 		})
 
 		Convey("Empty raw request with valid response should only fill server fields", func() {
 			rspRaw := []byte("HTTP/1.1 200 OK\r\nServer: nginx/1.18.0\r\n\r\n")
 			fp := buildHttpFingerprint(&StreamMeta{}, requestWithRaw(nil, rspRaw))
 			So(fp.Browser, ShouldEqual, "")
-			So(fp.Server, ShouldNotBeEmpty) // 基线：nginx 头当前被误判为 Apache 2.x
+			So(fp.BrowserQuality, ShouldEqual, 0)
+			So(fp.Server, ShouldEqual, "nginx 1.x")
+			So(fp.ServerQuality, ShouldAlmostEqual, 0.9, 0.01)
+		})
+
+		Convey("Response without Server header should not guess server", func() {
+			rspRaw := []byte("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nDate: Mon, 01 Jan 2024 00:00:00 GMT\r\n\r\n")
+			fp := buildHttpFingerprint(&StreamMeta{}, requestWithRaw(nil, rspRaw))
+			So(fp.Server, ShouldEqual, "")
+			So(fp.ServerQuality, ShouldEqual, 0)
+		})
+
+		Convey("h2 ordered lower-case headers should be recognized like h1", func() {
+			payload := &H2StreamPayload{
+				Method:    "GET",
+				Path:      "/index.html",
+				Authority: "example.com",
+				ReqHeaders: []H2Header{
+					{Name: "user-agent", Value: "Mozilla/5.0 (X11; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/115.0"},
+					{Name: "accept-language", Value: "en-US,en;q=0.5"},
+					{Name: "accept", Value: "text/html"},
+				},
+				RspStatusCode: 200,
+				RspHeaders: []H2Header{
+					{Name: "server", Value: "nginx/1.18.0"},
+					{Name: "content-type", Value: "text/html"},
+				},
+			}
+			fp := buildH2HttpFingerprint(&StreamMeta{}, payload)
+			So(fp.Browser, ShouldEqual, "Firefox 115 or newer")
+			So(fp.BrowserQuality, ShouldAlmostEqual, 0.95, 0.01)
+			So(fp.Language, ShouldEqual, "English")
+			So(fp.Server, ShouldEqual, "nginx 1.x")
+			So(fp.ServerQuality, ShouldAlmostEqual, 0.9, 0.01)
+			So(fp.DeviceGuess, ShouldEqual, models.DeviceCategoryDesktop)
 		})
 	})
 }

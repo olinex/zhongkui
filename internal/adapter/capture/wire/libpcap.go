@@ -76,7 +76,13 @@ func (l *LibpcapWire) SnapLen() uint32 {
 	return l.snapLen
 }
 
+// TimestampSource 返回 kernel：时间戳由 libpcap 从内核读取，不含用户态排队延迟。
+func (l *LibpcapWire) TimestampSource() TimestampSource {
+	return TimestampSourceKernel
+}
+
 // ZeroCopyReadPacketData 零拷贝读取一个数据包，返回原始包数据与捕获信息。
+// 数据引用 libpcap 读缓冲，有效期到下一次读取为止；RawPacket.Release 对此后端为空操作。
 func (l *LibpcapWire) ZeroCopyReadPacketData() *RawPacket {
 	data, ci, err := l.Handle.ZeroCopyReadPacketData()
 	return &RawPacket{

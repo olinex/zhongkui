@@ -53,6 +53,8 @@ type Reassembler[P TCPPacket] struct {
 	stickySession detectors.ConnectionDetector
 	// idleFlushed 已上报的空闲超时冲刷流数量，用于把会话累计值换算成本次增量
 	idleFlushed int
+	// refusedStreams 已上报的被拒绝流数量，用于把会话累计值换算成本次增量
+	refusedStreams int
 }
 
 // newReassembler 根据TCP三次握手的第一个SYN包创建一个新的TCP Reassembler。
@@ -264,6 +266,7 @@ func (r *Reassembler[P]) extractApplication(ctx context.Context) (*applicationBa
 		if errors.Is(dErr, detectors.ErrProtocolMismatch) {
 			// 前缀误命中：清空粘性，本轮回退到常规逐检测器判定
 			endSpan(extractSpan, nil)
+			recordDetectorMismatch(innerCtx, r.stickyProtocol)
 			r.stickyProtocol, r.stickyDetector, r.stickySession = "", nil, nil
 		} else {
 			endSpan(extractSpan, &dErr)
@@ -271,6 +274,7 @@ func (r *Reassembler[P]) extractApplication(ctx context.Context) (*applicationBa
 				recordExtractFailure(innerCtx, r.stickyProtocol, dErr)
 				return nil, errors.WithStack(dErr)
 			}
+			recordDetectorHit(innerCtx, r.stickyProtocol)
 			return &applicationBatch{protocol: r.stickyProtocol, detector: r.stickyDetector, items: items}, nil
 		}
 	}
@@ -320,6 +324,7 @@ func (r *Reassembler[P]) extractApplication(ctx context.Context) (*applicationBa
 			if errors.Is(dErr, detectors.ErrProtocolMismatch) {
 				// 前缀误命中：未消费任何数据，回退到下一个检测器
 				endSpan(extractSpan, nil)
+				recordDetectorMismatch(innerCtx, protocol)
 				continue
 			}
 			endSpan(extractSpan, &dErr)
@@ -334,6 +339,7 @@ func (r *Reassembler[P]) extractApplication(ctx context.Context) (*applicationBa
 			}
 			// 命中即进入粘性选择：后续信号直接复用该会话，不再重复 Detect
 			r.stickyProtocol, r.stickyDetector, r.stickySession = protocol, supposer, session
+			recordDetectorHit(innerCtx, protocol)
 			return &applicationBatch{protocol: protocol, detector: supposer, items: items}, nil
 		}
 		var clientPayload, serverPayload any
@@ -348,6 +354,7 @@ func (r *Reassembler[P]) extractApplication(ctx context.Context) (*applicationBa
 			return nil, errors.WithStack(dErr)
 		}
 		endSpan(extractSpan, nil)
+		recordDetectorHit(innerCtx, protocol)
 		return &applicationBatch{
 			protocol: protocol,
 			detector: supposer,
@@ -395,6 +402,21 @@ func (r *Reassembler[P]) reportIdleFlushed(ctx context.Context) {
 	}
 	recordStreamsFlushed(ctx, detectors.FlushReasonIdle, total-r.idleFlushed)
 	r.idleFlushed = total
+}
+
+// reportRefusedStreams 把连接级会话累计的被拒绝流数量换算成本次增量并记录指标。
+// 被拒绝的流不产出任何业务对象（如 h2 并发流超限），只能靠该计数判断高并发下的丢行。
+func (r *Reassembler[P]) reportRefusedStreams(ctx context.Context) {
+	reporter, ok := r.stickySession.(detectors.ConnectionRefusedStreamReporter)
+	if !ok {
+		return
+	}
+	total := reporter.RefusedStreams()
+	if total <= r.refusedStreams {
+		return
+	}
+	recordH2RefusedStreams(ctx, total-r.refusedStreams)
+	r.refusedStreams = total
 }
 
 // flushPending 触发连接级会话的强制收口，并把收口出的流逐条组装、投递到下游。
@@ -459,8 +481,9 @@ func (r *Reassembler[P]) extractRemainingOnClose(
 ) {
 	for {
 		batch, err := r.extractApplication(ctx)
-		// 空闲超时的流在批量提取内部即已收口，按会话累计值差分记录指标
+		// 空闲超时与被拒绝的流在批量提取内部即已产生，按会话累计值差分记录指标
 		r.reportIdleFlushed(ctx)
+		r.reportRefusedStreams(ctx)
 		if err != nil {
 			if errors.Is(err, detectors.ErrDataIncomplete) {
 				return
@@ -542,8 +565,9 @@ func (r *Reassembler[P]) parse(ctx context.Context, meta *n.BaseMeta, signalChan
 				return nil
 			}
 			batch, err := r.extractApplication(ctx)
-			// 空闲超时的流在批量提取内部即已收口，按会话累计值差分记录指标
+			// 空闲超时与被拒绝的流在批量提取内部即已产生，按会话累计值差分记录指标
 			r.reportIdleFlushed(ctx)
+			r.reportRefusedStreams(ctx)
 			if err != nil {
 				if errors.Is(err, detectors.ErrDataIncomplete) {
 					continue
