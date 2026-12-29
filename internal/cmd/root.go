@@ -249,6 +249,7 @@ func init() {
 	describeCmd.AddCommand(describeConfigCmd)
 	describeCmd.AddCommand(describeSchedulerCmd)
 	describeCmd.AddCommand(describeDepsCmd)
+	describeCmd.AddCommand(describeBPFCmd)
 	RootCmd.AddCommand(describeCmd)
 	// run
 	runCmd.AddCommand(webCmd)

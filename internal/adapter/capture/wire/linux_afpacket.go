@@ -105,6 +105,11 @@ func (a *afpacketWire) SnapLen() uint32 {
 	return a.snaplen
 }
 
+// TimestampSource 返回 kernel：时间戳取自 tpacket 头的 tp_sec / tp_nsec，由内核在入队时写入。
+func (a *afpacketWire) TimestampSource() TimestampSource {
+	return TimestampSourceKernel
+}
+
 // SetBPFFilter 编译并下发 BPF 过滤表达式。
 func (a *afpacketWire) SetBPFFilter(expr string) error {
 	bpf, err := pcap.CompileBPFFilter(a.LinkType(), int(a.snaplen), expr)
@@ -119,6 +124,7 @@ func (a *afpacketWire) SetBPFFilter(expr string) error {
 }
 
 // ZeroCopyReadPacketData 零拷贝读取一个数据包，返回原始数据、捕获信息与错误。
+// 数据引用 AF_PACKET 接收环，有效期到下一次读取为止；RawPacket.Release 对此外后端为空操作。
 func (a *afpacketWire) ZeroCopyReadPacketData() *RawPacket {
 	data, ci, err := a.live.ZeroCopyReadPacketData()
 	return &RawPacket{

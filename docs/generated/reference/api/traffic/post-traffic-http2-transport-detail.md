@@ -62,68 +62,83 @@
 | rstErrorCode | uint32 | - | - | - | - |
 | goawayLastStreamID | uint32 | - | - | - | - |
 | goawayErrorCode | uint32 | - | - | - | - |
-| method | models.HTTPMethod | - | - | - | - |
-| scheme | string | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| method | models.HTTPMethod | - | - | httpMethod：GET、POST、PUT、DELETE、PATCH、HEAD、OPTIONS、TRACE、CONNECT | - |
+| scheme | string | - | - | - | - |
 | authority | string | - | - | - | - |
 | path | string | - | - | - | - |
 | url | string | - | - | - | - |
 | queries | datatypes.JSON | - | - | - | - |
 | fileExt | string | - | - | - | - |
 | reqHeaders | serializer.Crypto | - | - | - | - |
-| reqTrailers | serializer.Crypto | - | - | - | - |
-| reqBody | string | - | - | - | - |
-| reqBodyHash | string | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| reqTrailers | serializer.Crypto | - | - | - | - |
+| reqBody | string | - | - | - | - |
+| reqBodyHash | string | - | - | - | - |
 | reqBodyLength | int64 | - | - | - | - |
+| reqBodyTruncated | bool | - | - | - | - |
 | reqBodySkipped | bool | - | - | - | - |
 | rspStatusCode | uint16 | - | - | - | - |
 | rspHeaders | serializer.Crypto | - | - | - | - |
 | rspTrailers | serializer.Crypto | - | - | - | - |
-| rspBody | string | - | - | - | - |
-| rspBodyHash | string | - | - | - | - |
-| rspBodyLength | int64 | - | - | - | - |
-| rspBodySkipped | bool | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| rspBody | string | - | - | - | - |
+| rspBodyHash | string | - | - | - | - |
+| rspBodyLength | int64 | - | - | - | - |
+| rspBodyTruncated | bool | - | - | - | - |
+| rspBodySkipped | bool | - | - | - | - |
 | reqStart | time.Time | - | - | - | - |
 | reqEnd | time.Time | - | - | - | - |
 | rspStart | time.Time | - | - | - | - |
 | rspEnd | time.Time | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | reqDurationMs | float64 | - | - | - | - |
 | rspDurationMs | float64 | - | - | - | - |
 | ttfbMs | float64 | - | - | - | - |
 | durationMs | float64 | - | - | - | - |
 | timingValid | bool | - | - | - | - |
 | frameCount | uint32 | - | - | - | - |
-
-| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
-| --- | --- | --- | --- | --- | --- |
 | dataFrameCount | uint32 | - | - | - | - |
 | headerBlockCount | uint32 | - | - | - | - |
 | clientSettings | string | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | serverSettings | string | - | - | - | - |
 | apiID | serializer.HexUUID | - | - | - | - |
 | api | string | - | - | - | - |
 | apiConfidence | float64 | - | - | - | - |
 | apiBatch | uint32 | - | - | - | - |
 | clientId | string | - | - | - | - |
-
-| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
-| --- | --- | --- | --- | --- | --- |
 | userId | string | - | - | - | - |
 | fpTcpClientOs | string | - | - | - | - |
 | fpTcpClientOsQuality | float64 | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
 | fpTcpClientSig | string | - | - | - | - |
 | fpTcpServerOs | string | - | - | - | - |
 | fpTcpServerOsQuality | float64 | - | - | - | - |
 | fpTcpServerSig | string | - | - | - | - |
 | fpTcpMtu | uint16 | - | - | - | - |
+| fpTcpHandshakeCaptured | bool | - | - | - | - |
+| fpHttpBrowser | string | - | - | - | - |
+| fpHttpBrowserQuality | float64 | - | - | - | - |
+| fpHttpServer | string | - | - | - | - |
+
+| 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
+| --- | --- | --- | --- | --- | --- |
+| fpHttpServerQuality | float64 | - | - | - | - |
+| fpHttpLanguage | string | - | - | - | - |
+| fpDeviceGuess | models.DeviceCategory | - | - | deviceCategory：mobile、desktop、server、iot、unknown | - |
 | tags | []string | - | - | - | - |
 
 ## 响应示例
@@ -161,7 +176,7 @@
   "rstErrorCode": 0,
   "goawayLastStreamID": 0,
   "goawayErrorCode": 0,
-  "method": "string",
+  "method": "GET",
   "scheme": "string",
   "authority": "string",
   "path": "string",
@@ -173,18 +188,20 @@
   "reqBody": "string",
   "reqBodyHash": "string",
   "reqBodyLength": 0,
+  "reqBodyTruncated": false,
   "reqBodySkipped": false,
   "rspStatusCode": 0,
   "rspHeaders": {},
-  "rspTrailers": {},
-  "rspBody": "string"
+  "rspTrailers": {}
 }
 ```
 
 ```json
 {
+  "rspBody": "string",
   "rspBodyHash": "string",
   "rspBodyLength": 0,
+  "rspBodyTruncated": false,
   "rspBodySkipped": false,
   "reqStart": "1970-01-01T00:00:00Z",
   "reqEnd": "1970-01-01T00:00:00Z",
@@ -198,14 +215,14 @@
   "frameCount": 0,
   "dataFrameCount": 0,
   "headerBlockCount": 0,
-  "clientSettings": "string",
-  "serverSettings": "string",
-  "apiID": ""
+  "clientSettings": "string"
 }
 ```
 
 ```json
 {
+  "serverSettings": "string",
+  "apiID": "",
   "api": "string",
   "apiConfidence": 0,
   "apiBatch": 0,
@@ -218,6 +235,18 @@
   "fpTcpServerOsQuality": 0,
   "fpTcpServerSig": "string",
   "fpTcpMtu": 0,
+  "fpTcpHandshakeCaptured": false,
+  "fpHttpBrowser": "string",
+  "fpHttpBrowserQuality": 0,
+  "fpHttpServer": "string"
+}
+```
+
+```json
+{
+  "fpHttpServerQuality": 0,
+  "fpHttpLanguage": "string",
+  "fpDeviceGuess": "mobile",
   "tags": ["string"]
 }
 ```

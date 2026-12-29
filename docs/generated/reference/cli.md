@@ -573,6 +573,23 @@ RAG 在线黄金标准评测
 
 显示配置详情
 
+### zki describe bpf
+
+校验 BPF 过滤表达式在抓包后端的可执行性
+
+校验 BPF 过滤表达式在抓包后端的可执行性。
+表达式语法来自 pcap-filter，先编译为 cBPF（AF_PACKET 直接在内核 BPF 中执行），再检查 XDP 能否把同一份 cBPF 翻译为 eBPF。
+
+示例：
+  zhongkui describe bpf
+  zhongkui describe bpf --expr 'tcp port 443'
+
+参数：
+
+| 参数 | 默认值 | 说明 |
+| --- | --- | --- |
+| `--expr` | - | pcap 过滤表达式；留空时打印受支持的表达式范围与能力边界 |
+
 ### zki describe config
 
 显示默认配置项说明

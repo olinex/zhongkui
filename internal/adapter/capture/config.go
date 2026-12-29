@@ -6,6 +6,7 @@ import (
 	"github.com/go-playground/validator/v10"
 	"github.com/klauspost/compress/zstd"
 	"github.com/spf13/viper"
+	"zhongkuisec.com/zhongkui/internal/adapter/capture/wire"
 	"zhongkuisec.com/zhongkui/internal/pkg/config"
 	reporter_v1 "zhongkuisec.com/zhongkui/internal/pkg/protobuf/reporter/v1"
 	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
@@ -86,9 +87,13 @@ type UploadConfig struct {
 	// 默认值：1m，建议根据数据量和网络带宽进行调整
 	IntervalTimeout time.Duration `mapstructure:"intervalTimeout" default:"1m"`
 
-	// PacketBufferSize 数据包缓冲区大小，定义了内存中缓存的数据包大小
+	// SegmentMaxBytes 单个分片的字节上限，达到后结束当前分片
 	// 默认值：100MB，根据可用内存和网络流量进行调整
-	PacketBufferSize serializer.BibyteSize `mapstructure:"packetBufferSize" default:"100MB"`
+	SegmentMaxBytes serializer.BibyteSize `mapstructure:"segmentMaxBytes" default:"100MB" comment:"单个分片的字节上限"`
+
+	// WriteBufferSize 分片写盘的 bufio 缓冲大小，与分片上限解耦
+	// 默认值：64KiB，过小会增加系统调用，过大会放大单分片协程的内存占用
+	WriteBufferSize serializer.BibyteSize `mapstructure:"writeBufferSize" default:"64KiB" binding:"gte=4096,lte=16777216" comment:"分片写盘的 bufio 缓冲大小"`
 
 	// PacketCount 数据包缓冲区大小，定义了内存中缓存的数据包数量
 	// 默认值：1000000，根据可用内存和网络流量进行调整
@@ -97,6 +102,55 @@ type UploadConfig struct {
 	// MaxRetries 最大重试次数，当上传失败时的重试次数
 	// 达到最大重试次数后，数据包可能被丢弃或延迟上传
 	MaxRetries uint `mapstructure:"maxRetries" default:"5"`
+
+	// RetryMaxAttempts 单个分片上传的内部重试次数上限（含首次尝试），重试耗尽后分片移交 outbox
+	RetryMaxAttempts uint `mapstructure:"retryMaxAttempts" default:"5" binding:"gte=1,lte=20" comment:"单个分片上传的内部重试次数上限（含首次尝试）"`
+
+	// RetryInitialInterval 分片上传重试的初始退避间隔
+	RetryInitialInterval time.Duration `mapstructure:"retryInitialInterval" default:"1s" comment:"分片上传重试的初始退避间隔"`
+
+	// RetryMaxInterval 分片上传重试与 outbox 重投的退避间隔上限
+	RetryMaxInterval time.Duration `mapstructure:"retryMaxInterval" default:"30s" comment:"分片上传重试与 outbox 重投的退避间隔上限"`
+
+	// OutboxMaxSegments 进程内 outbox 允许积压的分片数上限，超限时淘汰最旧分片
+	OutboxMaxSegments uint `mapstructure:"outboxMaxSegments" default:"512" binding:"gte=1" comment:"进程内 outbox 允许积压的分片数上限，超限时淘汰最旧分片"`
+
+	// OutboxMaxBytes 进程内 outbox 允许积压的字节数上限，超限时淘汰最旧分片
+	OutboxMaxBytes serializer.BibyteSize `mapstructure:"outboxMaxBytes" default:"2GB" comment:"进程内 outbox 允许积压的字节数上限，超限时淘汰最旧分片"`
+
+	// ShutdownGrace 退出时等待 outbox 清空的最长时间，超时后保留未上传分片
+	ShutdownGrace time.Duration `mapstructure:"shutdownGrace" default:"30s" comment:"退出时等待 outbox 清空的最长时间，超时后保留未上传分片"`
+}
+
+// WireConfig 抓包后端与读路径配置，控制抓包后端选择、AF_XDP 绑定的队列数与空闲等待策略
+type WireConfig struct {
+	// Backend 抓包后端选择：auto 按平台默认顺序降级（XDP → afpacket → libpcap），
+	// platform 只用平台原生实现，xdp / afpacket / libpcap 强制指定；显式指定失败即报错，不回退
+	Backend wire.Backend `mapstructure:"backend" default:"auto" binding:"enum=captureWireBackend" comment:"抓包后端选择（auto / platform / xdp / afpacket / libpcap）"`
+
+	// QueueCount AF_XDP 绑定的 RX 队列数，0 表示按网卡 RX 队列数自动选择（上限 64）
+	QueueCount uint `mapstructure:"queueCount" default:"0" binding:"lte=64" comment:"AF_XDP 绑定的 RX 队列数，0 表示自动（上限 64）"`
+
+	// IdlePollTimeout RX 环为空时的阻塞等待上限，0 表示保持忙轮询（仅压测对照使用）
+	IdlePollTimeout time.Duration `mapstructure:"idlePollTimeout" default:"20ms" binding:"gte=0,lte=1s" comment:"XDP 读路径在 RX 环为空时的阻塞等待上限，0 表示忙轮询"`
+
+	// StatsInterval 读取 XDP socket 统计（丢包、ring 满）的间隔
+	StatsInterval time.Duration `mapstructure:"statsInterval" default:"10s" binding:"gte=1s" comment:"读取 XDP socket 统计的间隔"`
+
+	// FrameSize AF_XDP 单帧字节数，0 表示按网卡 MTU 自动选择（2048 / 4096 / 8192）
+	FrameSize uint `mapstructure:"frameSize" default:"0" binding:"omitempty,oneof=1024 2048 4096 8192" comment:"AF_XDP 单帧字节数，0 表示按 MTU 自动选择"`
+
+	// UMEMFrameCount 每队列 UMEM 帧数，决定在途帧上限
+	UMEMFrameCount uint `mapstructure:"umemFrameCount" default:"4096" binding:"omitempty,gte=256,lte=65536" comment:"每队列 UMEM 帧数"`
+
+	// RXRingSize RX 环容量，必须是 2 的幂
+	RXRingSize uint `mapstructure:"rxRingSize" default:"2048" binding:"omitempty,gte=64,lte=8192" comment:"RX 环容量（2 的幂）"`
+
+	// FillRingSize Fill 环容量，必须是 2 的幂
+	FillRingSize uint `mapstructure:"fillRingSize" default:"2048" binding:"omitempty,gte=64,lte=8192" comment:"Fill 环容量（2 的幂）"`
+
+	// CompRingSize Completion 环容量，必须是 2 的幂
+	CompRingSize uint `mapstructure:"compRingSize" default:"2048" binding:"omitempty,gte=64,lte=8192" comment:"Completion 环容量（2 的幂）"`
 }
 
 // DecryptConfig 采集侧 TLS 解密配置，定义本地 keylog、流缓冲与资源上限
@@ -130,6 +184,9 @@ type DecryptConfig struct {
 
 	// IdleTimeout 解密流空闲淘汰时间
 	IdleTimeout time.Duration `mapstructure:"idleTimeout" default:"30s" comment:"解密流空闲淘汰时间"`
+
+	// StatsInterval 解密统计指标的采样间隔，用于把累计流计数换算成增量导出
+	StatsInterval time.Duration `mapstructure:"statsInterval" default:"10s" binding:"gte=1s" comment:"解密统计指标的采样间隔"`
 }
 
 // Config 抓包功能的完整配置，包含资源定义和各个模块的配置
@@ -147,6 +204,9 @@ type Config struct {
 
 	// Upload 上传配置，定义了数据包捕获和上传的相关参数
 	Upload UploadConfig `mapstructure:"upload"`
+
+	// Wire 抓包后端与读路径配置，定义 XDP 队列数与空闲等待策略
+	Wire WireConfig `mapstructure:"wire"`
 
 	// Decrypt TLS 解密配置，定义本地 keylog 与解密流资源控制参数
 	Decrypt DecryptConfig `mapstructure:"decrypt"`

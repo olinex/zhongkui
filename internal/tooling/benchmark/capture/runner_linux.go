@@ -18,15 +18,22 @@ import (
 func wireFactoryFor(kind WireKind) (wireFactory, bool) {
 	switch kind {
 	case WireLibpcap:
-		return wire.NewLibpcapWire, true
+		return func(_ context.Context, cfg *reporter_v1.Config) (wire.Wire, error) {
+			return wire.NewLibpcapWire(cfg)
+		}, true
 	case WirePlatform:
-		return func(cfg *reporter_v1.Config) (wire.Wire, error) {
-			return wire.NewWire(context.Background(), cfg, newBenchLogger())
+		return func(ctx context.Context, cfg *reporter_v1.Config) (wire.Wire, error) {
+			// 基准测试保持忙轮询，便于与引入空闲等待后的采集路径对照。
+			return wire.NewWire(ctx, cfg, newBenchLogger(), wire.Options{})
 		}, true
 	case WireAfpacket:
-		return wire.NewAfpacketWire, true
+		return func(_ context.Context, cfg *reporter_v1.Config) (wire.Wire, error) {
+			return wire.NewAfpacketWire(cfg)
+		}, true
 	case WireXdp, WireXdpNative:
-		return wire.NewXdpWire, true
+		return func(_ context.Context, cfg *reporter_v1.Config) (wire.Wire, error) {
+			return wire.NewXdpWire(cfg, wire.Options{})
+		}, true
 	default:
 		return nil, false
 	}
@@ -67,7 +74,7 @@ func openEndpoint(c Case) (endpoint, error) {
 	case WireXdpNative:
 		capIface, sendIface := c.NicCap, c.NicSend
 		if capIface == "" || sendIface == "" {
-			nics := FindXdpCapableNics(2)
+			nics := wire.FindXdpCapableNics(2)
 			if len(nics) < 2 {
 				return endpoint{}, skipf("xdp-native needs 2 AF_XDP capable physical NICs connected together, found %d (use --nic-cap/--nic-send to pin interfaces)", len(nics))
 			}

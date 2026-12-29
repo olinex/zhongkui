@@ -7,6 +7,7 @@ import (
 	"github.com/pterm/pterm"
 	"github.com/samber/do/v2"
 	"github.com/spf13/cobra"
+	"zhongkuisec.com/zhongkui/internal/adapter/capture"
 	"zhongkuisec.com/zhongkui/internal/adapter/grpc"
 	"zhongkuisec.com/zhongkui/internal/adapter/http"
 	managerconfig "zhongkuisec.com/zhongkui/internal/adapter/http/config"
@@ -212,7 +213,7 @@ var workerCmd = &cobra.Command{
 var captureCmd = &cobra.Command{
 	Use:   "capture",
 	Short: "cmd.run.capture.short",
-	Run: func(cmd *cobra.Command, args []string) {
+	RunE: func(cmd *cobra.Command, args []string) error {
 		ctx, i := cmdToolBox(cmd)
 		v := provider.MustInvokeViper(i)
 		client := provider.MustInvokeCaptureClient(i)
@@ -226,9 +227,16 @@ var captureCmd = &cobra.Command{
 		}
 
 		if err := client.Run(ctx, sessionID); err != nil {
+			// 致命错误（心跳超时、版本不一致）上抛给 Execute，以非零码退出，
+			// 让编排层按重启策略重建采集进程与会话；其余错误沿用记录后正常退出，
+			// 使 DI 关闭流程仍按 upload.shutdownGrace 收尾 outbox。
+			if capture.IsFatal(err) {
+				return err
+			}
 			pterm.Error.Println(err.Error())
-			return
+			return nil
 		}
+		return nil
 	},
 }
 

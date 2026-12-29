@@ -127,6 +127,8 @@ func AnalyzeTCPIPv6(raw []byte) (*TCPFingerprint, error) {
 // analyzeHTTP 分析原始 HTTP/1.x 头字节并在签名库中匹配。
 // 返回 nil 表示无法解析（空输入、数据不完整或签名库不可用）。
 // 解析成功时即使未命中签名也返回结果（对应 FFI 行为）。
+// 缺少 User-Agent（请求）或 Server（响应）时签名库无法给出可信身份，
+// 对应字段保持空串、quality 为 0，不参与匹配。
 func analyzeHTTP(raw []byte, response bool) *HTTPFingerprint {
 	if len(raw) == 0 {
 		return nil
@@ -142,18 +144,22 @@ func analyzeHTTP(raw []byte, response bool) *HTTPFingerprint {
 		if err != nil {
 			return nil
 		}
-		server, quality := matchHTTP(db.httpResponse, &obs.matching)
-		fp.Server = server
-		fp.Quality = quality
+		if obs.matching.expswPresent {
+			server, quality := matchHTTP(db.httpResponse, &obs.matching)
+			fp.Server = server
+			fp.Quality = quality
+		}
 	} else {
 		obs, err := parseHTTPRequest(raw)
 		if err != nil {
 			return nil
 		}
-		browser, quality := matchHTTP(db.httpRequest, &obs.matching)
-		fp.Browser = browser
 		fp.Language = obs.lang
-		fp.Quality = quality
+		if obs.matching.expswPresent {
+			browser, quality := matchHTTP(db.httpRequest, &obs.matching)
+			fp.Browser = browser
+			fp.Quality = quality
+		}
 	}
 	return fp
 }

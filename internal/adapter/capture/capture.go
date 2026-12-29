@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	"github.com/gopacket/gopacket/layers"
@@ -45,7 +46,10 @@ type capturer struct {
 
 	// s3 S3客户端，用于与S3兼容的对象存储服务进行交互
 	// 负责文件上传、元数据设置和过期策略管理
-	s3 *s3.S3Client
+	s3 objectUploader
+
+	// outbox 进程内待上传队列，承接重试耗尽的分片；nil 表示不上交（直接向上暴露错误）
+	outbox *outbox
 
 	// sessionID 会话标识符，唯一标识本次抓包会话
 	// 使用HexUUID格式，用于生成文件名和S3对象键名
@@ -64,6 +68,10 @@ type capturer struct {
 	// stats 抓包统计收集器，用于在命令行调试模式下累计全局抓包指标
 	// 当 stats 为 nil 时，不进行统计收集（默认行为）
 	stats *CaptureStats
+
+	// backlogSegments / backlogBytes 记录已落盘但尚未上传成功的分片，用于导出积压指标
+	backlogSegments atomic.Int64
+	backlogBytes    atomic.Int64
 }
 
 type notice struct {
@@ -179,7 +187,7 @@ func (c *capturer) dumpOne(ctx context.Context, ws wire.Wire, filePath string, c
 		c.trackFile(filePath)
 	}
 	// 带缓冲区的写入器，实现批量写入文件
-	buffer := bufio.NewWriterSize(file, int(c.uploadCfg.PacketBufferSize))
+	buffer := bufio.NewWriterSize(file, int(c.uploadCfg.WriteBufferSize))
 	// 注册顺序保证 LIFO 执行：wc.Close（刷加密尾部）→ buffer.Flush → file.Close。
 	defer func() {
 		if flushErr := buffer.Flush(); flushErr != nil && err == nil {
@@ -238,17 +246,21 @@ func (c *capturer) dumpOne(ctx context.Context, ws wire.Wire, filePath string, c
 			}
 			return 0, 0, errors.WithStack(packet.Err)
 		}
-		if err = writer.WritePacket(packet.CaptureInfo, packet.Data); err != nil {
-			return 0, 0, errors.WithStack(err)
+		// 帧直接引用后端缓冲（AF_XDP 为 UMEM 帧），写完立即归还，否则该队列可用帧会耗尽。
+		writeErr := writer.WritePacket(packet.CaptureInfo, packet.Data)
+		frameLen := len(packet.Data)
+		packet.Release()
+		if writeErr != nil {
+			return 0, 0, errors.WithStack(writeErr)
 		}
 
 		// 包数、字节数、实时统计和分片轮换按实际写出帧计算。
 		packetCount += 1
-		byteCount += len(packet.Data)
+		byteCount += frameLen
 		if c.stats != nil {
-			c.stats.RecordPacket(len(packet.Data))
+			c.stats.RecordPacket(frameLen)
 		}
-		if uint32(byteCount) > uint32(c.uploadCfg.PacketBufferSize) || uint(packetCount) > c.uploadCfg.PacketCount {
+		if uint32(byteCount) > uint32(c.uploadCfg.SegmentMaxBytes) || uint(packetCount) > c.uploadCfg.PacketCount {
 			break
 		}
 	}
@@ -282,6 +294,10 @@ func (c *capturer) dump(ctx context.Context, ws wire.Wire, notifyChan chan<- not
 			if err != nil {
 				return errors.WithStack(err)
 			}
+			// 分片落盘即计入待上传积压，上传成功或移交 outbox 时再调整。
+			if info, statErr := os.Stat(filePath); statErr == nil {
+				c.trackBacklog(ctx, 1, info.Size())
+			}
 			select {
 			case <-ctx.Done():
 				return nil
@@ -292,6 +308,21 @@ func (c *capturer) dump(ctx context.Context, ws wire.Wire, notifyChan chan<- not
 	}
 }
 
+// trackBacklog 调整待上传积压计数（segments / bytes 可为负），并把「待上传队列 + outbox」的总积压写入指标。
+func (c *capturer) trackBacklog(ctx context.Context, segments, bytes int64) {
+	queuedSegments := c.backlogSegments.Add(segments)
+	queuedBytes := c.backlogBytes.Add(bytes)
+
+	outboxSegments, outboxBytes := int64(0), int64(0)
+	if c.outbox != nil {
+		depth, size := c.outbox.Depth()
+		outboxSegments, outboxBytes = int64(depth), size
+	}
+	totel.RecordDumpBacklog(ctx, queuedSegments+outboxSegments, queuedBytes+outboxBytes)
+}
+
+// uploadOne 上传单个分片：内部按配置做有限次退避重试，成功后删除本地文件并解除追踪。
+// 失败时保留本地文件，由调用方决定交入 outbox 还是向上暴露错误。
 func (c *capturer) uploadOne(ctx context.Context, objectKey, filePath string, n notice) (err error) {
 	ctx, span := totel.StartUploadOneSpan(ctx, objectKey)
 	var uploadedSize int64
@@ -304,38 +335,22 @@ func (c *capturer) uploadOne(ctx context.Context, objectKey, filePath string, n 
 		totel.EndSpan(span, &err)
 	}()
 
-	defer func() {
-		e := os.Remove(filePath)
-		if e != nil {
-			c.logger.Ctx(ctx).Errorf(`remove file %s error: %v`, filePath, e)
-		} else {
-			c.logger.Ctx(ctx).Infof(`remove file %s success`, filePath)
-			if c.untrackFile != nil {
-				c.untrackFile(filePath)
-			}
-		}
-	}()
-
-	// 调用 S3 客户端上传文件
-	// SendContentMd5 使 SDK 自动计算文件 MD5 并通过 Content-MD5 头发送，
-	// 服务端校验通过后将 MD5 作为 ETag 返回。此机制在所有 S3 兼容存储上通用。
-	// 下载侧可通过 StatObject 获取 ETag 并计算下载数据 MD5 进行一致性比对。
-	// 注意：对象过期策略统一由 `zki s3 lifecycle` 工具按桶生命周期规则管理，
-	// 代码层不设置对象级 Expires。
 	var info minio.UploadInfo
-	info, err = c.s3.FPutObject(
-		ctx,
-		objectKey,
-		filePath,
-		minio.PutObjectOptions{
-			ContentType:    combine.CompressContentType,
-			SendContentMd5: true,
-		},
-	)
+	info, err = c.uploadWithRetry(ctx, objectKey, filePath)
 	if err != nil {
 		return errors.WithStack(err)
 	}
 	uploadedSize = info.Size
+
+	// 只有上传成功才删除本地文件：失败时保留文件，避免把「未上传」伪装成「已清理」。
+	if removeErr := os.Remove(filePath); removeErr != nil {
+		c.logger.Ctx(ctx).Errorf(`remove file %s error: %v`, filePath, removeErr)
+	} else {
+		c.logger.Ctx(ctx).Infof(`remove file %s success`, filePath)
+		if c.untrackFile != nil {
+			c.untrackFile(filePath)
+		}
+	}
 
 	// 记录上传成功日志
 	// ETag 在单次上传中等于文件内容的 MD5 哈希，下载侧可据此校验完整性
@@ -346,6 +361,8 @@ func (c *capturer) uploadOne(ctx context.Context, objectKey, filePath string, n 
 	return nil
 }
 
+// upload 消费 dump 阶段产出的分片通知并逐个上传。
+// 可重试错误在重试耗尽后交入 outbox 继续重投（不阻塞 dump），配置类错误则向上暴露。
 func (c *capturer) upload(ctx context.Context, sourceChan <-chan notice, notifyChan chan<- notice) (err error) {
 	ctx, span := totel.StartUploadFileSpan(ctx)
 	defer totel.EndSpan(span, &err)
@@ -353,20 +370,42 @@ func (c *capturer) upload(ctx context.Context, sourceChan <-chan notice, notifyC
 		select {
 		case <-ctx.Done():
 			return nil
-		case n := <-sourceChan:
+		case n, open := <-sourceChan:
+			if !open {
+				return nil
+			}
 			filePath := c.filePath(n.ts)
 			objectKey := c.objectKey(n.ts)
+			// 分片离开待上传队列：积压转为「正在上传」，移交 outbox 时由 outbox 深度继续计入。
+			if info, statErr := os.Stat(filePath); statErr == nil {
+				c.trackBacklog(ctx, -1, -info.Size())
+			}
 			e := c.uploadOne(ctx, objectKey, filePath, n)
-			if e != nil {
+			if e == nil {
+				select {
+				case <-ctx.Done():
+					return nil
+				case notifyChan <- n:
+				}
+				c.logger.Ctx(ctx).Infof(`upload file %s to %s success`, filePath, objectKey)
+				continue
+			}
+
+			_, retryable := classifyUploadError(e)
+			if !retryable || c.outbox == nil {
+				// 配置类错误重投不会成功，交回上层让会话重启并暴露问题；分片文件已保留在本地。
+				if !retryable {
+					totel.RecordUploadPermanentFailure(ctx)
+				}
 				err = e
 				return errors.WithStack(e)
 			}
-			select {
-			case <-ctx.Done():
-				return nil
-			case notifyChan <- n:
-			}
-			c.logger.Ctx(ctx).Infof(`upload file %s to %s success`, filePath, objectKey)
+
+			c.outbox.Push(c.newOutboxSegment(objectKey, filePath, n))
+			c.logger.Ctx(ctx).Warnf(
+				"upload file %s failed after %d attempts, handed over to outbox: %v",
+				filePath, c.uploadCfg.RetryMaxAttempts, e,
+			)
 		}
 	}
 }

@@ -165,6 +165,16 @@
 | `none` | `none` | 无需审核 |
 | `unavailable` | `unavailable` | 分级不可用 |
 
+## captureWireBackend
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `auto` | `auto` | 自动降级 |
+| `platform` | `platform` | 平台原生 |
+| `xdp` | `xdp` | AF_XDP |
+| `afpacket` | `afpacket` | AF_PACKET |
+| `libpcap` | `libpcap` | libpcap |
+
 ## channelType
 
 | Key | 存储值 | 展示名 |
@@ -233,6 +243,16 @@
 | `continue` | `continue` | 继续解析 |
 | `recurse` | `recurse` | 递归解析 |
 | `stop` | `stop` | 终止解析 |
+
+## deviceCategory
+
+| Key | 存储值 | 展示名 |
+| --- | --- | --- |
+| `mobile` | `mobile` | 移动设备 |
+| `desktop` | `desktop` | 桌面端 |
+| `server` | `server` | 服务端 |
+| `iot` | `iot` | 物联网设备 |
+| `unknown` | `unknown` | 未知 |
 
 ## diagnosisCategory
 

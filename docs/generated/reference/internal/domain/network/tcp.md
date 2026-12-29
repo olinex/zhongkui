@@ -50,7 +50,7 @@ const (
 ```
 
 <a name="InitMetrics"></a>
-## func [InitMetrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/tcp/otel.go#L74>)
+## func [InitMetrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/tcp/otel.go#L80>)
 
 ```go
 func InitMetrics()
@@ -59,7 +59,7 @@ func InitMetrics()
 InitMetrics 初始化 TCP 流重组的 OpenTelemetry 指标，仅执行一次。
 
 <a name="Reassembler"></a>
-## type [Reassembler](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/tcp/reassembler.go#L25-L56>)
+## type [Reassembler](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/tcp/reassembler.go#L25-L58>)
 
 Reassembler 表示一个TCP流重组器，用于从TCP数据包流中重组完整的应用层消息。 该结构体使用泛型设计，支持不同类型的TCP数据包实现，如IPv4 TCP和IPv6 TCP。 Reassembler 负责管理 TCP 连接的两端（客户端和服务端），处理三次握手、四次挥手、 乱序包重组及应用层协议识别等功能。
 
@@ -86,7 +86,7 @@ type Reassembler[P TCPPacket] struct {
 ```
 
 <a name="Reassembler[P].Close"></a>
-### func \(\*Reassembler\[P\]\) [Close](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/tcp/reassembler.go#L120>)
+### func \(\*Reassembler\[P\]\) [Close](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/tcp/reassembler.go#L122>)
 
 ```go
 func (r *Reassembler[P]) Close()
@@ -95,7 +95,7 @@ func (r *Reassembler[P]) Close()
 Close 关闭流并释放客户端与服务端两侧的缓冲区资源。
 
 <a name="Reassembler[P].Meta"></a>
-### func \(\*Reassembler\[P\]\) [Meta](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/tcp/reassembler.go#L88>)
+### func \(\*Reassembler\[P\]\) [Meta](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/tcp/reassembler.go#L90>)
 
 ```go
 func (r *Reassembler[P]) Meta() *detectors.StreamMeta
@@ -104,7 +104,7 @@ func (r *Reassembler[P]) Meta() *detectors.StreamMeta
 Meta 返回当前流的元数据，包含 TraceID、四元组、双方 ISN 与被动指纹等信息。
 
 <a name="Reassembler[P].String"></a>
-### func \(\*Reassembler\[P\]\) [String](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/tcp/reassembler.go#L126>)
+### func \(\*Reassembler\[P\]\) [String](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/tcp/reassembler.go#L128>)
 
 ```go
 func (r *Reassembler[P]) String() string

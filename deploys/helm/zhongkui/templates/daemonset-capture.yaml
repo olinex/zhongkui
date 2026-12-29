@@ -25,6 +25,8 @@ spec:
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      # 采集端以非零码退出的错误（如心跳超时、配置版本不一致）需要重启才能重建会话。
+      restartPolicy: Always
       terminationGracePeriodSeconds: 30
       containers:
         - name: capture

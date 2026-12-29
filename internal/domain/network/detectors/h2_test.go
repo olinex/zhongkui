@@ -335,7 +335,7 @@ func TestH2SingleExchange(t *testing.T) {
 		So(payload.RspHeaders, ShouldResemble, []H2Header{{Name: "content-type", Value: "text/plain"}})
 		So(string(payload.RspBody), ShouldEqual, "hello")
 		So(payload.RspBodyLength, ShouldEqual, uint64(5))
-		So(payload.RspBodySkipped, ShouldBeFalse)
+		So(payload.RspBodyTruncated, ShouldBeFalse)
 		So(payload.ReqBodyLength, ShouldEqual, uint64(0))
 		So(payload.ClientSettings["HEADER_TABLE_SIZE"], ShouldResemble, []uint32{4096})
 		So(payload.ClientSettings["MAX_FRAME_SIZE"], ShouldResemble, []uint32{16384})
@@ -608,9 +608,9 @@ func TestH2RstAndGoAway(t *testing.T) {
 	})
 }
 
-// TestH2BodyLimitSkipped 验证单流正文超限后该方向正文不再累积、长度仍真实计数。
-func TestH2BodyLimitSkipped(t *testing.T) {
-	Convey("Test h2 body limit skipped", t, func() {
+// TestH2BodyLimitTruncated 验证单流正文超限后保留前 N 字节前缀并标记截断、长度仍真实计数。
+func TestH2BodyLimitTruncated(t *testing.T) {
+	Convey("Test h2 body limit truncated", t, func() {
 		conn := newH2TestConn(t, H2Limits{MaxStreamBody: 4}, false)
 		clientEncoder := newH2HeaderEncoder()
 		serverEncoder := newH2HeaderEncoder()
@@ -631,11 +631,11 @@ func TestH2BodyLimitSkipped(t *testing.T) {
 		So(err, ShouldBeNil)
 		So(payloads, ShouldHaveLength, 1)
 		payload := payloads[0]
-		So(payload.ReqBodySkipped, ShouldBeTrue)
-		So(len(payload.ReqBody), ShouldEqual, 0)
+		So(payload.ReqBodyTruncated, ShouldBeTrue)
+		So(string(payload.ReqBody), ShouldEqual, "requ")
 		So(payload.ReqBodyLength, ShouldEqual, uint64(7))
-		So(payload.RspBodySkipped, ShouldBeTrue)
-		So(len(payload.RspBody), ShouldEqual, 0)
+		So(payload.RspBodyTruncated, ShouldBeTrue)
+		So(string(payload.RspBody), ShouldEqual, "abcd")
 		So(payload.RspBodyLength, ShouldEqual, uint64(6))
 		// 其余字段照常成形
 		So(payload.RspStatusCode, ShouldEqual, 200)
@@ -721,7 +721,7 @@ func TestH2DegradeOnInvalidFrame(t *testing.T) {
 			So(err, ShouldBeNil)
 			So(payloads, ShouldHaveLength, 1)
 			So(payloads[0].ReqBodyLength, ShouldEqual, uint64(20000))
-			So(payloads[0].RspBodySkipped, ShouldBeFalse)
+			So(payloads[0].RspBodyTruncated, ShouldBeFalse)
 		})
 	})
 }
@@ -755,6 +755,11 @@ func TestH2ConcurrentStreamLimit(t *testing.T) {
 		So(byID[1], ShouldNotBeNil)
 		So(byID[3], ShouldNotBeNil)
 		So(byID[5], ShouldBeNil)
+
+		// 被拒绝的流必须可从会话读出，供组装层导出 tcp.h2.refused_streams
+		reporter, ok := conn.session.(ConnectionRefusedStreamReporter)
+		So(ok, ShouldBeTrue)
+		So(reporter.RefusedStreams(), ShouldEqual, 1)
 	})
 }
 

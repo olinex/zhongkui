@@ -299,9 +299,10 @@ func (p *PacketIPv4TCP) IngestedAt() time.Time {
 
 // TcpFingerprint 返回数据包携带的被动 TCP 指纹。
 // 指纹由 pcap 导入阶段对 SYN / SYN-ACK 握手包识别并落库，
-// 组包阶段通过该方法透传给流重组器；无指纹时返回 nil。
+// 组包阶段通过该方法透传给流重组器：握手包即使指纹库未命中（OS 与 Sig 均为空）
+// 也返回非 nil 结构，供上层区分「已拿到握手样本但未命中」与「没有握手样本」；非握手包返回 nil。
 func (p *PacketIPv4TCP) TcpFingerprint() *PacketTCPFingerprint {
-	if p.OS == "" && p.Sig == "" {
+	if !p.IsSyn() && !p.IsSynAck() {
 		return nil
 	}
 	return &p.PacketTCPFingerprint
@@ -384,9 +385,10 @@ func (p *PacketIPv6TCP) IngestedAt() time.Time {
 
 // TcpFingerprint 返回数据包携带的被动 TCP 指纹。
 // 指纹由 pcap 导入阶段对 SYN / SYN-ACK 握手包识别并落库，
-// 组包阶段通过该方法透传给流重组器；无指纹时返回 nil。
+// 组包阶段通过该方法透传给流重组器：握手包即使指纹库未命中（OS 与 Sig 均为空）
+// 也返回非 nil 结构，供上层区分「已拿到握手样本但未命中」与「没有握手样本」；非握手包返回 nil。
 func (p *PacketIPv6TCP) TcpFingerprint() *PacketTCPFingerprint {
-	if p.OS == "" && p.Sig == "" {
+	if !p.IsSyn() && !p.IsSynAck() {
 		return nil
 	}
 	return &p.PacketTCPFingerprint

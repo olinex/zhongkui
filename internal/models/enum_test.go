@@ -31,6 +31,32 @@ func TestTagRuleKindEnumClass(t *testing.T) {
 	}
 }
 
+// TestDeviceCategoryEnumClass 守卫 deviceCategory 枚举类的取值空间与常量声明一致：
+// 条目顺序即前端展示顺序，key 与 value 均取存储值，且不含零值条目。
+func TestDeviceCategoryEnumClass(t *testing.T) {
+	class, ok := enum.Get("deviceCategory")
+	if !ok {
+		t.Fatal("枚举类 deviceCategory 未注册")
+	}
+
+	want := []models.DeviceCategory{
+		models.DeviceCategoryMobile,
+		models.DeviceCategoryDesktop,
+		models.DeviceCategoryServer,
+		models.DeviceCategoryIoT,
+		models.DeviceCategoryUnknown,
+	}
+	if len(class.Entries) != len(want) {
+		t.Fatalf("deviceCategory 条目数 %d，期望 %d", len(class.Entries), len(want))
+	}
+	for i, category := range want {
+		entry := class.Entries[i]
+		if entry.Key != string(category) || entry.Value != string(category) {
+			t.Errorf("条目 %d = %+v，期望 key / value 均为 %q", i, entry, category)
+		}
+	}
+}
+
 // TestTagEventDimensionIdentityValues 守卫标签维度取值空间：包含 clientId / userId 两个标识维度、
 // 条目按取值升序，且指纹维度枚举类不含标识维度（指纹列表只服务指纹相关下拉）。
 func TestTagEventDimensionIdentityValues(t *testing.T) {

@@ -22,6 +22,7 @@
   - [func \(s \*PcapStats\) RecordPacket\(packetBytes int\)](<#PcapStats.RecordPacket>)
   - [func \(s \*PcapStats\) RecordTCPFingerprint\(\)](<#PcapStats.RecordTCPFingerprint>)
   - [func \(s \*PcapStats\) RecordTCPFingerprintError\(\)](<#PcapStats.RecordTCPFingerprintError>)
+  - [func \(s \*PcapStats\) RecordTCPFingerprintMiss\(\)](<#PcapStats.RecordTCPFingerprintMiss>)
   - [func \(s \*PcapStats\) Snapshot\(\) PcapStatsSnapshot](<#PcapStats.Snapshot>)
 - [type PcapStatsSnapshot](<#PcapStatsSnapshot>)
   - [func \(s PcapStatsSnapshot\) String\(\) string](<#PcapStatsSnapshot.String>)
@@ -55,7 +56,7 @@ func TransFromPacketToModel(ctx context.Context, i any) (any, error)
 TransFromPacketToModel 将数据包项转换为网络模型的数据转换函数。 从 PcapItem 中提取信息，使用 PacketModelBuilder 构建网络数据包模型。 对 TCP 握手包（SYN / SYN\-ACK）额外计算被动指纹并回填到模型。
 
 <a name="WithPcapStats"></a>
-## func [WithPcapStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L53>)
+## func [WithPcapStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L55>)
 
 ```go
 func WithPcapStats(ctx context.Context, stats *PcapStats) context.Context
@@ -78,7 +79,7 @@ type PcapItem struct {
 ```
 
 <a name="PcapStats"></a>
-## type [PcapStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L18-L43>)
+## type [PcapStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L18-L45>)
 
 PcapStats PCAP 导入任务统计收集器，使用原子操作保证并发安全 用于追踪每次 PCAP 导入任务的关键指标： \- 累计提取的数据包数量和字节数 \- 累计加载的各类网络模型数量（Ethernet、IPv4、IPv6、TCP、UDP） \- 任务启动时间，用于计算处理耗时和速率
 
@@ -89,7 +90,7 @@ type PcapStats struct {
 ```
 
 <a name="GetPcapStats"></a>
-### func [GetPcapStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L58>)
+### func [GetPcapStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L60>)
 
 ```go
 func GetPcapStats(ctx context.Context) *PcapStats
@@ -98,7 +99,7 @@ func GetPcapStats(ctx context.Context) *PcapStats
 GetPcapStats 从 context 中获取 PcapStats 实例
 
 <a name="NewPcapStats"></a>
-### func [NewPcapStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L46>)
+### func [NewPcapStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L48>)
 
 ```go
 func NewPcapStats() *PcapStats
@@ -107,7 +108,7 @@ func NewPcapStats() *PcapStats
 NewPcapStats 创建新的 PCAP 统计收集器实例，记录当前时间为启动时间
 
 <a name="PcapStats.RecordEth"></a>
-### func \(\*PcapStats\) [RecordEth](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L73>)
+### func \(\*PcapStats\) [RecordEth](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L75>)
 
 ```go
 func (s *PcapStats) RecordEth()
@@ -116,7 +117,7 @@ func (s *PcapStats) RecordEth()
 RecordEth 记录加载一个 Ethernet 模型
 
 <a name="PcapStats.RecordIPv4"></a>
-### func \(\*PcapStats\) [RecordIPv4](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L78>)
+### func \(\*PcapStats\) [RecordIPv4](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L80>)
 
 ```go
 func (s *PcapStats) RecordIPv4()
@@ -125,7 +126,7 @@ func (s *PcapStats) RecordIPv4()
 RecordIPv4 记录加载一个 IPv4 模型
 
 <a name="PcapStats.RecordIPv4TCP"></a>
-### func \(\*PcapStats\) [RecordIPv4TCP](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L88>)
+### func \(\*PcapStats\) [RecordIPv4TCP](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L90>)
 
 ```go
 func (s *PcapStats) RecordIPv4TCP()
@@ -134,7 +135,7 @@ func (s *PcapStats) RecordIPv4TCP()
 RecordIPv4TCP 记录加载一个 IPv4 TCP 模型
 
 <a name="PcapStats.RecordIPv4UDP"></a>
-### func \(\*PcapStats\) [RecordIPv4UDP](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L98>)
+### func \(\*PcapStats\) [RecordIPv4UDP](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L100>)
 
 ```go
 func (s *PcapStats) RecordIPv4UDP()
@@ -143,7 +144,7 @@ func (s *PcapStats) RecordIPv4UDP()
 RecordIPv4UDP 记录加载一个 IPv4 UDP 模型
 
 <a name="PcapStats.RecordIPv6"></a>
-### func \(\*PcapStats\) [RecordIPv6](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L83>)
+### func \(\*PcapStats\) [RecordIPv6](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L85>)
 
 ```go
 func (s *PcapStats) RecordIPv6()
@@ -152,7 +153,7 @@ func (s *PcapStats) RecordIPv6()
 RecordIPv6 记录加载一个 IPv6 模型
 
 <a name="PcapStats.RecordIPv6TCP"></a>
-### func \(\*PcapStats\) [RecordIPv6TCP](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L93>)
+### func \(\*PcapStats\) [RecordIPv6TCP](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L95>)
 
 ```go
 func (s *PcapStats) RecordIPv6TCP()
@@ -161,7 +162,7 @@ func (s *PcapStats) RecordIPv6TCP()
 RecordIPv6TCP 记录加载一个 IPv6 TCP 模型
 
 <a name="PcapStats.RecordIPv6UDP"></a>
-### func \(\*PcapStats\) [RecordIPv6UDP](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L103>)
+### func \(\*PcapStats\) [RecordIPv6UDP](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L105>)
 
 ```go
 func (s *PcapStats) RecordIPv6UDP()
@@ -170,7 +171,7 @@ func (s *PcapStats) RecordIPv6UDP()
 RecordIPv6UDP 记录加载一个 IPv6 UDP 模型
 
 <a name="PcapStats.RecordPacket"></a>
-### func \(\*PcapStats\) [RecordPacket](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L67>)
+### func \(\*PcapStats\) [RecordPacket](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L69>)
 
 ```go
 func (s *PcapStats) RecordPacket(packetBytes int)
@@ -179,7 +180,7 @@ func (s *PcapStats) RecordPacket(packetBytes int)
 RecordPacket 记录提取到一个数据包，原子性地累加包计数和字节数 packetBytes 为该数据包的原始字节数
 
 <a name="PcapStats.RecordTCPFingerprint"></a>
-### func \(\*PcapStats\) [RecordTCPFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L108>)
+### func \(\*PcapStats\) [RecordTCPFingerprint](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L110>)
 
 ```go
 func (s *PcapStats) RecordTCPFingerprint()
@@ -188,7 +189,7 @@ func (s *PcapStats) RecordTCPFingerprint()
 RecordTCPFingerprint 记录一次成功的 TCP 被动指纹识别（SYN / SYN\-ACK 包）
 
 <a name="PcapStats.RecordTCPFingerprintError"></a>
-### func \(\*PcapStats\) [RecordTCPFingerprintError](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L113>)
+### func \(\*PcapStats\) [RecordTCPFingerprintError](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L120>)
 
 ```go
 func (s *PcapStats) RecordTCPFingerprintError()
@@ -196,8 +197,17 @@ func (s *PcapStats) RecordTCPFingerprintError()
 
 RecordTCPFingerprintError 记录一次 TCP 被动指纹识别失败（FFI 不可用或解析错误）
 
+<a name="PcapStats.RecordTCPFingerprintMiss"></a>
+### func \(\*PcapStats\) [RecordTCPFingerprintMiss](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L115>)
+
+```go
+func (s *PcapStats) RecordTCPFingerprintMiss()
+```
+
+RecordTCPFingerprintMiss 记录一次握手包未命中指纹签名（拿到握手样本但指纹库无匹配）
+
 <a name="PcapStats.Snapshot"></a>
-### func \(\*PcapStats\) [Snapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L118>)
+### func \(\*PcapStats\) [Snapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L125>)
 
 ```go
 func (s *PcapStats) Snapshot() PcapStatsSnapshot
@@ -206,7 +216,7 @@ func (s *PcapStats) Snapshot() PcapStatsSnapshot
 Snapshot 获取当前统计数据的原子快照，返回一份不可变的副本
 
 <a name="PcapStatsSnapshot"></a>
-## type [PcapStatsSnapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L136-L161>)
+## type [PcapStatsSnapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L144-L171>)
 
 PcapStatsSnapshot 统计数据的不可变快照
 
@@ -232,6 +242,8 @@ type PcapStatsSnapshot struct {
     IPv6UDP int64
     // TCPFingerprint 累计成功的 TCP 被动指纹识别次数
     TCPFingerprint int64
+    // TCPFingerprintMiss 累计拿到握手样本但未命中指纹签名的次数
+    TCPFingerprintMiss int64
     // FingerprintErr 累计失败的 TCP 被动指纹识别次数
     FingerprintErr int64
     // Elapsed 自统计收集器创建以来经过的耗时
@@ -240,7 +252,7 @@ type PcapStatsSnapshot struct {
 ```
 
 <a name="PcapStatsSnapshot.String"></a>
-### func \(PcapStatsSnapshot\) [String](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L165>)
+### func \(PcapStatsSnapshot\) [String](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/worker/handlers/pcap/stats.go#L175>)
 
 ```go
 func (s PcapStatsSnapshot) String() string

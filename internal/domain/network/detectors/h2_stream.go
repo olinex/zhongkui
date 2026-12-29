@@ -46,14 +46,14 @@ type h2Stream struct {
 	reqBody []byte
 	// reqBodyLength 请求正文真实长度
 	reqBodyLength uint64
-	// reqBodySkipped 请求正文是否因超过单流上限而未累积
-	reqBodySkipped bool
+	// reqBodyTruncated 请求正文是否因超过单流上限被截断（仅保留前缀）
+	reqBodyTruncated bool
 	// rspBody 响应正文
 	rspBody []byte
 	// rspBodyLength 响应正文真实长度
 	rspBodyLength uint64
-	// rspBodySkipped 响应正文是否因超过单流上限而未累积
-	rspBodySkipped bool
+	// rspBodyTruncated 响应正文是否因超过单流上限被截断（仅保留前缀）
+	rspBodyTruncated bool
 	// reqEndStream 请求侧是否已收到 END_STREAM
 	reqEndStream bool
 	// rspEndStream 响应侧是否已收到 END_STREAM
@@ -130,28 +130,30 @@ func (s *h2Stream) observeFrame(c2s bool, frame *h2Frame) {
 }
 
 // appendBody 把 DATA 载荷追加到对应方向的正文缓冲。
-// 超过单流上限后该方向正文不再累积（已累积内容一并丢弃），但长度继续按真实值累计。
+// 超过单流上限时保留前 limit 字节并标记 truncated，后续字节只继续累计真实长度、不再写入缓冲。
 func (s *h2Stream) appendBody(c2s bool, data []byte, limit uint64) {
 	if c2s {
 		s.reqBodyLength += uint64(len(data))
-		if s.reqBodySkipped {
+		if s.reqBodyTruncated {
 			return
 		}
-		if uint64(len(s.reqBody))+uint64(len(data)) > limit {
-			s.reqBodySkipped = true
-			s.reqBody = nil
+		remain := limit - uint64(len(s.reqBody))
+		if uint64(len(data)) > remain {
+			s.reqBody = append(s.reqBody, data[:remain]...)
+			s.reqBodyTruncated = true
 			return
 		}
 		s.reqBody = append(s.reqBody, data...)
 		return
 	}
 	s.rspBodyLength += uint64(len(data))
-	if s.rspBodySkipped {
+	if s.rspBodyTruncated {
 		return
 	}
-	if uint64(len(s.rspBody))+uint64(len(data)) > limit {
-		s.rspBodySkipped = true
-		s.rspBody = nil
+	remain := limit - uint64(len(s.rspBody))
+	if uint64(len(data)) > remain {
+		s.rspBody = append(s.rspBody, data[:remain]...)
+		s.rspBodyTruncated = true
 		return
 	}
 	s.rspBody = append(s.rspBody, data...)

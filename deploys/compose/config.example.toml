@@ -97,9 +97,29 @@ maxRetries = 5
 dumpDir = '/data/tmp'
 encoderLevel = 2
 intervalTimeout = '1m0s'
-packetBufferSize = '95 MiB'
+segmentMaxBytes = '95 MiB'
+writeBufferSize = '64KiB'
 packetCount = 1000000
 maxRetries = 5
+retryMaxAttempts = 5
+retryInitialInterval = '1s'
+retryMaxInterval = '30s'
+outboxMaxSegments = 512
+outboxMaxBytes = '2GB'
+shutdownGrace = '30s'
+
+[capture.wire]
+# XDP 读路径与队列绑定：idlePollTimeout = 0 时回落到忙轮询，仅用于压测对照。
+# backend 显式指定后端时失败即报错、不回退：auto / platform / xdp / afpacket / libpcap。
+backend = 'auto'
+queueCount = 0
+idlePollTimeout = '20ms'
+statsInterval = '10s'
+frameSize = 0
+umemFrameCount = 4096
+rxRingSize = 2048
+fillRingSize = 2048
+compRingSize = 2048
 
 [capture.decrypt]
 # 解密依赖完整的 TCP 载荷；snapLen 过小导致单包截断时，对应 TLS 流会按透传或失败处理。
@@ -113,6 +133,7 @@ maxPendingBytes = '1MB'
 maxBufferedBytes = '256MB'
 keyWaitTimeout = '10s'
 idleTimeout = '30s'
+statsInterval = '10s'
 
 [pipeline]
 concurrency = -1

@@ -108,7 +108,9 @@ type Http2TransportListGetListItemOut struct {
 	ReqBodyHash string `json:"reqBodyHash"`
 	// ReqBodyLength 请求正文真实字节长度
 	ReqBodyLength int64 `json:"reqBodyLength" form:"kind=decByte"`
-	// ReqBodySkipped 请求正文是否未写入 S3
+	// ReqBodyTruncated 请求正文是否因超过单流上限被截断（S3 中只保存前 N 字节前缀）
+	ReqBodyTruncated bool `json:"reqBodyTruncated"`
+	// ReqBodySkipped 请求正文是否未写入 S3（S3 客户端缺失）
 	ReqBodySkipped bool `json:"reqBodySkipped"`
 	// ---- Http2Response ----
 	// RspStatusCode 响应状态码（:status 伪头），无响应为 0
@@ -123,7 +125,9 @@ type Http2TransportListGetListItemOut struct {
 	RspBodyHash string `json:"rspBodyHash"`
 	// RspBodyLength 响应正文真实字节长度
 	RspBodyLength int64 `json:"rspBodyLength" form:"kind=decByte"`
-	// RspBodySkipped 响应正文是否未写入 S3
+	// RspBodyTruncated 响应正文是否因超过单流上限被截断（S3 中只保存前 N 字节前缀）
+	RspBodyTruncated bool `json:"rspBodyTruncated"`
+	// RspBodySkipped 响应正文是否未写入 S3（S3 客户端缺失）
 	RspBodySkipped bool `json:"rspBodySkipped"`
 	// ---- Http2Timing ----
 	// ReqStart 请求侧首帧的捕获时间
@@ -184,6 +188,21 @@ type Http2TransportListGetListItemOut struct {
 	ServerSig string `json:"fpTcpServerSig"`
 	// MTU 最大传输单元
 	MTU uint16 `json:"fpTcpMtu"`
+	// HandshakeCaptured 是否捕获到握手包样本（至少一端有 SYN / SYN-ACK）
+	HandshakeCaptured bool `json:"fpTcpHandshakeCaptured"`
+	// ---- HttpFingerprint ----
+	// Browser 浏览器指纹
+	Browser string `json:"fpHttpBrowser"`
+	// BrowserQuality 浏览器指纹识别置信度
+	BrowserQuality float64 `json:"fpHttpBrowserQuality"`
+	// Server 服务端指纹
+	Server string `json:"fpHttpServer"`
+	// ServerQuality 服务端指纹识别置信度
+	ServerQuality float64 `json:"fpHttpServerQuality"`
+	// Language 语言指纹
+	Language string `json:"fpHttpLanguage"`
+	// DeviceGuess 设备类别猜测，取值来自枚举类 deviceCategory
+	DeviceGuess models.DeviceCategory `json:"fpDeviceGuess"`
 	// ---- TagsMeta ----
 	// Tags 风险标签组合
 	Tags []string `json:"tags"`
@@ -298,20 +317,22 @@ func NewHttp2TransportListGetListItemOut(p *network.Http2Transport) *Http2Transp
 		Queries:   p.Queries,
 		FileExt:   p.FileExt,
 		// ReqHeaders / ReqTrailers 为整块加密字段，仅透出密文
-		ReqHeaders:     p.ReqHeaders,
-		ReqTrailers:    p.ReqTrailers,
-		ReqBody:        p.ReqBody.Key(),
-		ReqBodyHash:    p.ReqBodyHash.Digest(),
-		ReqBodyLength:  p.ReqBodyLength,
-		ReqBodySkipped: p.ReqBodySkipped,
+		ReqHeaders:       p.ReqHeaders,
+		ReqTrailers:      p.ReqTrailers,
+		ReqBody:          p.ReqBody.Key(),
+		ReqBodyHash:      p.ReqBodyHash.Digest(),
+		ReqBodyLength:    p.ReqBodyLength,
+		ReqBodyTruncated: p.ReqBodyTruncated,
+		ReqBodySkipped:   p.ReqBodySkipped,
 		// Http2Response
-		RspStatusCode:  p.RspStatusCode,
-		RspHeaders:     p.RspHeaders,
-		RspTrailers:    p.RspTrailers,
-		RspBody:        p.RspBody.Key(),
-		RspBodyHash:    p.RspBodyHash.Digest(),
-		RspBodyLength:  p.RspBodyLength,
-		RspBodySkipped: p.RspBodySkipped,
+		RspStatusCode:    p.RspStatusCode,
+		RspHeaders:       p.RspHeaders,
+		RspTrailers:      p.RspTrailers,
+		RspBody:          p.RspBody.Key(),
+		RspBodyHash:      p.RspBodyHash.Digest(),
+		RspBodyLength:    p.RspBodyLength,
+		RspBodyTruncated: p.RspBodyTruncated,
+		RspBodySkipped:   p.RspBodySkipped,
 		// Http2Timing
 		ReqStart:      p.ReqStart,
 		ReqEnd:        p.ReqEnd,
@@ -337,13 +358,21 @@ func NewHttp2TransportListGetListItemOut(p *network.Http2Transport) *Http2Transp
 		ClientID: p.ClientID,
 		UserID:   p.UserID,
 		// TcpFingerprint
-		ClientOS:        p.ClientOS,
-		ClientOSQuality: p.ClientOSQuality,
-		ClientSig:       p.ClientSig,
-		ServerOS:        p.ServerOS,
-		ServerOSQuality: p.ServerOSQuality,
-		ServerSig:       p.ServerSig,
-		MTU:             p.MTU,
+		ClientOS:          p.ClientOS,
+		ClientOSQuality:   p.ClientOSQuality,
+		ClientSig:         p.ClientSig,
+		ServerOS:          p.ServerOS,
+		ServerOSQuality:   p.ServerOSQuality,
+		ServerSig:         p.ServerSig,
+		MTU:               p.MTU,
+		HandshakeCaptured: p.HandshakeCaptured,
+		// HttpFingerprint
+		Browser:        p.Browser,
+		BrowserQuality: p.BrowserQuality,
+		Server:         p.Server,
+		ServerQuality:  p.ServerQuality,
+		Language:       p.Language,
+		DeviceGuess:    p.DeviceGuess,
 		// TagsMeta
 		Tags: p.Tags,
 	}

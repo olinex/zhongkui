@@ -6,6 +6,7 @@
 package huginn
 
 import (
+	"net/textproto"
 	"slices"
 	"strconv"
 	"strings"
@@ -139,7 +140,8 @@ func splitHTTPLines(data string) []string {
 }
 
 // parseHTTPHeaders 解析头行列表（对应 parser.rs parse_headers 的非严格模式）。
-// 无冒号或名字为空的行被跳过；名字与值均去除首尾空白。
+// 无冒号或名字为空的行被跳过；名字与值均去除首尾空白，头名按 HTTP 规范
+// 规范化大小写（HTTP 头名大小写不敏感，签名库使用规范大小写）。
 func parseHTTPHeaders(lines []string) []httpHeaderRaw {
 	headers := make([]httpHeaderRaw, 0, len(lines))
 	for _, line := range lines {
@@ -150,7 +152,7 @@ func parseHTTPHeaders(lines []string) []httpHeaderRaw {
 		if colon < 0 {
 			continue
 		}
-		name := strings.TrimSpace(line[:colon])
+		name := textproto.CanonicalMIMEHeaderKey(strings.TrimSpace(line[:colon]))
 		if name == "" {
 			continue
 		}
@@ -215,10 +217,11 @@ func parseHTTPRequest(data []byte) (*httpRequestObservation, error) {
 
 	obs := &httpRequestObservation{
 		matching: httpObservation{
-			version: version,
-			horder:  convertHeadersToHTTPFormat(headers, true),
-			habsent: buildAbsentHeaders(headers, true),
-			expsw:   expswValue(headersMap["user-agent"]),
+			version:      version,
+			horder:       convertHeadersToHTTPFormat(headers, true),
+			habsent:      buildAbsentHeaders(headers, true),
+			expsw:        expswValue(headersMap["user-agent"]),
+			expswPresent: headersMap["user-agent"] != "",
 		},
 		lang: getHighestQualityLanguage(headersMap["accept-language"]),
 	}
@@ -272,10 +275,11 @@ func parseHTTPResponse(data []byte) (*httpResponseObservation, error) {
 
 	return &httpResponseObservation{
 		matching: httpObservation{
-			version: version,
-			horder:  convertHeadersToHTTPFormat(headers, false),
-			habsent: buildAbsentHeaders(headers, false),
-			expsw:   expswValue(headersMap["server"]),
+			version:      version,
+			horder:       convertHeadersToHTTPFormat(headers, false),
+			habsent:      buildAbsentHeaders(headers, false),
+			expsw:        expswValue(headersMap["server"]),
+			expswPresent: headersMap["server"] != "",
 		},
 	}, nil
 }

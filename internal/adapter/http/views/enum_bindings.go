@@ -20,8 +20,13 @@ var enumBindings = map[string]map[string]string{
 		"dimension": "tagEventDimension",
 	},
 	"HttpTransportListGetListItemOut": {
-		"method":      "httpMethod",
-		"httpVersion": "httpVersion",
+		"method":        "httpMethod",
+		"httpVersion":   "httpVersion",
+		"fpDeviceGuess": "deviceCategory",
+	},
+	"Http2TransportListGetListItemOut": {
+		"method":        "httpMethod",
+		"fpDeviceGuess": "deviceCategory",
 	},
 	"NotificationTargetListOut": {
 		"language": "language",

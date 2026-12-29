@@ -10,13 +10,13 @@
 
 
 <a name="NewPcapS3ObjectTask"></a>
-## func [NewPcapS3ObjectTask](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/pcap/task.go#L48>)
+## func [NewPcapS3ObjectTask](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/pcap/task.go#L53>)
 
 ```go
 func NewPcapS3ObjectTask(value *PcapS3Object) (*asynq.Task, error)
 ```
 
-NewPcapS3ObjectTask 创建一个新的 PCAP 导入异步任务。 将 PcapS3Object 序列化为 JSON 并包装为 asynq.Task。
+NewPcapS3ObjectTask 创建一个新的 PCAP 导入异步任务。 将 PcapS3Object 序列化为 JSON 并包装为 asynq.Task。 任务标识固定为对象键并启用入队去重：Feedback 是至少一次语义，重复上报不应产生重复导入。
 
 <a name="PcapS3Object"></a>
 ## type [PcapS3Object](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/network/pcap/task.go#L25-L32>)

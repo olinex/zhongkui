@@ -44,6 +44,8 @@ export const EnumClass = {
   memoryStatus: "memoryStatus",
   // 租户生命周期状态（归属 internal/models/core）：active / suspended
   tenantStatus: "tenantStatus",
+  // HTTP 指纹设备类别（归属 internal/models）：mobile / desktop / server / iot / unknown
+  deviceCategory: "deviceCategory",
   // 客户端工具调用的审核重要级（归属 internal/ai）与会话级审核阀门（归属 internal/models/ai）
   auditLevel: "auditLevel",
   reviewValve: "reviewValve",

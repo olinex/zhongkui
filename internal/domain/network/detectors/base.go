@@ -329,3 +329,10 @@ type ConnectionIdleFlushReporter interface {
 	// IdleFlushed 返回会话生命周期内累计因空闲超时收口的流数量。
 	IdleFlushed() int
 }
+
+// ConnectionRefusedStreamReporter 由会因内部容量上限拒绝流的连接级会话实现（可选）。
+// 被拒绝的流不产出任何业务对象，调用方按累计值差分导出指标，用于量化高并发下的丢行。
+type ConnectionRefusedStreamReporter interface {
+	// RefusedStreams 返回会话生命周期内累计因并发流上限被拒绝的流数量。
+	RefusedStreams() int
+}

@@ -316,8 +316,9 @@ func loadPcapOrSkip(path string, level FlowLevel, dataDir string) ([]PcapPacket,
 	return packets, nil
 }
 
-// wireFactory 是 wire 构造函数，统一为一参形式便于按平台分发。
-type wireFactory func(*reporter_v1.Config) (wire.Wire, error)
+// wireFactory 是 wire 构造函数：上下文由调用方传入，使建连日志、取消信号与超时归属本次用例，
+// 而不是在构造函数内部另起一个游离的 context。
+type wireFactory func(context.Context, *reporter_v1.Config) (wire.Wire, error)
 
 // endpoint 是一次用例的收发端点：抓包侧网卡名、发包 handle 与清理函数。
 type endpoint struct {
@@ -375,7 +376,7 @@ func Run(ctx context.Context, c Case) (Outcome, error) {
 		Promisc: true,
 		Timeout: 1,
 	}
-	w, err := factory(cfg)
+	w, err := factory(ctx, cfg)
 	if err != nil {
 		return skippedOutcome(out, fmt.Sprintf("failed to create %s wire: %v (try running with sudo)", c.Wire, err)), nil
 	}
@@ -445,6 +446,8 @@ func captureCopy(ep endpoint, w wire.Wire, packets []PcapPacket, replay func() (
 				CaptureInfo: pkt.CaptureInfo,
 			}
 			copy(cp.Data, pkt.Data)
+			// 拷贝口径只需一份独立副本：复制完成后立即归还帧，避免 AF_XDP 可用帧耗尽。
+			pkt.Release()
 			captureCh <- cp
 		}
 	}()
@@ -525,6 +528,8 @@ func captureRaw(ep endpoint, w wire.Wire, packets []PcapPacket, replay func() (*
 			}
 			captured.Add(1)
 			capturedBytes.Add(int64(len(pkt.Data)))
+			// 计数口径不保留数据：统计完立即归还帧，避免 AF_XDP 可用帧耗尽。
+			pkt.Release()
 		}
 	}()
 

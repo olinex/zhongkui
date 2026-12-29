@@ -70,6 +70,18 @@ set = "httpMethod"
 [[enums.fields]]
 field = "httpVersion"
 set = "httpVersion"
+[[enums.fields]]
+field = "fpDeviceGuess"
+set = "deviceCategory"
+
+[[enums]]
+typeName = "Http2TransportListGetListItemOut"
+[[enums.fields]]
+field = "method"
+set = "httpMethod"
+[[enums.fields]]
+field = "fpDeviceGuess"
+set = "deviceCategory"
 
 [[enums]]
 typeName = "NotificationTargetListOut"
@@ -2328,6 +2340,9 @@ column = "fp_tcp_server_sig"
 fieldName = "fpTcpMtu"
 column = "fp_tcp_mtu"
 [[HttpTransportListGet.selectFields]]
+fieldName = "fpTcpHandshakeCaptured"
+column = "fp_tcp_handshake_captured"
+[[HttpTransportListGet.selectFields]]
 fieldName = "url"
 column = "url"
 [[HttpTransportListGet.selectFields]]
@@ -3166,6 +3181,9 @@ column = "req_body_hash"
 fieldName = "reqBodyLength"
 column = "req_body_length"
 [[Http2TransportListGet.selectFields]]
+fieldName = "reqBodyTruncated"
+column = "req_body_truncated"
+[[Http2TransportListGet.selectFields]]
 fieldName = "reqBodySkipped"
 column = "req_body_skipped"
 [[Http2TransportListGet.selectFields]]
@@ -3186,6 +3204,9 @@ column = "rsp_body_hash"
 [[Http2TransportListGet.selectFields]]
 fieldName = "rspBodyLength"
 column = "rsp_body_length"
+[[Http2TransportListGet.selectFields]]
+fieldName = "rspBodyTruncated"
+column = "rsp_body_truncated"
 [[Http2TransportListGet.selectFields]]
 fieldName = "rspBodySkipped"
 column = "rsp_body_skipped"
@@ -3270,6 +3291,27 @@ column = "fp_tcp_server_sig"
 [[Http2TransportListGet.selectFields]]
 fieldName = "fpTcpMtu"
 column = "fp_tcp_mtu"
+[[Http2TransportListGet.selectFields]]
+fieldName = "fpTcpHandshakeCaptured"
+column = "fp_tcp_handshake_captured"
+[[Http2TransportListGet.selectFields]]
+fieldName = "fpHttpBrowser"
+column = "fp_http_browser"
+[[Http2TransportListGet.selectFields]]
+fieldName = "fpHttpBrowserQuality"
+column = "fp_http_browser_quality"
+[[Http2TransportListGet.selectFields]]
+fieldName = "fpHttpServer"
+column = "fp_http_server"
+[[Http2TransportListGet.selectFields]]
+fieldName = "fpHttpServerQuality"
+column = "fp_http_server_quality"
+[[Http2TransportListGet.selectFields]]
+fieldName = "fpHttpLanguage"
+column = "fp_http_language"
+[[Http2TransportListGet.selectFields]]
+fieldName = "fpDeviceGuess"
+column = "fp_device_guess"
 [[Http2TransportListGet.selectFields]]
 fieldName = "tags"
 column = "tags"

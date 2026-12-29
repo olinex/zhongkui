@@ -16,9 +16,12 @@ package detectors
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/textproto"
 	"net/url"
 	"slices"
 	"strings"
@@ -178,18 +181,18 @@ type H2StreamPayload struct {
 	RspTrailers []H2Header
 	// RspStatusCode 响应状态码（:status 伪头），无响应为 0
 	RspStatusCode uint32
-	// ReqBody 请求正文，超限被跳过时为 nil
+	// ReqBody 请求正文（超限时仅保留前 N 字节前缀）
 	ReqBody []byte
 	// ReqBodyLength 请求正文真实长度（超限后仍继续累计）
 	ReqBodyLength uint64
-	// ReqBodySkipped 请求正文是否因超过单流上限而未累积
-	ReqBodySkipped bool
-	// RspBody 响应正文，超限被跳过时为 nil
+	// ReqBodyTruncated 请求正文是否因超过单流上限被截断
+	ReqBodyTruncated bool
+	// RspBody 响应正文（超限时仅保留前 N 字节前缀）
 	RspBody []byte
 	// RspBodyLength 响应正文真实长度（超限后仍继续累计）
 	RspBodyLength uint64
-	// RspBodySkipped 响应正文是否因超过单流上限而未累积
-	RspBodySkipped bool
+	// RspBodyTruncated 响应正文是否因超过单流上限被截断
+	RspBodyTruncated bool
 	// FrameCount 该流相关的帧总数（两个方向合计）
 	FrameCount int
 	// DataFrameCount 该流相关的 DATA 帧数（两个方向合计）
@@ -336,7 +339,7 @@ func newH2Transport(
 	wg, ctx := errgroupx.WithContext(ctx)
 	wg.GoNamed("req-body", func() error {
 		info, berr := n.NewHttp2RequestBody(
-			ctx, client, payload.ReqBody, int64(payload.ReqBodyLength), payload.ReqBodySkipped, baseMeta.Tenant,
+			ctx, client, payload.ReqBody, int64(payload.ReqBodyLength), payload.ReqBodyTruncated, baseMeta.Tenant,
 		)
 		if berr != nil {
 			return errors.WithStack(berr)
@@ -346,7 +349,7 @@ func newH2Transport(
 	})
 	wg.GoNamed("rsp-body", func() error {
 		info, berr := n.NewHttp2ResponseBody(
-			ctx, client, payload.RspBody, int64(payload.RspBodyLength), payload.RspBodySkipped, baseMeta.Tenant,
+			ctx, client, payload.RspBody, int64(payload.RspBodyLength), payload.RspBodyTruncated, baseMeta.Tenant,
 		)
 		if berr != nil {
 			return errors.WithStack(berr)
@@ -415,8 +418,74 @@ func newH2Transport(
 			ClientSettings:   n.NewHttp2Settings(payload.ClientSettings),
 			ServerSettings:   n.NewHttp2Settings(payload.ServerSettings),
 		},
-		TcpFingerprint: buildTcpFingerprint(streamMeta),
+		TcpFingerprint:  buildTcpFingerprint(streamMeta),
+		HttpFingerprint: buildH2HttpFingerprint(streamMeta, payload),
 	}, nil
+}
+
+// buildH2HttpFingerprint 由 h2 有序头块重建等价 h1 的原始头字节并复用 HTTP 指纹分析。
+// h2 头名在协议层固定小写，重建时按 HTTP/1.1 规范大小写规范化（如 user-agent → User-Agent），
+// 使 huginn 的签名匹配与 h1 口径一致；:authority 映射为 Host 头，其余伪头不进入头块。
+func buildH2HttpFingerprint(streamMeta *StreamMeta, payload *H2StreamPayload) n.HttpFingerprint {
+	return analyzeHttpFingerprint(streamMeta, h2RawRequestHeaders(payload), h2RawResponseHeaders(payload))
+}
+
+// h2RawRequestHeaders 把 h2 请求头重建为 HTTP/1.1 请求头字节（含请求行与 Host）。
+// 请求方法不在 HTTP/1.x 白名单或缺少方法时返回 nil，由调用方保持指纹零值。
+func h2RawRequestHeaders(payload *H2StreamPayload) []byte {
+	if payload.Method == "" {
+		return nil
+	}
+	path := payload.Path
+	if path == "" {
+		path = "/"
+	}
+	var buf bytes.Buffer
+	buf.WriteString(payload.Method)
+	buf.WriteByte(' ')
+	buf.WriteString(path)
+	buf.WriteString(" HTTP/1.1\r\n")
+	if payload.Authority != "" {
+		buf.WriteString("Host: ")
+		buf.WriteString(payload.Authority)
+		buf.WriteString("\r\n")
+	}
+	for _, header := range payload.ReqHeaders {
+		if strings.HasPrefix(header.Name, ":") {
+			continue
+		}
+		buf.WriteString(textproto.CanonicalMIMEHeaderKey(header.Name))
+		buf.WriteString(": ")
+		buf.WriteString(header.Value)
+		buf.WriteString("\r\n")
+	}
+	buf.WriteString("\r\n")
+	return buf.Bytes()
+}
+
+// h2RawResponseHeaders 把 h2 响应头重建为 HTTP/1.1 响应头字节（含状态行）。
+// 状态码缺失或非法时返回 nil，由调用方保持指纹零值。
+func h2RawResponseHeaders(payload *H2StreamPayload) []byte {
+	if payload.RspStatusCode < 100 || payload.RspStatusCode > 999 {
+		return nil
+	}
+	text := http.StatusText(int(payload.RspStatusCode))
+	if text == "" {
+		text = "Status"
+	}
+	var buf bytes.Buffer
+	fmt.Fprintf(&buf, "HTTP/1.1 %d %s\r\n", payload.RspStatusCode, text)
+	for _, header := range payload.RspHeaders {
+		if strings.HasPrefix(header.Name, ":") {
+			continue
+		}
+		buf.WriteString(textproto.CanonicalMIMEHeaderKey(header.Name))
+		buf.WriteString(": ")
+		buf.WriteString(header.Value)
+		buf.WriteString("\r\n")
+	}
+	buf.WriteString("\r\n")
+	return buf.Bytes()
 }
 
 // h2TimingFallback 在帧级时间戳缺失时回退到流起始时间。
@@ -491,6 +560,8 @@ type h2Conn struct {
 	now time.Time
 	// idleFlushed 累计因空闲超时收口的流数量，由重组器差分后累加指标
 	idleFlushed int
+	// refusedStreams 累计因并发流上限被拒绝的流数量，由重组器差分后累加指标
+	refusedStreams int
 	// emitted 本次调用中已收口、待返回的流（按收口顺序）
 	emitted []*h2Stream
 	// goawayReceived 是否收到过 GOAWAY
@@ -1014,6 +1085,7 @@ func (c *h2Conn) createStream(id uint32, parentID uint32, isPush bool) *h2Stream
 	}
 	if c.activeStreams >= c.limits.MaxConcurrentStreams {
 		c.refused[id] = h2ErrCodeRefusedStream
+		c.refusedStreams++
 		return nil
 	}
 	stream := &h2Stream{id: id, parentID: parentID, isPush: isPush}
@@ -1088,10 +1160,10 @@ func (c *h2Conn) payloadOf(stream *h2Stream) *H2StreamPayload {
 		RspStatusCode:      stream.rspStatus,
 		ReqBody:            stream.reqBody,
 		ReqBodyLength:      stream.reqBodyLength,
-		ReqBodySkipped:     stream.reqBodySkipped,
+		ReqBodyTruncated:   stream.reqBodyTruncated,
 		RspBody:            stream.rspBody,
 		RspBodyLength:      stream.rspBodyLength,
-		RspBodySkipped:     stream.rspBodySkipped,
+		RspBodyTruncated:   stream.rspBodyTruncated,
 		FrameCount:         stream.reqFrameCount + stream.rspFrameCount,
 		DataFrameCount:     stream.dataFrameCount,
 		HeaderBlockCount:   stream.headerBlockCount,
@@ -1171,6 +1243,11 @@ func (c *h2Conn) Flush(ctx context.Context) []BatchItem {
 // IdleFlushed 实现 ConnectionIdleFlushReporter：返回累计因空闲超时收口的流数量。
 func (c *h2Conn) IdleFlushed() int {
 	return c.idleFlushed
+}
+
+// RefusedStreams 实现 ConnectionRefusedStreamReporter：返回累计因并发流上限被拒绝的流数量。
+func (c *h2Conn) RefusedStreams() int {
+	return c.refusedStreams
 }
 
 // degrade 把连接标记为降级并返回携带降级原因的 h2 解析错误。

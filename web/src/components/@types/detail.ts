@@ -11,4 +11,6 @@ export interface DetailField {
   length: number;
   value: unknown;
   type: BackendDataType;
+  // enumType 字段所属枚举类名（来自 OPTIONS 自省），存在时 plain 渲染按枚举缓存解析 label
+  enumType?: string;
 }

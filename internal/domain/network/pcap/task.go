@@ -43,12 +43,21 @@ func (o *PcapS3Object) GetObjectKey() string {
 	)
 }
 
+// pcapImportUniqueTTL 是导入任务的入队幂等窗口：同一对象键在该时长内最多入队一次。
+// 窗口需覆盖「Feedback 重连重发 + 任务排队 + 执行」的总时长，取 24 小时。
+const pcapImportUniqueTTL = 24 * time.Hour
+
 // NewPcapS3ObjectTask 创建一个新的 PCAP 导入异步任务。
 // 将 PcapS3Object 序列化为 JSON 并包装为 asynq.Task。
+// 任务标识固定为对象键并启用入队去重：Feedback 是至少一次语义，重复上报不应产生重复导入。
 func NewPcapS3ObjectTask(value *PcapS3Object) (*asynq.Task, error) {
 	bytes, err := json.Marshal(value)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
-	return asynq.NewTask(jobs.PcapImport, bytes, asynq.MaxRetry(0)), nil
+	return asynq.NewTask(jobs.PcapImport, bytes,
+		asynq.MaxRetry(0),
+		asynq.TaskID(value.GetObjectKey()),
+		asynq.Unique(pcapImportUniqueTTL),
+	), nil
 }

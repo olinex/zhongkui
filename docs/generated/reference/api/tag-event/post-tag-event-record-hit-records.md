@@ -73,10 +73,11 @@
 | fpTcpServerOsQuality | float64 | - | - | - | - |
 | fpTcpServerSig | string | - | - | - | - |
 | fpTcpMtu | uint16 | - | - | - | - |
-| url | string | - | - | - | - |
+| fpTcpHandshakeCaptured | bool | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| url | string | - | - | - | - |
 | scheme | string | - | - | - | - |
 | host | string | - | - | - | - |
 | path | string | - | - | - | - |
@@ -337,17 +338,17 @@
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
 | fpHttpLanguage | string | - | - | - | - |
-| fpDeviceGuess | string | - | - | - | - |
+| fpDeviceGuess | models.DeviceCategory | - | - | deviceCategory：mobile、desktop、server、iot、unknown | - |
 | apiID | serializer.HexUUID | - | - | - | - |
 | api | string | - | - | - | - |
 | apiConfidence | float64 | - | - | - | - |
 | apiBatch | uint32 | - | - | - | - |
 | clientId | string | - | - | - | - |
 | userId | string | - | - | - | - |
-| clientConsumed | uint64 | - | - | - | - |
 
 | 字段 | 类型 | 必填 | 校验 | 枚举 | 默认值 |
 | --- | --- | --- | --- | --- | --- |
+| clientConsumed | uint64 | - | - | - | - |
 | clientStartPayloadOffset | uint64 | - | - | - | - |
 | clientEndPayloadOffset | uint64 | - | - | - | - |
 | clientStartTimestamp | time.Time | - | - | - | - |
@@ -393,6 +394,7 @@
       "fpTcpServerOsQuality": 0,
       "fpTcpServerSig": "string",
       "fpTcpMtu": 0,
+      "fpTcpHandshakeCaptured": false,
       "url": "string",
       "scheme": "string",
       "host": "string",
@@ -582,7 +584,7 @@
       "fpHttpServer": "string",
       "fpHttpServerQuality": 0,
       "fpHttpLanguage": "string",
-      "fpDeviceGuess": "string",
+      "fpDeviceGuess": "mobile",
       "apiID": "",
       "api": "string",
       "apiConfidence": 0,

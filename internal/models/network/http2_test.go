@@ -188,8 +188,8 @@ func TestHttp2TransportKeyTags(t *testing.T) {
 	}
 }
 
-// TestHttp2BodySkipped 校验正文落库在跳过场景下只保留真实长度：
-// S3 客户端缺失与正文超限都不报错，也不产生对象键与摘要。
+// TestHttp2BodySkipped 校验正文落库在跳过与截断场景下只保留真实长度：
+// S3 客户端缺失时不报错也不产生对象键与摘要；正文超限截断时保留真实长度并标记 truncated。
 func TestHttp2BodySkipped(t *testing.T) {
 	ctx := context.Background()
 
@@ -200,6 +200,9 @@ func TestHttp2BodySkipped(t *testing.T) {
 	if !req.ReqBodySkipped {
 		t.Error("S3 客户端缺失时 ReqBodySkipped 必须为 true")
 	}
+	if req.ReqBodyTruncated {
+		t.Error("未截断时 ReqBodyTruncated 必须为 false")
+	}
 	if req.ReqBodyLength != 6 {
 		t.Errorf("ReqBodyLength = %d, want 6", req.ReqBodyLength)
 	}
@@ -207,12 +210,15 @@ func TestHttp2BodySkipped(t *testing.T) {
 		t.Errorf("跳过上传时不应产生对象键与摘要: key=%q hash=%q", req.ReqBody.Key(), req.ReqBodyHash.Digest())
 	}
 
-	rsp, err := NewHttp2ResponseBody(ctx, nil, nil, 9<<20, true, "default")
+	rsp, err := NewHttp2ResponseBody(ctx, nil, []byte("prefix"), 9<<20, true, "default")
 	if err != nil {
 		t.Fatalf("NewHttp2ResponseBody 返回错误: %v", err)
 	}
+	if !rsp.RspBodyTruncated {
+		t.Error("正文超限时 RspBodyTruncated 必须为 true")
+	}
 	if !rsp.RspBodySkipped {
-		t.Error("正文超限时 RspBodySkipped 必须为 true")
+		t.Error("S3 客户端缺失时 RspBodySkipped 必须为 true")
 	}
 	if rsp.RspBodyLength != 9<<20 {
 		t.Errorf("RspBodyLength = %d, want %d", rsp.RspBodyLength, 9<<20)

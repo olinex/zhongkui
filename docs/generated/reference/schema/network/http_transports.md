@@ -68,6 +68,7 @@ HttpTransport 表示HTTP传输层信息
 | fp_tcp_server_os_quality | Float64 CODEC(ZSTD(3)) | 否 | - | ServerOSQuality 服务端操作系统识别置信度 |
 | fp_tcp_server_sig | String CODEC(ZSTD(3)) | 否 | - | ServerSig 服务端 TCP 签名 |
 | fp_tcp_mtu | UInt16 CODEC(ZSTD(3)) | 否 | - | MTU MTU 值 |
+| fp_tcp_handshake_captured | Bool CODEC(ZSTD(3)) | 否 | - | HandshakeCaptured 是否捕获到握手包样本（至少一端有 SYN / SYN-ACK）； false 表示整条流没有握手样本，指纹字段为空不能归因于指纹库未命中 |
 | url | String CODEC(ZSTD(3)) | 否 | - | URL 完整的请求URL，包含协议、主机、路径、查询参数和片段 |
 | scheme | LowCardinality(String) CODEC(ZSTD(3)) | 否 | - | Scheme 协议方案，如http、https、ftp等 |
 | host | String CODEC(ZSTD(3)) | 否 | - | Host 主机名或IP地址，请求的目标服务器 |
@@ -257,7 +258,7 @@ HttpTransport 表示HTTP传输层信息
 | fp_http_server | String CODEC(ZSTD(3)) | 否 | - | Server 服务端软件 |
 | fp_http_server_quality | Float64 CODEC(ZSTD(3)) | 否 | - | ServerQuality 服务端软件识别置信度 |
 | fp_http_language | String CODEC(ZSTD(3)) | 否 | - | Language HTTP 语言 |
-| fp_device_guess | String CODEC(ZSTD(3)) | 否 | - | DeviceGuess 设备类别猜测 |
+| fp_device_guess | String CODEC(ZSTD(3)) | 否 | - | DeviceGuess 设备类别猜测，取值来自枚举类 deviceCategory |
 | api_id | FixedString(16) CODEC(ZSTD(3)) | 否 | - | ApiID 识别到的 API 方法节点唯一标识，未识别时为空 |
 | api | String CODEC(ZSTD(3)) | 否 | - | Api 识别到的 API 路径模板（含端点），如 /api.example.com:443/users/&lt;int> |
 | api_confidence | Float64 CODEC(ZSTD(3)) | 否 | - | ApiConfidence 识别置信度（0~1 之间），未识别时为 0 |

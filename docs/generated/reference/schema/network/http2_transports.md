@@ -21,6 +21,7 @@ Http2Transport 表示明文 HTTP/2（h2c）一条流的完整落库模型，对�
   - ApiMeta:           API 归属（由 API 识别阶段回填）
   - IdentityMeta:      客户端 / 用户标识（由身份识别阶段回填）
   - TcpFingerprint:    TCP 被动指纹
+  - HttpFingerprint:   Http 指纹与设备类别猜测
   - TagsMeta:          风险标签（由标签识别阶段回填）
 
 ## 归属域
@@ -67,16 +68,18 @@ Http2Transport 表示明文 HTTP/2（h2c）一条流的完整落库模型，对�
 | req_headers | String CODEC(ZSTD(3)) | 否 | - | ReqHeaders 请求头，明文为「名称 → 取值数组」的 JSON 对象，加密存储 |
 | req_trailers | String CODEC(ZSTD(3)) | 否 | - | ReqTrailers 请求尾，明文为「名称 → 取值数组」的 JSON 对象，加密存储 |
 | req_body | String CODEC(ZSTD(3)) | 否 | - | ReqBody 请求正文在 S3 中的对象键（经 s3crypto 序列化器封装），空值表示内容为空或未上传 |
-| req_body_hash | String CODEC(ZSTD(3)) | 否 | - | ReqBodyHash 请求正文内容的 HMAC-SHA256 摘要（hex 编码，带密钥防离线爆破）；跳过上传时为空 |
-| req_body_length | Int64 CODEC(ZSTD(3)) | 否 | - | ReqBodyLength 请求正文真实字节长度（正文被跳过时仍为真实长度） |
-| req_body_skipped | Bool | 否 | - | ReqBodySkipped 请求正文是否未写入 S3（超过单流上限或 S3 客户端缺失） |
+| req_body_hash | String CODEC(ZSTD(3)) | 否 | - | ReqBodyHash 请求正文内容的 HMAC-SHA256 摘要（hex 编码，带密钥防离线爆破）；未上传时为空 |
+| req_body_length | Int64 CODEC(ZSTD(3)) | 否 | - | ReqBodyLength 请求正文真实字节长度（正文被截断或未上传时仍为真实长度） |
+| req_body_truncated | Bool | 否 | - | ReqBodyTruncated 请求正文是否因超过单流上限被截断（S3 中只保存前 N 字节前缀） |
+| req_body_skipped | Bool | 否 | - | ReqBodySkipped 请求正文是否未写入 S3（S3 客户端缺失） |
 | rsp_status_code | UInt16 CODEC(ZSTD(3)) | 否 | - | RspStatusCode 响应状态码（:status 伪头），无响应为 0 |
 | rsp_headers | String CODEC(ZSTD(3)) | 否 | - | RspHeaders 响应头，明文为「名称 → 取值数组」的 JSON 对象，加密存储 |
 | rsp_trailers | String CODEC(ZSTD(3)) | 否 | - | RspTrailers 响应尾，明文为「名称 → 取值数组」的 JSON 对象，加密存储 |
 | rsp_body | String CODEC(ZSTD(3)) | 否 | - | RspBody 响应正文在 S3 中的对象键（经 s3crypto 序列化器封装），空值表示内容为空或未上传 |
-| rsp_body_hash | String CODEC(ZSTD(3)) | 否 | - | RspBodyHash 响应正文内容的 HMAC-SHA256 摘要（hex 编码，带密钥防离线爆破）；跳过上传时为空 |
-| rsp_body_length | Int64 CODEC(ZSTD(3)) | 否 | - | RspBodyLength 响应正文真实字节长度（正文被跳过时仍为真实长度） |
-| rsp_body_skipped | Bool | 否 | - | RspBodySkipped 响应正文是否未写入 S3（超过单流上限或 S3 客户端缺失） |
+| rsp_body_hash | String CODEC(ZSTD(3)) | 否 | - | RspBodyHash 响应正文内容的 HMAC-SHA256 摘要（hex 编码，带密钥防离线爆破）；未上传时为空 |
+| rsp_body_length | Int64 CODEC(ZSTD(3)) | 否 | - | RspBodyLength 响应正文真实字节长度（正文被截断或未上传时仍为真实长度） |
+| rsp_body_truncated | Bool | 否 | - | RspBodyTruncated 响应正文是否因超过单流上限被截断（S3 中只保存前 N 字节前缀） |
+| rsp_body_skipped | Bool | 否 | - | RspBodySkipped 响应正文是否未写入 S3（S3 客户端缺失） |
 | req_start | DateTime64(6, 'UTC') CODEC(DoubleDelta, ZSTD(3)) | 否 | - | ReqStart 请求侧首帧的捕获时间 |
 | req_end | DateTime64(6, 'UTC') CODEC(DoubleDelta, ZSTD(3)) | 否 | - | ReqEnd 请求侧末帧的捕获时间 |
 | rsp_start | DateTime64(6, 'UTC') CODEC(DoubleDelta, ZSTD(3)) | 否 | - | RspStart 响应侧首帧的捕获时间 |
@@ -104,6 +107,13 @@ Http2Transport 表示明文 HTTP/2（h2c）一条流的完整落库模型，对�
 | fp_tcp_server_os_quality | Float64 CODEC(ZSTD(3)) | 否 | - | ServerOSQuality 服务端操作系统识别置信度 |
 | fp_tcp_server_sig | String CODEC(ZSTD(3)) | 否 | - | ServerSig 服务端 TCP 签名 |
 | fp_tcp_mtu | UInt16 CODEC(ZSTD(3)) | 否 | - | MTU MTU 值 |
+| fp_tcp_handshake_captured | Bool CODEC(ZSTD(3)) | 否 | - | HandshakeCaptured 是否捕获到握手包样本（至少一端有 SYN / SYN-ACK）； false 表示整条流没有握手样本，指纹字段为空不能归因于指纹库未命中 |
+| fp_http_browser | String CODEC(ZSTD(3)) | 否 | - | Browser 浏览器 |
+| fp_http_browser_quality | Float64 CODEC(ZSTD(3)) | 否 | - | BrowserQuality 浏览器识别置信度 |
+| fp_http_server | String CODEC(ZSTD(3)) | 否 | - | Server 服务端软件 |
+| fp_http_server_quality | Float64 CODEC(ZSTD(3)) | 否 | - | ServerQuality 服务端软件识别置信度 |
+| fp_http_language | String CODEC(ZSTD(3)) | 否 | - | Language HTTP 语言 |
+| fp_device_guess | String CODEC(ZSTD(3)) | 否 | - | DeviceGuess 设备类别猜测，取值来自枚举类 deviceCategory |
 | tags | Array(String) | 否 | - | Tags 风险标签组合，存储去重排序后的标签数组 ClickHouse 中使用 Array(String) 类型存储 |
 | tag_rules | String CODEC(ZSTD(3)) | 否 | - | TagRules 标签归属：标签 → 产生该标签的标签规则 ID 集合，以 JSON 文本存储 （ClickHouse 中使用 String 类型），供反馈入口与传输详情把标签回链到规则； 历史数据为空串，表示该传输尚未记录归属 |
 

@@ -13,7 +13,7 @@
 - 数据源：插件 `init()` 自注册；类型键单一来源；schema 必填；租户独立池；下推必须是真实匹配行的超集。
 - HotSync：新增变更域必须绑定 `Reconciler`；禁止自建广播 / 监听；事件只带信号；兜底周期显式声明。
 - 可观测：指标名与属性只在 `internal/domain/metrics`；常开双写；delta 落库；无内置判定阈值；分布不得用均值替代。
-- 采集：统一 `wire.Wire`；先落盘 `.zkcn` 再上传；gRPC Watch / Feedback；状态键带租约；ClickHouse 用跳过索引。
+- 采集：统一 `wire.Wire`；先落盘 `.zkcn` 再上传；上传失败走进程内 outbox，导入入队按对象键幂等；XDP 按 RX 队列 fan-out 并合流、空闲用 poll + need_wakeup；gRPC Watch / Feedback；状态键带租约；ClickHouse 用跳过索引。
 - 批量：集合化动作用 `POST /{resource}/{action}`；`FlexList` 1..100；`BatchResultOut` 结构化失败；幂等语义固定。
 - 投影：`fields` 非空即投影，`selectFields` 必须全覆盖；同行列禁止循环回填；跨行补全禁止 N+1。
 - 关键词：条件恒 AND；单个带括号 OR 组；白名单来自 `filterByFields`；禁用 `greedy`。
@@ -111,9 +111,18 @@
 
 ### 采集与流量（Capture & Traffic）
 
-- **抓包统一经 `wire.Wire`**：以 `Name` / `LinkType` / `SetBPFFilter` / `ZeroCopyReadPacketData` / `Close` 为契约，由 `wire.NewWire` 选路（Linux XDP Native → Generic → afpacket；Darwin 与其他走 libpcap）；禁止直接 `pcap.OpenLive`。
+- **抓包统一经 `wire.Wire`**：以 `Name` / `LinkType` / `SetBPFFilter` / `ZeroCopyReadPacketData` / `Release` / `Close` 为契约，由 `wire.NewWire` 按 `capture.wire.backend` 选路（`auto` 为 Linux XDP Native → Generic → afpacket → libpcap、Darwin 与其他走 libpcap；`platform` / `xdp` / `afpacket` / `libpcap` 为强制指定，创建失败必须直接报错、禁止静默回退）；禁止直接 `pcap.OpenLive`。创建前必须打印该网卡的后端可用矩阵（`wire.ProbeBackends` + `wire.DescribeProbes`），探测实现归 `internal/adapter/capture/wire`，工具层（基准、`cmd/nic_probe`）只能反向复用，不得在 `internal/tooling` 另存一份。`ZeroCopyReadPacketData` 允许在无包时阻塞（见下条），调用方必须继续容忍 `EAGAIN`。
+- **帧租约**：`RawPacket.Data` 直接引用后端帧缓冲（AF_XDP 为 UMEM 帧），有效期到 `RawPacket.Release` 或下一次读取；消费方必须在用完后立即 `Release`（`dump` 在 `WritePacket` 之后、`DecryptWire` 对丢弃或已深拷贝的原帧），需要跨帧保留时必须自行复制，禁止把 `Data` 当作独立缓冲延后使用。漏归还会耗尽该队列可用帧，只能靠 `capture.xdp.fill_ring_empty` / `rx_dropped` 发现。
+- **帧时间戳语义**：`CaptureInfo.Timestamp` 的来源由 `Wire.TimestampSource()` 标注并在采集启动日志打印——XDP 是 `user_space`（dequeue 时取 `time.Now()`，含内核排队与 `poll` 唤醒延迟），afpacket / libpcap 是 `kernel`；跨后端的 pcap 时间戳不得直接比较，需要毫秒级时序时显式选 `afpacket` / `libpcap`。
+- **过滤表达式编译与子集**：表达式统一经 `wire.compileEthernetFilter`（libpcap dead handle、链路类型固定以太网）编译为 cBPF，禁止为编译打开实时句柄（`pcap.OpenLive`）；afpacket 下发 cBPF、XDP 把同一份 cBPF 翻译为 eBPF，超出翻译子集必须在 `SetBPFFilter` 失败而不是放行全量。受支持范围与能力边界以 `docs/curated/explanation/capture-pipeline.md` §5.1 为准，对外自检入口是 `zki describe bpf`。
+- **XDP 读路径的空闲等待、ring 偏移与多队列**：RX 环为空时按 `capture.wire.idlePollTimeout` 阻塞在 `poll`，内核置 `XDP_RING_NEED_WAKEUP` 时用 `recvfrom(MSG_DONTWAIT)` 唤醒（FILL / RX 唤醒走接收路径，`sendto` 只用于 TX）；该值配 0 仅允许用于压测对照。ring 的 producer / consumer / flags / desc 必须按 `XDP_MMAP_OFFSETS` 的四个偏移各自定位，三个 ring 各用自己的区域页偏移 mmap，不得由 `Desc` 推导其余字段。每个 RX 队列独占一套 UMEM / 三环 / socket 与一个读协程，XDP 程序以 `ctx->rx_queue_index` 作为 `xsk_map` 键；队列数取 `min(网卡 RX 队列数, 64, capture.wire.queueCount)`，被裁剪时启动日志必须给出被忽略的队列区间。
+- **丢包与积压必须可观测**：按 `capture.wire.statsInterval` 逐队列读 `XDP_STATISTICS`，导出 `capture.xdp.rx_dropped` / `rx_ring_full` / `fill_ring_empty` / `rx_invalid_descs`（attr `queue`，取增量）；dump 侧导出 `capture.dump.backlog.segments` / `backlog.bytes`（待上传队列 + outbox）。单个队列统计读取失败只告警一次并停止该队列轮询，禁止反复刷日志。
 - **抓包性能基线统一入口**：`zki benchmark capture` 按 wire（`libpcap` / `platform` / `afpacket` / `xdp` / `xdp-native`）× 流量档位（`smoke` / `small` / `big`）× 抓取口径（`copy` / `raw`，可选 `--slow` 回放）运行基线；`go test -bench ./internal/tooling/benchmark/capture` 仅为同一 runner 的薄包装，不得再在测试文件中复制编排逻辑。pcap 数据用 `zki benchmark capture --prepare` 准备；环回 / veth / 物理网卡抓包需 root，环境不支持时按 skipped 处理而非失败。
+- **XDP 实机验证入口**：`scripts/verify-xdp.sh` 汇总内核能力、网卡 RX 队列数、`cmd/nic_probe` 探测与 `xdp` / `xdp-native` 基准运行，并对「绑定 N/M 队列、need_wakeup、zero-copy、空闲等待」逐项给出 PASS / FAIL / SKIP；背压与 `rx_dropped` 的判定步骤由脚本打印。容器 / 虚拟网卡（veth、virtio 单队列）不足以证明多队列与零拷贝，结论必须在目标物理网卡上得出。
+- **致命错误受控退出**：心跳超时、全局版本错位与配置版本不连续必须返回 `capture.FatalError`（带 `FatalReason`），禁止 `panic`；`runWithRetry` 用 `backoff.Permanent` 跳过重试，`zki run capture` 以非零码退出（上下文取消按正常停止处理）并计 `capture.fatal`（attr `reason`）。对应进程守护必须显式声明重启策略（systemd `Restart=always`、Compose `restart: unless-stopped`、Helm `restartPolicy: Always`）。
 - **先落盘再上传**：Zstd + AES-GCM 流式写出 `.zkcn` 分片，对象键 `pcap/{tenant}/{name}/{version}/{unixmilli}_{sessionID}.zkcn`。
+- **上传可靠性与 outbox**：分片上传必须在 `uploadOne` 内对可重试错误做有界退避（`upload.retry*`），重试耗尽后交入进程内 outbox 继续重投（`upload.outbox*`，超限淘汰最旧）；只有上传成功才删除本地文件并解除 `pendingFiles` 追踪，禁止用协程级重启代替分片级重试。分片密钥不落盘，outbox 不提供跨重启恢复，`Shutdown` 按 `upload.shutdownGrace` 收尾后保留未上传分片并告警。
+- **Feedback 至少一次与导入幂等**：`uploaded=true` 是至少一次语义，Reporter 入队必须以对象键为幂等键（`asynq.TaskID` + `asynq.Unique` 24h），重复入队按已处理返回并计指标，禁止把重复上报判为流错误。
 - **平台一致性经 gRPC**：以 `reporter_v1` 的 Watch / Feedback 交互；配置存 etcd、元数据存 DB，写操作需双写。
 - **状态观测键**：`{GLOBAL}/reporter/{tenant}/{name}/{version}/sts/{sessionID}`（带租约）；一资源一行，取 `timestamp` 最大的会话。
 - **流量审计只读**：独立路由组 `/api/v1/traffic`，只读查询 raw 库（ClickHouse），强制入库时间范围（`created_at` 分区裁剪），`timestamp` 采集时间选填；加密字段以 base64 密文、S3 body 以对象键返回，明文查看走 `/api/v1/plaintext/crypto` 与 `/api/v1/plaintext/s3`。

@@ -307,15 +307,18 @@ func (s *HttpDetector) Build(
 // buildTcpFingerprint 汇总流两侧的被动 TCP 指纹（p0f 风格），供 HttpTransport.TcpFingerprint 使用。
 // 客户端指纹来自组包器透传的首个 SYN 包识别结果，服务端指纹来自 SYN-ACK 包识别结果；
 // MTU 优先取客户端，客户端缺失时回退服务端；两侧均无指纹时返回零值结构。
+// 握手样本存在性由两侧指纹指针是否非 nil 判定（握手包即使指纹库未命中也会透传非 nil 结构）。
 func buildTcpFingerprint(streamMeta *StreamMeta) n.TcpFingerprint {
 	tcpFP := n.TcpFingerprint{}
 	if fp := streamMeta.ClientFingerprint; fp != nil {
+		tcpFP.HandshakeCaptured = true
 		tcpFP.ClientOS = fp.OS
 		tcpFP.ClientOSQuality = fp.OSQuality
 		tcpFP.ClientSig = fp.Sig
 		tcpFP.MTU = fp.MTU
 	}
 	if fp := streamMeta.ServerFingerprint; fp != nil {
+		tcpFP.HandshakeCaptured = true
 		tcpFP.ServerOS = fp.OS
 		tcpFP.ServerOSQuality = fp.OSQuality
 		tcpFP.ServerSig = fp.Sig
@@ -327,24 +330,31 @@ func buildTcpFingerprint(streamMeta *StreamMeta) n.TcpFingerprint {
 }
 
 // buildHttpFingerprint 分析 Extract 阶段捕获的原始 Http 头字节并推导设备类别猜测。
-// 请求头识别浏览器与语言偏好（huginn.AnalyzeHTTPRequest），响应头识别服务端软件
-// （huginn.AnalyzeHTTPResponse），最终经 guessDevice 生成设备类别；
-// 请求未携带原始头字节（rawHTTPKey 缺失）或 FFI 不可用时对应字段保持零值。
+// 请求未携带原始头字节（rawHTTPKey 缺失）时指纹字段保持零值，设备类别仍按流元数据推导出显式枚举值。
 func buildHttpFingerprint(streamMeta *StreamMeta, request *http.Request) n.HttpFingerprint {
-	httpFP := n.HttpFingerprint{}
 	raw, ok := request.Context().Value(rawHTTPKey{}).(*rawHTTP)
 	if !ok {
-		return httpFP
+		return n.HttpFingerprint{DeviceGuess: guessDevice(streamMeta, n.HttpFingerprint{})}
 	}
-	if len(raw.request) > 0 {
-		if fp, ferr := huginn.AnalyzeHTTPRequest(raw.request); ferr == nil && fp != nil {
+	return analyzeHttpFingerprint(streamMeta, raw.request, raw.response)
+}
+
+// analyzeHttpFingerprint 分析原始请求/响应头字节并推导设备类别猜测。
+// 请求头识别浏览器与语言偏好（huginn.AnalyzeHTTPRequest），响应头识别服务端软件
+// （huginn.AnalyzeHTTPResponse），最终经 guessDevice 生成设备类别；
+// 原始头字节缺失或指纹解析失败时对应字段保持零值。h1 与 h2 共用该分析口径，
+// 差异仅在于原始头字节的获取方式（h1 取缓冲原文，h2 由有序头块重建）。
+func analyzeHttpFingerprint(streamMeta *StreamMeta, reqRaw, rspRaw []byte) n.HttpFingerprint {
+	httpFP := n.HttpFingerprint{}
+	if len(reqRaw) > 0 {
+		if fp, ferr := huginn.AnalyzeHTTPRequest(reqRaw); ferr == nil && fp != nil {
 			httpFP.Browser = fp.Browser
 			httpFP.BrowserQuality = fp.Quality
 			httpFP.Language = fp.Language
 		}
 	}
-	if len(raw.response) > 0 {
-		if fp, ferr := huginn.AnalyzeHTTPResponse(raw.response); ferr == nil && fp != nil {
+	if len(rspRaw) > 0 {
+		if fp, ferr := huginn.AnalyzeHTTPResponse(rspRaw); ferr == nil && fp != nil {
 			httpFP.Server = fp.Server
 			httpFP.ServerQuality = fp.Quality
 		}
@@ -356,7 +366,7 @@ func buildHttpFingerprint(streamMeta *StreamMeta, request *http.Request) n.HttpF
 // guessDevice 基于 TCP/Http 指纹与流元数据推导设备类别猜测（启发式）。
 // 判定优先级：移动设备（客户端 OS 含移动平台关键词）> 桌面端（识别出浏览器）>
 // 服务端（识别出服务端软件/系统）> IoT（无浏览器、无客户端 OS 指纹）> 未知。
-func guessDevice(streamMeta *StreamMeta, httpFP n.HttpFingerprint) string {
+func guessDevice(streamMeta *StreamMeta, httpFP n.HttpFingerprint) models.DeviceCategory {
 	var clientOS string
 	if fp := streamMeta.ClientFingerprint; fp != nil {
 		clientOS = strings.ToLower(fp.OS)
@@ -369,16 +379,16 @@ func guessDevice(streamMeta *StreamMeta, httpFP n.HttpFingerprint) string {
 		strings.Contains(clientOS, "symbian"),
 		strings.Contains(clientOS, "blackberry"),
 		strings.Contains(clientOS, "windows phone"):
-		return "mobile"
+		return models.DeviceCategoryMobile
 	case httpFP.Browser != "" && httpFP.BrowserQuality > 0:
-		return "desktop"
+		return models.DeviceCategoryDesktop
 	case httpFP.Server != "" && httpFP.ServerQuality > 0:
-		return "server"
+		return models.DeviceCategoryServer
 	case httpFP.Browser == "" && clientOS == "":
 		// 无浏览器与客户端 OS 指纹，通常为非浏览器客户端（脚本 / 嵌入式 / IoT 设备）
-		return "iot"
+		return models.DeviceCategoryIoT
 	default:
-		return "unknown"
+		return models.DeviceCategoryUnknown
 	}
 }
 

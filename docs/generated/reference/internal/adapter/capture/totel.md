@@ -7,10 +7,22 @@
 - [Constants](<#constants>)
 - [func EndSpan\(span trace.Span, errPtr \*error\)](<#EndSpan>)
 - [func InitMetrics\(\)](<#InitMetrics>)
+- [func RecordCaptureFatal\(ctx context.Context, reason string\)](<#RecordCaptureFatal>)
+- [func RecordDumpBacklog\(ctx context.Context, segments, bytes int64\)](<#RecordDumpBacklog>)
 - [func RecordDumpError\(ctx context.Context\)](<#RecordDumpError>)
+- [func RecordOutboxAbandoned\(ctx context.Context, segments int64\)](<#RecordOutboxAbandoned>)
+- [func RecordOutboxDepth\(ctx context.Context, segments int64\)](<#RecordOutboxDepth>)
+- [func RecordOutboxEvicted\(ctx context.Context, segments int64\)](<#RecordOutboxEvicted>)
 - [func RecordSegmentDumped\(ctx context.Context, packetCount int, byteCount int\)](<#RecordSegmentDumped>)
 - [func RecordSegmentUploaded\(ctx context.Context, size int64\)](<#RecordSegmentUploaded>)
+- [func RecordTLSStats\(ctx context.Context, delta TLSStatsDelta\)](<#RecordTLSStats>)
 - [func RecordUploadError\(ctx context.Context\)](<#RecordUploadError>)
+- [func RecordUploadPermanentFailure\(ctx context.Context\)](<#RecordUploadPermanentFailure>)
+- [func RecordUploadRetry\(ctx context.Context, reason string\)](<#RecordUploadRetry>)
+- [func RecordXdpIdlePoll\(ctx context.Context\)](<#RecordXdpIdlePoll>)
+- [func RecordXdpQueueStats\(ctx context.Context, stats XDPStatsSnapshot\)](<#RecordXdpQueueStats>)
+- [func RecordXdpQueues\(ctx context.Context, queues int64\)](<#RecordXdpQueues>)
+- [func RecordXdpWakeup\(ctx context.Context\)](<#RecordXdpWakeup>)
 - [func StartCaptureSpan\(ctx context.Context\) \(context.Context, trace.Span\)](<#StartCaptureSpan>)
 - [func StartDumpOneSpan\(ctx context.Context, filePath string\) \(context.Context, trace.Span\)](<#StartDumpOneSpan>)
 - [func StartDumpSpan\(ctx context.Context\) \(context.Context, trace.Span\)](<#StartDumpSpan>)
@@ -21,6 +33,8 @@
 - [func StartUploadOneSpan\(ctx context.Context, objectKey string\) \(context.Context, trace.Span\)](<#StartUploadOneSpan>)
 - [func StartUploadSpan\(ctx context.Context, resource, sessionID string\) \(context.Context, trace.Span\)](<#StartUploadSpan>)
 - [func StartWatchSpan\(ctx context.Context, resource string\) \(context.Context, trace.Span\)](<#StartWatchSpan>)
+- [type TLSStatsDelta](<#TLSStatsDelta>)
+- [type XDPStatsSnapshot](<#XDPStatsSnapshot>)
 
 
 ## Constants
@@ -55,7 +69,7 @@ const (
 ```
 
 <a name="EndSpan"></a>
-## func [EndSpan](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L249>)
+## func [EndSpan](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L600>)
 
 ```go
 func EndSpan(span trace.Span, errPtr *error)
@@ -64,7 +78,7 @@ func EndSpan(span trace.Span, errPtr *error)
 EndSpan 安全结束 span，并在发生错误时记录错误状态。
 
 <a name="InitMetrics"></a>
-## func [InitMetrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L62>)
+## func [InitMetrics](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L144>)
 
 ```go
 func InitMetrics()
@@ -72,8 +86,26 @@ func InitMetrics()
 
 InitMetrics 初始化抓包链路的 OpenTelemetry 指标，仅执行一次。
 
+<a name="RecordCaptureFatal"></a>
+## func [RecordCaptureFatal](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L551>)
+
+```go
+func RecordCaptureFatal(ctx context.Context, reason string)
+```
+
+RecordCaptureFatal 记录一次导致采集进程退出的不可恢复错误，reason 取 FatalReason 分类。
+
+<a name="RecordDumpBacklog"></a>
+## func [RecordDumpBacklog](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L541>)
+
+```go
+func RecordDumpBacklog(ctx context.Context, segments, bytes int64)
+```
+
+RecordDumpBacklog 记录待上传积压的分片数与字节数。
+
 <a name="RecordDumpError"></a>
-## func [RecordDumpError](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L235>)
+## func [RecordDumpError](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L464>)
 
 ```go
 func RecordDumpError(ctx context.Context)
@@ -81,8 +113,35 @@ func RecordDumpError(ctx context.Context)
 
 RecordDumpError 记录一次 dump 错误。
 
+<a name="RecordOutboxAbandoned"></a>
+## func [RecordOutboxAbandoned](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L494>)
+
+```go
+func RecordOutboxAbandoned(ctx context.Context, segments int64)
+```
+
+RecordOutboxAbandoned 记录退出时未能上传、被保留在本地目录的分片数。
+
+<a name="RecordOutboxDepth"></a>
+## func [RecordOutboxDepth](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L484>)
+
+```go
+func RecordOutboxDepth(ctx context.Context, segments int64)
+```
+
+RecordOutboxDepth 记录 outbox 当前的积压分片数。
+
+<a name="RecordOutboxEvicted"></a>
+## func [RecordOutboxEvicted](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L489>)
+
+```go
+func RecordOutboxEvicted(ctx context.Context, segments int64)
+```
+
+RecordOutboxEvicted 记录被淘汰出 outbox 的分片数。
+
 <a name="RecordSegmentDumped"></a>
-## func [RecordSegmentDumped](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L223>)
+## func [RecordSegmentDumped](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L452>)
 
 ```go
 func RecordSegmentDumped(ctx context.Context, packetCount int, byteCount int)
@@ -91,7 +150,7 @@ func RecordSegmentDumped(ctx context.Context, packetCount int, byteCount int)
 RecordSegmentDumped 记录一次 dump 数据段完成。
 
 <a name="RecordSegmentUploaded"></a>
-## func [RecordSegmentUploaded](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L230>)
+## func [RecordSegmentUploaded](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L459>)
 
 ```go
 func RecordSegmentUploaded(ctx context.Context, size int64)
@@ -99,8 +158,17 @@ func RecordSegmentUploaded(ctx context.Context, size int64)
 
 RecordSegmentUploaded 记录一次 S3 上传完成。
 
+<a name="RecordTLSStats"></a>
+## func [RecordTLSStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L560>)
+
+```go
+func RecordTLSStats(ctx context.Context, delta TLSStatsDelta)
+```
+
+RecordTLSStats 记录一次解密统计采样增量：流状态按 state 维度分流， 记录与字节计数各自独立，便于判断 keylog 覆盖范围与解密损耗环节。
+
 <a name="RecordUploadError"></a>
-## func [RecordUploadError](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L240>)
+## func [RecordUploadError](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L469>)
 
 ```go
 func RecordUploadError(ctx context.Context)
@@ -108,8 +176,62 @@ func RecordUploadError(ctx context.Context)
 
 RecordUploadError 记录一次 upload 错误。
 
+<a name="RecordUploadPermanentFailure"></a>
+## func [RecordUploadPermanentFailure](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L479>)
+
+```go
+func RecordUploadPermanentFailure(ctx context.Context)
+```
+
+RecordUploadPermanentFailure 记录一次不可重试的上传失败（配置类错误）。
+
+<a name="RecordUploadRetry"></a>
+## func [RecordUploadRetry](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L474>)
+
+```go
+func RecordUploadRetry(ctx context.Context, reason string)
+```
+
+RecordUploadRetry 记录一次分片上传的内部重试，reason 为失败原因分类。
+
+<a name="RecordXdpIdlePoll"></a>
+## func [RecordXdpIdlePoll](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L508>)
+
+```go
+func RecordXdpIdlePoll(ctx context.Context)
+```
+
+RecordXdpIdlePoll 记录一次未取到数据的 XDP 空闲轮询。
+
+<a name="RecordXdpQueueStats"></a>
+## func [RecordXdpQueueStats](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L524>)
+
+```go
+func RecordXdpQueueStats(ctx context.Context, stats XDPStatsSnapshot)
+```
+
+RecordXdpQueueStats 按队列导出 XDP 丢包计数增量。
+
+<a name="RecordXdpQueues"></a>
+## func [RecordXdpQueues](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L516>)
+
+```go
+func RecordXdpQueues(ctx context.Context, queues int64)
+```
+
+RecordXdpQueues 记录当前 AF\_XDP 绑定的 RX 队列数。
+
+<a name="RecordXdpWakeup"></a>
+## func [RecordXdpWakeup](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L500>)
+
+```go
+func RecordXdpWakeup(ctx context.Context)
+```
+
+RecordXdpWakeup 记录一次 XDP 读路径的内核唤醒。 wire 后端可被基准测试单独使用，此时指标尚未初始化，因此对空仪器静默跳过。
+
 <a name="StartCaptureSpan"></a>
-## func [StartCaptureSpan](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L179>)
+## func [StartCaptureSpan](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L408>)
 
 ```go
 func StartCaptureSpan(ctx context.Context) (context.Context, trace.Span)
@@ -118,7 +240,7 @@ func StartCaptureSpan(ctx context.Context) (context.Context, trace.Span)
 StartCaptureSpan 在 capturer.capture 中创建 span。
 
 <a name="StartDumpOneSpan"></a>
-## func [StartDumpOneSpan](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L191>)
+## func [StartDumpOneSpan](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L420>)
 
 ```go
 func StartDumpOneSpan(ctx context.Context, filePath string) (context.Context, trace.Span)
@@ -127,7 +249,7 @@ func StartDumpOneSpan(ctx context.Context, filePath string) (context.Context, tr
 StartDumpOneSpan 在 dumpOne 中创建 span。
 
 <a name="StartDumpSpan"></a>
-## func [StartDumpSpan](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L185>)
+## func [StartDumpSpan](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L414>)
 
 ```go
 func StartDumpSpan(ctx context.Context) (context.Context, trace.Span)
@@ -136,7 +258,7 @@ func StartDumpSpan(ctx context.Context) (context.Context, trace.Span)
 StartDumpSpan 在 dump 循环中创建 span。
 
 <a name="StartFeedbackSpan"></a>
-## func [StartFeedbackSpan](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L144>)
+## func [StartFeedbackSpan](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L373>)
 
 ```go
 func StartFeedbackSpan(ctx context.Context, sessionID string) (context.Context, trace.Span)
@@ -145,7 +267,7 @@ func StartFeedbackSpan(ctx context.Context, sessionID string) (context.Context, 
 StartFeedbackSpan 在 feedback 流中创建 span。
 
 <a name="StartPacketHandlerSpan"></a>
-## func [StartPacketHandlerSpan](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L167>)
+## func [StartPacketHandlerSpan](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L396>)
 
 ```go
 func StartPacketHandlerSpan(ctx context.Context, device string, configVersion int64) (context.Context, trace.Span)
@@ -154,7 +276,7 @@ func StartPacketHandlerSpan(ctx context.Context, device string, configVersion in
 StartPacketHandlerSpan 在 uploadPacketHandler 中创建 span。
 
 <a name="StartRunSpan"></a>
-## func [StartRunSpan](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L122>)
+## func [StartRunSpan](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L351>)
 
 ```go
 func StartRunSpan(ctx context.Context, resource string) (context.Context, trace.Span)
@@ -163,7 +285,7 @@ func StartRunSpan(ctx context.Context, resource string) (context.Context, trace.
 StartRunSpan 在 CaptureClient.Run 中创建 span。
 
 <a name="StartUploadFileSpan"></a>
-## func [StartUploadFileSpan](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L202>)
+## func [StartUploadFileSpan](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L431>)
 
 ```go
 func StartUploadFileSpan(ctx context.Context) (context.Context, trace.Span)
@@ -172,7 +294,7 @@ func StartUploadFileSpan(ctx context.Context) (context.Context, trace.Span)
 StartUploadFileSpan 在 upload 循环中创建 span。
 
 <a name="StartUploadOneSpan"></a>
-## func [StartUploadOneSpan](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L208>)
+## func [StartUploadOneSpan](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L437>)
 
 ```go
 func StartUploadOneSpan(ctx context.Context, objectKey string) (context.Context, trace.Span)
@@ -181,7 +303,7 @@ func StartUploadOneSpan(ctx context.Context, objectKey string) (context.Context,
 StartUploadOneSpan 在 uploadOne 中创建 span。
 
 <a name="StartUploadSpan"></a>
-## func [StartUploadSpan](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L155>)
+## func [StartUploadSpan](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L384>)
 
 ```go
 func StartUploadSpan(ctx context.Context, resource, sessionID string) (context.Context, trace.Span)
@@ -190,10 +312,62 @@ func StartUploadSpan(ctx context.Context, resource, sessionID string) (context.C
 StartUploadSpan 在 upload 生命周期管理中创建 span。
 
 <a name="StartWatchSpan"></a>
-## func [StartWatchSpan](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L133>)
+## func [StartWatchSpan](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L362>)
 
 ```go
 func StartWatchSpan(ctx context.Context, resource string) (context.Context, trace.Span)
 ```
 
 StartWatchSpan 在 watch 监控循环中创建 span。
+
+<a name="TLSStatsDelta"></a>
+## type [TLSStatsDelta](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L104-L127>)
+
+TLSStatsDelta 是一次解密统计采样得到的累计计数增量。
+
+```go
+type TLSStatsDelta struct {
+    // AwaitingKey 本区间进入等待密钥状态的流数。
+    AwaitingKey int64
+    // Decrypting 本区间进入解密状态的流数。
+    Decrypting int64
+    // Passthrough 本区间进入明文透传状态的流数。
+    Passthrough int64
+    // Broken 本区间因解密或协议错误进入失败状态的流数。
+    Broken int64
+    // Dropped 本区间因无法解密而丢弃原始密文的流数。
+    Dropped int64
+    // Evicted 本区间被空闲或容量策略淘汰的流数。
+    Evicted int64
+    // RecordsDecrypted 本区间成功解密的 TLS 记录数。
+    RecordsDecrypted int64
+    // RecordsFailed 本区间分帧或解密失败的 TLS 记录数。
+    RecordsFailed int64
+    // PlaintextBytes 本区间输出的明文字节数。
+    PlaintextBytes int64
+    // DroppedBytes 本区间丢弃的密文字节数。
+    DroppedBytes int64
+    // AuthFailures 本区间认证、完整性或填充校验失败次数。
+    AuthFailures int64
+}
+```
+
+<a name="XDPStatsSnapshot"></a>
+## type [XDPStatsSnapshot](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/totel/otel.go#L130-L141>)
+
+XDPStatsSnapshot 是一次采样得到的单队列 XDP 丢包计数增量。
+
+```go
+type XDPStatsSnapshot struct {
+    // QueueID 队列号。
+    QueueID uint32
+    // RxDropped 本区间丢弃的包数。
+    RxDropped uint64
+    // RxRingFull 本区间 RX ring 满的次数。
+    RxRingFull uint64
+    // RxInvalidDesc 本区间非法描述符数。
+    RxInvalidDesc uint64
+    // FillRingEmpty 本区间 Fill 环无描述符的次数。
+    FillRingEmpty uint64
+}
+```

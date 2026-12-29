@@ -1,7 +1,7 @@
 //go:build linux
 
 // 物理网卡 XDP 基线（双网卡方案）：要求两张物理有线网卡互联。
-// 抓包端与发包端网卡由 runner 自动探测（FindXdpCapableNics）；探测不足时用例被跳过。
+// 抓包端与发包端网卡由 runner 自动探测（wire.FindXdpCapableNics）；探测不足时用例被跳过。
 
 package bench
 

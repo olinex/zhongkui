@@ -7,6 +7,13 @@
 - [Constants](<#constants>)
 - [func BuildXdpCollectionSpec\(cbpfInsns \[\]pcap.BPFInstruction\) \(\*ebpf.CollectionSpec, error\)](<#BuildXdpCollectionSpec>)
 - [func CompileBPFProgramJIT\(filterExpr string\) \(\*ebpf.CollectionSpec, error\)](<#CompileBPFProgramJIT>)
+- [func DescribeProbes\(probes \[\]BackendProbe\) string](<#DescribeProbes>)
+- [func FindPhysicalEthernetNics\(\) \[\]string](<#FindPhysicalEthernetNics>)
+- [func FindXdpCapableNics\(n int\) \[\]string](<#FindXdpCapableNics>)
+- [func ProbeAFXdpSupport\(ifaceName string\) bool](<#ProbeAFXdpSupport>)
+- [type Backend](<#Backend>)
+- [type BackendProbe](<#BackendProbe>)
+  - [func ProbeBackends\(device string\) \[\]BackendProbe](<#ProbeBackends>)
 - [type DecryptProcessor](<#DecryptProcessor>)
 - [type DecryptWire](<#DecryptWire>)
   - [func NewDecryptWire\(inner Wire, processor DecryptProcessor\) \*DecryptWire](<#NewDecryptWire>)
@@ -15,19 +22,28 @@
   - [func \(w \*DecryptWire\) Name\(\) string](<#DecryptWire.Name>)
   - [func \(w \*DecryptWire\) SetBPFFilter\(expr string\) error](<#DecryptWire.SetBPFFilter>)
   - [func \(w \*DecryptWire\) SnapLen\(\) uint32](<#DecryptWire.SnapLen>)
+  - [func \(w \*DecryptWire\) Stats\(\) string](<#DecryptWire.Stats>)
+  - [func \(w \*DecryptWire\) TimestampSource\(\) TimestampSource](<#DecryptWire.TimestampSource>)
   - [func \(w \*DecryptWire\) ZeroCopyReadPacketData\(\) \*RawPacket](<#DecryptWire.ZeroCopyReadPacketData>)
+- [type FilterReport](<#FilterReport>)
+  - [func CheckFilter\(expr string\) \(FilterReport, error\)](<#CheckFilter>)
 - [type LibpcapWire](<#LibpcapWire>)
   - [func \(l \*LibpcapWire\) Name\(\) string](<#LibpcapWire.Name>)
   - [func \(l \*LibpcapWire\) SnapLen\(\) uint32](<#LibpcapWire.SnapLen>)
+  - [func \(l \*LibpcapWire\) TimestampSource\(\) TimestampSource](<#LibpcapWire.TimestampSource>)
   - [func \(l \*LibpcapWire\) ZeroCopyReadPacketData\(\) \*RawPacket](<#LibpcapWire.ZeroCopyReadPacketData>)
+- [type Options](<#Options>)
 - [type RawPacket](<#RawPacket>)
   - [func \(r \*RawPacket\) HasNext\(\) bool](<#RawPacket.HasNext>)
+  - [func \(r \*RawPacket\) Release\(\)](<#RawPacket.Release>)
+- [type StatsReporter](<#StatsReporter>)
+- [type TimestampSource](<#TimestampSource>)
 - [type Wire](<#Wire>)
   - [func NewAfpacketWire\(config \*reporter\_v1.Config\) \(Wire, error\)](<#NewAfpacketWire>)
   - [func NewLibpcapWire\(config \*reporter\_v1.Config\) \(Wire, error\)](<#NewLibpcapWire>)
-  - [func NewPlatformWire\(config \*reporter\_v1.Config\) \(Wire, error\)](<#NewPlatformWire>)
-  - [func NewWire\(ctx context.Context, config \*reporter\_v1.Config, logger \*logging.Logger\) \(Wire, error\)](<#NewWire>)
-  - [func NewXdpWire\(config \*reporter\_v1.Config\) \(Wire, error\)](<#NewXdpWire>)
+  - [func NewPlatformWire\(config \*reporter\_v1.Config, opts Options\) \(Wire, error\)](<#NewPlatformWire>)
+  - [func NewWire\(ctx context.Context, config \*reporter\_v1.Config, logger \*logging.Logger, opts Options\) \(Wire, error\)](<#NewWire>)
+  - [func NewXdpWire\(config \*reporter\_v1.Config, opts Options\) \(Wire, error\)](<#NewXdpWire>)
 
 
 ## Constants
@@ -52,7 +68,7 @@ const (
 ```
 
 <a name="BuildXdpCollectionSpec"></a>
-## func [BuildXdpCollectionSpec](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/linux_ebpf_asm.go#L460>)
+## func [BuildXdpCollectionSpec](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/linux_ebpf_asm.go#L463>)
 
 ```go
 func BuildXdpCollectionSpec(cbpfInsns []pcap.BPFInstruction) (*ebpf.CollectionSpec, error)
@@ -61,13 +77,101 @@ func BuildXdpCollectionSpec(cbpfInsns []pcap.BPFInstruction) (*ebpf.CollectionSp
 BuildXdpCollectionSpec 基于 cBPF 指令构建完整的 XDP \+ AF\_XDP eBPF CollectionSpec
 
 <a name="CompileBPFProgramJIT"></a>
-## func [CompileBPFProgramJIT](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/linux_ebpf_asm.go#L444>)
+## func [CompileBPFProgramJIT](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/linux_ebpf_asm.go#L453>)
 
 ```go
 func CompileBPFProgramJIT(filterExpr string) (*ebpf.CollectionSpec, error)
 ```
 
-CompileBPFProgramJIT 使用纯 Go eBPF 汇编器将过滤表达式编译为 \*ebpf.CollectionSpec 完全不需要 clang 外部调用，支持热编译热加载
+CompileBPFProgramJIT 使用纯 Go eBPF 汇编器把过滤表达式编译为 \*ebpf.CollectionSpec。 表达式先由 libpcap 的 dead handle 编译成 cBPF（不打开网卡、不需要抓包权限）， 再逐类翻译为 eBPF，全程不需要 clang 外部调用，支持热编译热加载。 链路类型固定为以太网：XDP 收到的是带以太头的帧，按 \`any\`（Linux cooked）编译会整体错位。
+
+<a name="DescribeProbes"></a>
+## func [DescribeProbes](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/backend.go#L34>)
+
+```go
+func DescribeProbes(probes []BackendProbe) string
+```
+
+DescribeProbes 把探测结果渲染成一行诊断文本，例如 "libpcap=yes afpacket=yes xdp=no\(AF\_XDP bind failed\)"。
+
+<a name="FindPhysicalEthernetNics"></a>
+## func [FindPhysicalEthernetNics](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/linux_probe.go#L39>)
+
+```go
+func FindPhysicalEthernetNics() []string
+```
+
+FindPhysicalEthernetNics 返回所有物理有线网卡名称列表。 排除虚拟网卡（veth、bridge 等）、loopback 和无线网卡。
+
+<a name="FindXdpCapableNics"></a>
+## func [FindXdpCapableNics](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/linux_probe.go#L88>)
+
+```go
+func FindXdpCapableNics(n int) []string
+```
+
+FindXdpCapableNics 返回最多 n 个支持 AF\_XDP 的物理有线网卡。 先找出物理网卡，再逐个探测 AF\_XDP 支持。
+
+<a name="ProbeAFXdpSupport"></a>
+## func [ProbeAFXdpSupport](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/linux_probe.go#L65>)
+
+```go
+func ProbeAFXdpSupport(ifaceName string) bool
+```
+
+ProbeAFXdpSupport 探测指定网卡是否支持 AF\_XDP。 创建 AF\_XDP socket 并尝试 bind，成功表示支持。 此探测轻量级，不分配 UMEM，不加载 eBPF 程序。
+
+<a name="Backend"></a>
+## type [Backend](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/backend.go#L6>)
+
+Backend 是抓包后端选择，取值与配置项 capture.wire.backend 一致。
+
+```go
+type Backend string
+```
+
+<a name="BackendAuto"></a>
+
+```go
+const (
+    // BackendAuto 按平台默认顺序降级：Linux 为 XDP（Native → Generic）→ afpacket → libpcap，
+    // Darwin 与其他平台为 libpcap。
+    BackendAuto Backend = "auto"
+    // BackendPlatform 只用平台原生实现（Linux：XDP → afpacket；Darwin：libpcap），失败即报错。
+    BackendPlatform Backend = "platform"
+    // BackendXDP 强制使用 AF_XDP + XDP 后端，仅 Linux 可用。
+    BackendXDP Backend = "xdp"
+    // BackendAfpacket 强制使用 AF_PACKET（TPACKET_V2）后端，仅 Linux 可用。
+    BackendAfpacket Backend = "afpacket"
+    // BackendLibpcap 强制使用 libpcap 后端。
+    BackendLibpcap Backend = "libpcap"
+)
+```
+
+<a name="BackendProbe"></a>
+## type [BackendProbe](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/backend.go#L23-L30>)
+
+BackendProbe 是某个后端在指定网卡上的可用性探测结果。
+
+```go
+type BackendProbe struct {
+    // Backend 后端标识。
+    Backend Backend
+    // Available 表示该后端在指定网卡上可用。
+    Available bool
+    // Detail 给出不可用原因或关键前提，可用时为空。
+    Detail string
+}
+```
+
+<a name="ProbeBackends"></a>
+### func [ProbeBackends](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/linux_probe.go#L109>)
+
+```go
+func ProbeBackends(device string) []BackendProbe
+```
+
+ProbeBackends 探测各抓包后端在该网卡上的可用性，供采集启动期诊断与 cmd/nic\_probe 使用。 xdp 以「能否创建 AF\_XDP socket 并 bind 到 0 号队列」判定；afpacket 与 libpcap 只要求网卡存在， 二者对权限（CAP\_NET\_RAW）与驱动的要求在创建期由内核报错。
 
 <a name="DecryptProcessor"></a>
 ## type [DecryptProcessor](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/decrypt.go#L19-L26>)
@@ -106,13 +210,13 @@ func NewDecryptWire(inner Wire, processor DecryptProcessor) *DecryptWire
 NewDecryptWire 创建解密装饰器。关闭装饰器会同时关闭 processor 与内层设备。
 
 <a name="DecryptWire.Close"></a>
-### func \(\*DecryptWire\) [Close](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/decrypt.go#L102>)
+### func \(\*DecryptWire\) [Close](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/decrypt.go#L122>)
 
 ```go
 func (w *DecryptWire) Close()
 ```
 
-Close 依次关闭解密器与内层抓包设备，重复调用安全。
+Close 依次关闭解密器与内层抓包设备，重复调用安全。队列中未交付的帧在此归还。
 
 <a name="DecryptWire.LinkType"></a>
 ### func \(\*DecryptWire\) [LinkType](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/decrypt.go#L60>)
@@ -133,7 +237,7 @@ func (w *DecryptWire) Name() string
 Name 返回内层抓包实现的名称。
 
 <a name="DecryptWire.SetBPFFilter"></a>
-### func \(\*DecryptWire\) [SetBPFFilter](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/decrypt.go#L73>)
+### func \(\*DecryptWire\) [SetBPFFilter](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/decrypt.go#L78>)
 
 ```go
 func (w *DecryptWire) SetBPFFilter(expr string) error
@@ -150,8 +254,26 @@ func (w *DecryptWire) SnapLen() uint32
 
 SnapLen 返回至少 decryptMinSnapLen 的有效快照长度，以容纳解密合成帧。
 
+<a name="DecryptWire.Stats"></a>
+### func \(\*DecryptWire\) [Stats](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/decrypt.go#L83>)
+
+```go
+func (w *DecryptWire) Stats() string
+```
+
+Stats 转发内层后端的运行期统计文本；内层不支持时返回空串。
+
+<a name="DecryptWire.TimestampSource"></a>
+### func \(\*DecryptWire\) [TimestampSource](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/decrypt.go#L73>)
+
+```go
+func (w *DecryptWire) TimestampSource() TimestampSource
+```
+
+TimestampSource 转发内层后端的时间戳来源：装饰器不改变帧时间戳的产生方式。
+
 <a name="DecryptWire.ZeroCopyReadPacketData"></a>
-### func \(\*DecryptWire\) [ZeroCopyReadPacketData](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/decrypt.go#L81>)
+### func \(\*DecryptWire\) [ZeroCopyReadPacketData](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/decrypt.go#L96>)
 
 ```go
 func (w *DecryptWire) ZeroCopyReadPacketData() *RawPacket
@@ -159,7 +281,36 @@ func (w *DecryptWire) ZeroCopyReadPacketData() *RawPacket
 
 ZeroCopyReadPacketData 读取并解密，返回 0..1 个待写出帧；读尽时返回 nil。
 
-内层返回空批次（等待密钥或策略丢弃）时会继续读取下一帧，不向上层暴露空结果。 内层返回错误时原样返回，保持 HasNext 语义。
+内层返回空批次（等待密钥或策略丢弃）时会继续读取下一帧，不向上层暴露空结果。 内层返回错误时原样返回，保持 HasNext 语义。 原始帧可能被丢弃（策略丢弃）或已深拷贝进流缓存（等待密钥），此时必须立即 Release， 否则 AF\_XDP 的该队列可用帧会逐步耗尽。
+
+<a name="FilterReport"></a>
+## type [FilterReport](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/filter.go#L16-L27>)
+
+FilterReport 是过滤表达式在采集链路上的编译与翻译结果。
+
+```go
+type FilterReport struct {
+    // Expression 原始表达式。
+    Expression string
+    // CBpfInstructions 按以太网链路类型编译出的 cBPF 指令数。
+    CBpfInstructions int
+    // XdpSupported 表示当前平台能否把该表达式翻译成 XDP 程序。
+    XdpSupported bool
+    // XdpInstructions 翻译后的 eBPF 指令数；XdpSupported 为 false 时为 0。
+    XdpInstructions int
+    // Detail 说明 XDP 不可用的原因或平台约束，可用时为空。
+    Detail string
+}
+```
+
+<a name="CheckFilter"></a>
+### func [CheckFilter](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/filter.go#L45>)
+
+```go
+func CheckFilter(expr string) (FilterReport, error)
+```
+
+CheckFilter 按采集端实际链路类型（以太网）编译过滤表达式，并在支持 XDP 的平台上尝试翻译， 供 \`zki describe bpf\` 判断同一表达式在各后端能否执行。
 
 <a name="LibpcapWire"></a>
 ## type [LibpcapWire](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/libpcap.go#L21-L25>)
@@ -191,33 +342,72 @@ func (l *LibpcapWire) SnapLen() uint32
 
 SnapLen 返回配置的抓包快照长度。
 
+<a name="LibpcapWire.TimestampSource"></a>
+### func \(\*LibpcapWire\) [TimestampSource](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/libpcap.go#L80>)
+
+```go
+func (l *LibpcapWire) TimestampSource() TimestampSource
+```
+
+TimestampSource 返回 kernel：时间戳由 libpcap 从内核读取，不含用户态排队延迟。
+
 <a name="LibpcapWire.ZeroCopyReadPacketData"></a>
-### func \(\*LibpcapWire\) [ZeroCopyReadPacketData](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/libpcap.go#L80>)
+### func \(\*LibpcapWire\) [ZeroCopyReadPacketData](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/libpcap.go#L86>)
 
 ```go
 func (l *LibpcapWire) ZeroCopyReadPacketData() *RawPacket
 ```
 
-ZeroCopyReadPacketData 零拷贝读取一个数据包，返回原始包数据与捕获信息。
+ZeroCopyReadPacketData 零拷贝读取一个数据包，返回原始包数据与捕获信息。 数据引用 libpcap 读缓冲，有效期到下一次读取为止；RawPacket.Release 对此后端为空操作。
+
+<a name="Options"></a>
+## type [Options](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/base.go#L75-L94>)
+
+Options 是抓包后端的构造选项，来自采集端本地配置（不由平台下发）。
+
+```go
+type Options struct {
+    // Backend 是抓包后端选择，是覆盖型配置字段：零值表示跟随 auto 的默认降级顺序。
+    Backend Backend
+    // IdlePollTimeout 是读路径在无包可读时允许阻塞等待的上限；0 表示保持忙轮询（仅压测对照使用）。
+    IdlePollTimeout time.Duration
+    // QueueCount 是 AF_XDP 绑定的 RX 队列数上限；0 表示按网卡 RX 队列数自动选择。
+    QueueCount uint
+    // StatsInterval 是读取后端运行期统计（如 XDP 丢包）的间隔；0 表示不采集。
+    StatsInterval time.Duration
+    // FrameSize 是 AF_XDP 单帧字节数；0 表示按网卡 MTU 自动选择（2048 / 4096 / 8192）。
+    FrameSize uint
+    // UMEMFrameCount 是每队列 UMEM 帧数；0 表示使用默认值。
+    UMEMFrameCount uint
+    // RXRingSize 是 RX 环容量；0 表示使用默认值，非 0 时必须是 2 的幂。
+    RXRingSize uint
+    // FillRingSize 是 Fill 环容量；0 表示使用默认值，非 0 时必须是 2 的幂。
+    FillRingSize uint
+    // CompRingSize 是 Completion 环容量；0 表示使用默认值，非 0 时必须是 2 的幂。
+    CompRingSize uint
+}
+```
 
 <a name="RawPacket"></a>
-## type [RawPacket](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/base.go#L18-L25>)
+## type [RawPacket](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/base.go#L19-L29>)
 
 RawPacket 单个原始抓包数据包，携带数据、捕获信息与读取错误。
 
 ```go
 type RawPacket struct {
-    // Data 数据包原始字节。
+    // Data 数据包原始字节。默认直接引用后端帧缓冲（AF_XDP 的 UMEM 帧、libpcap / afpacket 的读缓冲），
+    // 有效期到 Release 或下一次读取为止；需要跨帧保留时必须自行复制。
     Data []byte
     // CaptureInfo 数据包捕获信息（长度、时间戳等）。
     CaptureInfo gopacket.CaptureInfo
     // Err 读取数据包时的错误，nil 表示读取成功。
     Err error
+    // contains filtered or unexported fields
 }
 ```
 
 <a name="RawPacket.HasNext"></a>
-### func \(\*RawPacket\) [HasNext](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/base.go#L28>)
+### func \(\*RawPacket\) [HasNext](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/base.go#L44>)
 
 ```go
 func (r *RawPacket) HasNext() bool
@@ -225,8 +415,49 @@ func (r *RawPacket) HasNext() bool
 
 模仿 gopacket 的 packetsToChannel
 
+<a name="RawPacket.Release"></a>
+### func \(\*RawPacket\) [Release](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/base.go#L34>)
+
+```go
+func (r *RawPacket) Release()
+```
+
+Release 归还底层帧，使后端可以复用该帧的内存；重复调用与 nil 接收者均安全。 AF\_XDP 后端在此把帧重新挂回 Fill 环：漏调用会让该队列可用帧逐步耗尽， 表现为 \`capture.xdp.fill\_ring\_empty\` / \`rx\_dropped\` 增长而用户态读不到数据。
+
+<a name="StatsReporter"></a>
+## type [StatsReporter](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/base.go#L109-L112>)
+
+StatsReporter 由能报告运行期统计文本的抓包后端实现（目前是 AF\_XDP）， 供命令行统计行展示丢包与队列信息；装饰器需转发该能力。
+
+```go
+type StatsReporter interface {
+    // Stats 返回一行人类可读的统计文本。
+    Stats() string
+}
+```
+
+<a name="TimestampSource"></a>
+## type [TimestampSource](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/base.go#L116>)
+
+TimestampSource 说明 RawPacket.CaptureInfo.Timestamp 的来源。 它决定 pcap 时间戳能否跨后端直接比较：内核来源包含内核收包时刻，用户态来源包含排队延迟。
+
+```go
+type TimestampSource string
+```
+
+<a name="TimestampSourceKernel"></a>
+
+```go
+const (
+    // TimestampSourceKernel 时间戳由内核在收包时写入（libpcap 的 SO_TIMESTAMPNS、AF_PACKET 的 tpacket 头）。
+    TimestampSourceKernel TimestampSource = "kernel"
+    // TimestampSourceUserSpace 时间戳由用户态在取出帧的瞬间取 time.Now()，包含内核排队与唤醒延迟。
+    TimestampSourceUserSpace TimestampSource = "user_space"
+)
+```
+
 <a name="Wire"></a>
-## type [Wire](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/base.go#L59-L73>)
+## type [Wire](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/base.go#L126-L145>)
 
 Wire 定义底层抓包设备的统一接口，屏蔽各平台实现差异。
 
@@ -239,9 +470,14 @@ type Wire interface {
     // SnapLen 返回写入 pcap 文件头的有效快照长度。
     // 装饰器可能返回大于实际抓包截断长度的值，以容纳合成帧。
     SnapLen() uint32
+    // TimestampSource 返回 CaptureInfo.Timestamp 的来源，供启动日志标注时序偏差；装饰器需转发内层后端。
+    TimestampSource() TimestampSource
     // SetBPFFilter 设置 BPF 过滤表达式。
     SetBPFFilter(expr string) error
     // ZeroCopyReadPacketData 零拷贝读取一个数据包。
+    // Data 引用后端帧缓冲，有效期到 Release 或下一次读取为止：消费完成后必须调用 Release，
+    // 跨帧保留必须复制。无包可读时允许阻塞至多 Options.IdlePollTimeout 再返回 EAGAIN，
+    // 调用方必须继续容忍 EAGAIN。
     ZeroCopyReadPacketData() *RawPacket
     // Close 关闭抓包设备。
     Close()
@@ -270,25 +506,25 @@ NewLibpcapWire 根据配置创建 libpcap 抓包实例，设置缓冲区、立�
 ### func [NewPlatformWire](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/linux.go#L12>)
 
 ```go
-func NewPlatformWire(config *reporter_v1.Config) (Wire, error)
+func NewPlatformWire(config *reporter_v1.Config, opts Options) (Wire, error)
 ```
 
 NewPlatformWire 尝试创建平台原生抓包实现。 降级顺序：XDP（AF\_XDP \+ Native → AF\_XDP \+ Generic）→ afpacket。
 
 <a name="NewWire"></a>
-### func [NewWire](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/base.go#L76>)
+### func [NewWire](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/base.go#L150>)
 
 ```go
-func NewWire(ctx context.Context, config *reporter_v1.Config, logger *logging.Logger) (Wire, error)
+func NewWire(ctx context.Context, config *reporter_v1.Config, logger *logging.Logger, opts Options) (Wire, error)
 ```
 
-NewWire 创建平台专用抓包设备，平台实现不可用时回退到 libpcap 实现。
+NewWire 创建抓包设备：Backend 未设置或为 auto 时按平台默认顺序降级， 显式指定后端时只用该后端，创建失败直接返回错误、不再回退。 创建前会打印该网卡的后端可用矩阵，便于在容器 / 虚拟网卡环境定位网卡名不一致或驱动不支持。
 
 <a name="NewXdpWire"></a>
-### func [NewXdpWire](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/linux_xdp.go#L87>)
+### func [NewXdpWire](<https://gitee.com/olinex/zhongkui/blob/master/internal/adapter/capture/wire/linux_xdp.go#L598>)
 
 ```go
-func NewXdpWire(config *reporter_v1.Config) (Wire, error)
+func NewXdpWire(config *reporter_v1.Config, opts Options) (Wire, error)
 ```
 
-NewXdpWire 依据配置创建基于 AF\_XDP \+ XDP 的抓包实现：依次尝试 Native XDP 与 Generic XDP 两种模式，均失败则返回错误，由调用方降级到其他抓包后端。
+NewXdpWire 依据配置创建基于 AF\_XDP \+ XDP 的抓包实现：先按网卡 RX 队列数绑定多个队列， 再依次尝试 Native XDP 与 Generic XDP 两种模式，均失败则返回错误，由调用方降级到其他抓包后端。

@@ -6,6 +6,7 @@
 package huginn
 
 import (
+	"net/textproto"
 	"strings"
 
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
@@ -773,6 +774,9 @@ func parseHTTPHeader(s string) (httpHeader, string) {
 		rest = rest[1:]
 	}
 	name, value, r := parseHeaderKeyValue(rest)
+	// 签名头名与观测值统一按 HTTP 规范规范化大小写，避免签名库大小写写法差异
+	// （如 sec-ch-ua 与 Sec-Ch-Ua）影响匹配。
+	name = textproto.CanonicalMIMEHeaderKey(name)
 	return httpHeader{optional: optional, name: name, value: value}, r
 }
 

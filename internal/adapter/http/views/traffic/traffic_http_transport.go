@@ -81,6 +81,8 @@ type HttpTransportListGetListItemOut struct {
 	ServerSig string `json:"fpTcpServerSig"`
 	// MTU 最大传输单元
 	MTU uint16 `json:"fpTcpMtu"`
+	// HandshakeCaptured 是否捕获到握手包样本（至少一端有 SYN / SYN-ACK）
+	HandshakeCaptured bool `json:"fpTcpHandshakeCaptured"`
 	// ---- HttpURI ----
 	// URL 完整请求 URL
 	URL string `json:"url"`
@@ -468,8 +470,8 @@ type HttpTransportListGetListItemOut struct {
 	ServerQuality float64 `json:"fpHttpServerQuality"`
 	// Language 语言指纹
 	Language string `json:"fpHttpLanguage"`
-	// DeviceGuess 设备类别猜测
-	DeviceGuess string `json:"fpDeviceGuess"`
+	// DeviceGuess 设备类别猜测，取值来自枚举类 deviceCategory
+	DeviceGuess models.DeviceCategory `json:"fpDeviceGuess"`
 	// ---- ApiMeta ----
 	// ApiID 识别到的 API 方法节点唯一标识，未识别时为空
 	ApiID serializer.HexUUID `json:"apiID"`
@@ -753,13 +755,14 @@ func NewHttpTransportListGetListItemOut(p *network.HttpTransport) *HttpTransport
 		StreamIndex: p.StreamIndex,
 		TCPStreamID: p.TCPStreamID,
 		// TcpFingerprint
-		ClientOS:        p.ClientOS,
-		ClientOSQuality: p.ClientOSQuality,
-		ClientSig:       p.ClientSig,
-		ServerOS:        p.ServerOS,
-		ServerOSQuality: p.ServerOSQuality,
-		ServerSig:       p.ServerSig,
-		MTU:             p.MTU,
+		ClientOS:          p.ClientOS,
+		ClientOSQuality:   p.ClientOSQuality,
+		ClientSig:         p.ClientSig,
+		ServerOS:          p.ServerOS,
+		ServerOSQuality:   p.ServerOSQuality,
+		ServerSig:         p.ServerSig,
+		MTU:               p.MTU,
+		HandshakeCaptured: p.HandshakeCaptured,
 		// HttpURI
 		URL:      p.URL,
 		Scheme:   p.Scheme,

@@ -418,9 +418,11 @@ func TestReassemblerParse_H2PlaintextEndToEnd(t *testing.T) {
 			So(h2E2EHeaderValue(rspHeaders, "content-type"), ShouldEqual, "application/json")
 		})
 
-		Convey("正文长度真实，无 S3 客户端时标记跳过", func() {
+		Convey("正文长度真实，未截断，无 S3 客户端时标记跳过", func() {
 			So(transport.ReqBodyLength, ShouldEqual, int64(len(`{"name":"alpha"}`)))
 			So(transport.RspBodyLength, ShouldEqual, int64(len(`{"id":1}`)))
+			So(transport.ReqBodyTruncated, ShouldBeFalse)
+			So(transport.RspBodyTruncated, ShouldBeFalse)
 			So(transport.ReqBodySkipped, ShouldBeTrue)
 			So(transport.RspBodySkipped, ShouldBeTrue)
 		})

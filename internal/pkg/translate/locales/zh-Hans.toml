@@ -374,6 +374,93 @@ other = "etcd 缓存清除完成"
 [cli.capture.stats]
 other = "[抓包统计] [[.Stats]]"
 
+[cli.bpf.col-capability]
+other = "能力"
+
+[cli.bpf.col-supported]
+other = "支持"
+
+[cli.bpf.col-detail]
+other = "说明"
+
+[cli.bpf.supported-yes]
+other = "是"
+
+[cli.bpf.supported-no]
+other = "否"
+
+[cli.bpf.expr-title]
+other = "表达式：[[.Expr]]"
+
+[cli.bpf.cap-syntax]
+other = "语法编译（cBPF）"
+
+[cli.bpf.detail-syntax]
+other = "按以太网编译通过：[[.Count]] 条指令"
+
+[cli.bpf.cap-afpacket]
+other = "afpacket 后端"
+
+[cli.bpf.detail-afpacket]
+other = "内核 BPF 直接执行同一份 cBPF"
+
+[cli.bpf.cap-libpcap]
+other = "libpcap 后端"
+
+[cli.bpf.detail-libpcap]
+other = "由 libpcap 自行编译与执行"
+
+[cli.bpf.cap-xdp]
+other = "xdp 后端"
+
+[cli.bpf.detail-xdp-ok]
+other = "翻译为 eBPF：[[.Count]] 条指令"
+
+[cli.bpf.detail-xdp-no]
+other = "不可执行：[[.Detail]]"
+
+[cli.bpf.cap-protocol]
+other = "协议原语"
+
+[cli.bpf.detail-protocol]
+other = "ip / ip6 / arp / tcp / udp / icmp / icmp6，只判断头部协议字段"
+
+[cli.bpf.cap-address]
+other = "地址 / 网络"
+
+[cli.bpf.detail-address]
+other = "host / net，可加 src / dst 限定；主机名在编译期解析"
+
+[cli.bpf.cap-port]
+other = "端口"
+
+[cli.bpf.detail-port]
+other = "port / portrange，依赖协议与分片偏移判断"
+
+[cli.bpf.cap-combine]
+other = "组合"
+
+[cli.bpf.detail-combine]
+other = "and / or / not（&& / || / !）与括号，编译期展开为分支跳转"
+
+[cli.bpf.cap-stateless]
+other = "无状态包头匹配"
+
+[cli.bpf.detail-stateless]
+other = "每个包独立判定，不具备连接或会话记忆"
+
+[cli.bpf.cap-stateful]
+other = "map / 计数 / 跨包状态"
+
+[cli.bpf.detail-stateful]
+other = "过滤阶段无法引用"
+
+[cli.bpf.cap-payload]
+other = "超出 snaplen 的载荷"
+
+[cli.bpf.detail-payload]
+other = "不可见，只能匹配前 snap_len 字节"
+
 [cli.config.col-path]
 other = "路径"
 
@@ -1355,6 +1442,8 @@ other = "服务端操作系统识别置信度"
 other = "服务端 TCP 签名"
 ["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.fp_tcp_mtu"]
 other = "TCP MTU 值"
+["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.fp_tcp_handshake_captured"]
+other = "是否捕获到握手包样本"
 
 # ---- HttpURI ----
 ["input.zhongkuisec.com/zhongkui/internal/models/network.HttpTransport.url"]
@@ -1792,6 +1881,12 @@ other = "从 etcd 打印定时任务的配置。\n使用 --name 指定一个或�
 [cmd.describe.deps.short]
 other = "查看外部依赖状态"
 
+[cmd.describe.bpf.short]
+other = "校验 BPF 过滤表达式在抓包后端的可执行性"
+
+[cmd.describe.bpf.long]
+other = "校验 BPF 过滤表达式在抓包后端的可执行性。\n表达式语法来自 pcap-filter，先编译为 cBPF（AF_PACKET 直接在内核 BPF 中执行），再检查 XDP 能否把同一份 cBPF 翻译为 eBPF。\n\n示例：\n  zhongkui describe bpf\n  zhongkui describe bpf --expr 'tcp port 443'"
+
 [cmd.run.short]
 other = "运行 zhongkui 服务进程"
 
@@ -2013,6 +2108,9 @@ other = "显示帮助信息"
 
 [flag.describe.scheduler.name]
 other = "要打印的任务类型名称（可多次指定）"
+
+[flag.describe.bpf.expr]
+other = "pcap 过滤表达式；留空时打印受支持的表达式范围与能力边界"
 
 [flag.migrate.db]
 other = "目标数据库：core、raw、all"
@@ -2652,6 +2750,22 @@ other = "正常"
 
 [enum.tenantStatus.suspended]
 other = "已暂停"
+
+# 设备类别（枚举类 deviceCategory）
+[enum.deviceCategory.mobile]
+other = "移动设备"
+
+[enum.deviceCategory.desktop]
+other = "桌面端"
+
+[enum.deviceCategory.server]
+other = "服务端"
+
+[enum.deviceCategory.iot]
+other = "物联网设备"
+
+[enum.deviceCategory.unknown]
+other = "未知"
 
 # 标签事件告警状态（枚举类 tagAlertStatus）
 [enum.tagAlertStatus.alerting]
@@ -3870,6 +3984,22 @@ other = "配置文件"
 
 [enum.cryptoSource.kms]
 other = "KMS"
+
+# 抓包后端（归属包 internal/adapter/capture/wire）
+[enum.captureWireBackend.auto]
+other = "自动降级"
+
+[enum.captureWireBackend.platform]
+other = "平台原生"
+
+[enum.captureWireBackend.xdp]
+other = "AF_XDP"
+
+[enum.captureWireBackend.afpacket]
+other = "AF_PACKET"
+
+[enum.captureWireBackend.libpcap]
+other = "libpcap"
 
 # Redis 连接类型（归属包 internal/pkg/redis）
 [enum.redisType.normal]

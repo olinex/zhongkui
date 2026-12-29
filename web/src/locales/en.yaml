@@ -75,6 +75,8 @@ model:
       # Generic time range filter labels (shared fields, not model-specific)
       timestampRange: Capture Time Range
       createdAtRange: Ingestion Time Range
+      # TCP handshake sample marker (synthetic detail row label)
+      fpTcpHandshakeCaptured: TCP Handshake Sample
     content:
       condition: condition(s)
       doubleCheck: Please enter `{random}` to double check
@@ -86,6 +88,9 @@ model:
       no: No
       "true": Yes
       "false": No
+      # TCP fingerprint availability notes: no handshake sample differs from a fingerprint library miss
+      noHandshakeSample: No handshake sample
+      fingerprintMiss: Fingerprint library miss
       linkType:
         "null": None
         ethernet: Ethernet
@@ -1123,6 +1128,7 @@ model:
       fpTcpServerOsQuality: Server OS Fingerprint Confidence
       fpTcpServerSig: Server Fingerprint Signature
       fpTcpMtu: TCP MTU
+      fpTcpHandshakeCaptured: TCP Handshake Sample
       fpHttpBrowserQuality: Browser Fingerprint Confidence
       fpHttpServerQuality: Server Fingerprint Confidence
       fpHttpLanguage: Language Preference
@@ -1337,6 +1343,7 @@ model:
       reqBody: Request Body
       reqBodyHash: Request Body Hash
       reqBodyLength: Request Body Length
+      reqBodyTruncated: Request Body Truncated
       reqBodySkipped: Request Body Skipped
       # Response
       rspStatusCode: Response Status Code
@@ -1345,6 +1352,7 @@ model:
       rspBody: Response Body
       rspBodyHash: Response Body Hash
       rspBodyLength: Response Body Length
+      rspBodyTruncated: Response Body Truncated
       rspBodySkipped: Response Body Skipped
       # Timing
       reqStart: Request Start Time
@@ -1375,6 +1383,14 @@ model:
       fpTcpServerOsQuality: Server OS Fingerprint Confidence
       fpTcpServerSig: Server Fingerprint Signature
       fpTcpMtu: TCP MTU
+      fpTcpHandshakeCaptured: TCP Handshake Sample
+      # HTTP fingerprint
+      fpHttpBrowser: Browser Fingerprint
+      fpHttpBrowserQuality: Browser Fingerprint Confidence
+      fpHttpServer: Server Fingerprint
+      fpHttpServerQuality: Server Fingerprint Confidence
+      fpHttpLanguage: Language Preference
+      fpDeviceGuess: Device Type
       tags: Tags
   networkStack:
     name: Network Stack

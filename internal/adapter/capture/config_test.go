@@ -6,6 +6,7 @@ import (
 
 	. "github.com/smartystreets/goconvey/convey"
 	"github.com/spf13/viper"
+	"zhongkuisec.com/zhongkui/internal/adapter/capture/wire"
 	reporter_v1 "zhongkuisec.com/zhongkui/internal/pkg/protobuf/reporter/v1"
 	"zhongkuisec.com/zhongkui/internal/pkg/validator"
 )
@@ -116,7 +117,7 @@ func TestConfig_DefaultValues(t *testing.T) {
 			So(config.DumpDir, ShouldEqual, "")
 			So(config.EncoderLevel, ShouldEqual, 0)
 			So(config.IntervalTimeout, ShouldEqual, 0)
-			So(config.PacketBufferSize, ShouldEqual, 0)
+			So(config.SegmentMaxBytes, ShouldEqual, 0)
 			So(config.MaxRetries, ShouldEqual, 0)
 		})
 	})
@@ -144,7 +145,8 @@ func TestExtractConfig(t *testing.T) {
 			v.Set("capture.upload.dumpDir", "/tmp/test")
 			v.Set("capture.upload.encoderLevel", 4)
 			v.Set("capture.upload.intervalTimeout", "2m")
-			v.Set("capture.upload.packetBufferSize", 500000)
+			v.Set("capture.upload.segmentMaxBytes", 500000)
+			v.Set("capture.upload.writeBufferSize", 65536)
 			v.Set("capture.upload.maxRetries", 4)
 
 			config, err := ExtractConfig(v, testValidate)
@@ -171,7 +173,8 @@ func TestExtractConfig(t *testing.T) {
 			So(config.Upload.DumpDir, ShouldEqual, "/tmp/test")
 			So(config.Upload.EncoderLevel, ShouldEqual, 4)
 			So(config.Upload.IntervalTimeout, ShouldEqual, 2*time.Minute)
-			So(config.Upload.PacketBufferSize, ShouldEqual, int32(500000))
+			So(config.Upload.SegmentMaxBytes, ShouldEqual, int32(500000))
+			So(config.Upload.WriteBufferSize, ShouldEqual, int32(65536))
 			So(config.Upload.MaxRetries, ShouldEqual, uint(4))
 		})
 
@@ -197,6 +200,44 @@ func TestExtractConfig(t *testing.T) {
 			// 无效的时间格式会导致解析错误
 			So(err, ShouldNotBeNil)
 			So(err.Error(), ShouldContainSubstring, "invalid duration")
+			So(config, ShouldBeNil)
+		})
+	})
+}
+
+// TestWireBackendConfig 测试抓包后端枚举的默认值、合法取值与非法取值拒绝。
+func TestWireBackendConfig(t *testing.T) {
+	Convey("Test WireConfig backend enum", t, func() {
+		Convey("未配置时默认 auto", func() {
+			v := viper.New()
+			v.Set("capture.resource.name", "test")
+
+			config, err := ExtractConfig(v, testValidate)
+
+			So(err, ShouldBeNil)
+			So(config.Wire.Backend, ShouldEqual, wire.BackendAuto)
+		})
+
+		Convey("显式指定合法后端时原样保留", func() {
+			v := viper.New()
+			v.Set("capture.resource.name", "test")
+			v.Set("capture.wire.backend", "xdp")
+
+			config, err := ExtractConfig(v, testValidate)
+
+			So(err, ShouldBeNil)
+			So(config.Wire.Backend, ShouldEqual, wire.BackendXDP)
+		})
+
+		Convey("未登记的取值在提取期被拒绝", func() {
+			v := viper.New()
+			v.Set("capture.resource.name", "test")
+			v.Set("capture.wire.backend", "bpf")
+
+			config, err := ExtractConfig(v, testValidate)
+
+			So(err, ShouldNotBeNil)
+			So(err.Error(), ShouldContainSubstring, "backend")
 			So(config, ShouldBeNil)
 		})
 	})
@@ -318,11 +359,11 @@ func TestConfig_Integration(t *testing.T) {
 					MaxRetries:      3,
 				},
 				Upload: UploadConfig{
-					DumpDir:          "/var/lib/capture",
-					EncoderLevel:     3,
-					IntervalTimeout:  90 * time.Second,
-					PacketBufferSize: 2000000,
-					MaxRetries:       5,
+					DumpDir:         "/var/lib/capture",
+					EncoderLevel:    3,
+					IntervalTimeout: 90 * time.Second,
+					SegmentMaxBytes: 2000000,
+					MaxRetries:      5,
 				},
 			}
 
@@ -379,10 +420,10 @@ func TestConfig_Integration(t *testing.T) {
 
 			Convey("极大的缓冲区大小", func() {
 				config := &UploadConfig{
-					PacketBufferSize: 1000000000, // 10亿
+					SegmentMaxBytes: 1000000000, // 10亿
 				}
 
-				So(config.PacketBufferSize, ShouldEqual, int32(1000000000))
+				So(config.SegmentMaxBytes, ShouldEqual, int32(1000000000))
 			})
 		})
 	})

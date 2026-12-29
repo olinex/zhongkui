@@ -95,7 +95,7 @@ type Wire interface {
     Name() string                       // 方案名称："xdp" / "afpacket" / "libpcap"
     LinkType() layers.LinkType          // 链路层类型：Ethernet
     SetBPFFilter(expr string) error     // 动态设置/更新 BPF 过滤规则
-    ZeroCopyReadPacketData() *RawPacket // 读取一个数据包（非阻塞）
+    ZeroCopyReadPacketData() *RawPacket // 读取一个数据包（Data 引用后端帧，用后必须 Release）
     Close()                             // 清理资源
 }
 ```
@@ -196,13 +196,10 @@ func (x *xdpWire) ZeroCopyReadPacketData() *RawPacket {
     // 2. 读取描述符: {Addr, Len, Options}
     desc := x.rxRing.desc[idx]
 
-    // 3. 按 snaplen 截断
-    // 4. 从 UMEM 拷贝数据（注意：真正零拷贝需要上层直接使用 UMEM 切片，
-    //    这里做了一次 copy 是为了简化与现有 capture 管线的兼容）
-    data := make([]byte, pktLen)
-    copy(data, x.umem[desc.Addr:])
+    // 3. 按 snaplen 截断，Data 直接引用 UMEM 帧（零拷贝）
+    data := x.umem[desc.Addr : desc.Addr+min(Len, snaplen)]
 
-    // 5. release RX Ring consumer
+    // 4. release RX Ring consumer；帧由 RawPacket.Release 归还 Fill 环
     x.rxRing.release(idx + 1)
 }
 ```
@@ -445,12 +442,10 @@ spec := &ebpf.CollectionSpec{
 ```
 SetBPFFilter("tcp port 80")
   │
-  ├── CompileBPFProgram(expr)
-  │     ├── pcap.OpenLive("any")      // 临时 pcap handle（仅用于编译）
-  │     ├── pcap.CompileBPFFilter()   // pcap 表达式 → cBPF 指令
-  │     └── CompileBPFProgramJIT()    // 委托纯 Go JIT
-  │           ├── convertCbpfToEbpf() // cBPF → eBPF asm
-  │           └── BuildXdpCollectionSpec() // 组装完整 CollectionSpec
+  ├── CompileBPFProgramJIT(expr)
+  │     ├── pcap.CompileBPFFilter(layers.LinkTypeEthernet, …) // dead handle：不打开网卡、不需要权限
+  │     ├── convertCbpfToEbpf()       // cBPF → eBPF asm
+  │     └── BuildXdpCollectionSpec()  // 组装完整 CollectionSpec
   │
   ├── 卸载旧程序
   │     ├── xdpLink.Close()           // detach XDP

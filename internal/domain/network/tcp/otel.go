@@ -62,6 +62,12 @@ var (
 	h2ParseErrorCounter metric.Int64Counter
 	// streamsFlushedCounter 统计 h2 连接中按「无响应」收口的流数量，按原因标记（idle/eof/degraded）
 	streamsFlushedCounter metric.Int64Counter
+	// h2RefusedStreamsCounter 统计 h2 连接中因并发流上限被拒绝的流数量
+	h2RefusedStreamsCounter metric.Int64Counter
+	// detectorHitsCounter 统计各协议检测器的命中次数，按协议标记
+	detectorHitsCounter metric.Int64Counter
+	// detectorMismatchCounter 统计各协议检测器回退（ErrProtocolMismatch）的次数，按协议标记
+	detectorMismatchCounter metric.Int64Counter
 	// cleanupFlowsRemovedCounter 统计清理时移除的流数量（已完成/超时）
 	cleanupFlowsRemovedCounter metric.Int64Counter
 	// cleanupFlowsEvictedCounter 统计清理时因超出容量被驱逐的流数量
@@ -152,6 +158,27 @@ func initMetrics() {
 		"tcp.h2.streams_flushed",
 		metric.WithDescription("Total number of HTTP/2 streams flushed without response (idle timeout, connection end or degradation)"),
 		metric.WithUnit("{stream}"),
+	)
+	err = errors.Join(err, e)
+
+	h2RefusedStreamsCounter, e = meter.Int64Counter(
+		"tcp.h2.refused_streams",
+		metric.WithDescription("Total number of HTTP/2 streams refused because the concurrent stream limit was reached"),
+		metric.WithUnit("{stream}"),
+	)
+	err = errors.Join(err, e)
+
+	detectorHitsCounter, e = meter.Int64Counter(
+		"tcp.detector.hits",
+		metric.WithDescription("Total number of successful app protocol detections"),
+		metric.WithUnit("{attempt}"),
+	)
+	err = errors.Join(err, e)
+
+	detectorMismatchCounter, e = meter.Int64Counter(
+		"tcp.detector.mismatches",
+		metric.WithDescription("Total number of detectors that rolled back after a provisional prefix match (ErrProtocolMismatch)"),
+		metric.WithUnit("{attempt}"),
 	)
 	err = errors.Join(err, e)
 
@@ -369,6 +396,34 @@ func recordStreamsFlushed(ctx context.Context, reason detectors.FlushReason, cou
 	}
 	streamsFlushedCounter.Add(ctx, int64(count),
 		metric.WithAttributes(attribute.String("tcp.flush.reason", string(reason))),
+	)
+}
+
+// recordH2RefusedStreams 记录一批因并发流上限被拒绝的 h2 流数量。
+func recordH2RefusedStreams(ctx context.Context, count int) {
+	if count <= 0 || h2RefusedStreamsCounter == nil {
+		return
+	}
+	h2RefusedStreamsCounter.Add(ctx, int64(count))
+}
+
+// recordDetectorHit 记录一次成功命中：探测器的 Detect 双向匹配并成功产出批次。
+func recordDetectorHit(ctx context.Context, protocol detectors.AppProtocol) {
+	if detectorHitsCounter == nil {
+		return
+	}
+	detectorHitsCounter.Add(ctx, 1,
+		metric.WithAttributes(attribute.String("tcp.app.protocol", string(protocol))),
+	)
+}
+
+// recordDetectorMismatch 记录一次前缀误命中回退：探测器已判命中但提取时返回 ErrProtocolMismatch。
+func recordDetectorMismatch(ctx context.Context, protocol detectors.AppProtocol) {
+	if detectorMismatchCounter == nil {
+		return
+	}
+	detectorMismatchCounter.Add(ctx, 1,
+		metric.WithAttributes(attribute.String("tcp.app.protocol", string(protocol))),
 	)
 }
 

@@ -400,6 +400,23 @@ const (
 	HTTPMethodConnect HTTPMethod = "CONNECT"
 )
 
+// DeviceCategory 是 HTTP 指纹推导的设备类别取值类型（HttpFingerprint.DeviceGuess 字段）。
+type DeviceCategory string
+
+// 设备类别常量。
+const (
+	// DeviceCategoryMobile 移动设备（客户端 OS 含移动平台关键词）
+	DeviceCategoryMobile DeviceCategory = "mobile"
+	// DeviceCategoryDesktop 桌面端（识别出浏览器）
+	DeviceCategoryDesktop DeviceCategory = "desktop"
+	// DeviceCategoryServer 服务端（识别出服务端软件）
+	DeviceCategoryServer DeviceCategory = "server"
+	// DeviceCategoryIoT 物联网 / 非浏览器客户端（无浏览器且无客户端 OS 指纹）
+	DeviceCategoryIoT DeviceCategory = "iot"
+	// DeviceCategoryUnknown 未知（兜底取值，不承载「未设置」语义）
+	DeviceCategoryUnknown DeviceCategory = "unknown"
+)
+
 // HTTPVersion 是 HTTP 协议版本的取值类型（HttpBase.HttpVersion 字段）。
 type HTTPVersion string
 
@@ -1003,6 +1020,15 @@ var (
 	// tenantStatusValues 是 tenantStatus 枚举类的取值空间，声明顺序即枚举类条目顺序与前端下拉的展示顺序。
 	tenantStatusValues = []TenantStatus{TenantStatusActive, TenantStatusSuspended}
 
+	// deviceCategoryValues 是 deviceCategory 枚举类的取值空间，声明顺序即枚举类条目顺序与前端展示顺序。
+	deviceCategoryValues = []DeviceCategory{
+		DeviceCategoryMobile,
+		DeviceCategoryDesktop,
+		DeviceCategoryServer,
+		DeviceCategoryIoT,
+		DeviceCategoryUnknown,
+	}
+
 	// notificationSourceValues 是 notificationSource 枚举类的取值空间（内置默认模板 / 用户覆盖模板），
 	// 声明顺序即枚举类条目顺序与前端下拉的展示顺序。
 	notificationSourceValues = []NotificationSource{TemplateSourceDefault, TemplateSourceOverride}
@@ -1463,6 +1489,7 @@ func init() {
 	enum.Register(enum.Type{Name: "identificationRelatedModel", Entries: modelKeyEnumEntries(identificationRelatedModelValues)})
 	enum.Register(enum.Type{Name: "identificationTargetModel", Entries: modelKeyEnumEntries(identificationTargetModelValues)})
 	enum.Register(enum.Type{Name: "tenantStatus", Entries: enum.EntriesOf(tenantStatusValues)})
+	enum.Register(enum.Type{Name: "deviceCategory", Entries: enum.EntriesOf(deviceCategoryValues)})
 	enum.Register(enum.Type{Name: "notificationSource", Entries: enum.EntriesOf(notificationSourceValues)})
 	enum.Register(enum.Type{Name: "notificationRecordStatus", Entries: enum.EntriesOf(notificationRecordStatusValues)})
 	enum.Register(enum.Type{Name: "identificationDomain", Entries: enum.EntriesOf(identificationDomainValues)})
@@ -1516,6 +1543,19 @@ func scanEnumString(src any) (string, error) {
 	default:
 		return "", fmt.Errorf("unsupported string enum value type: %T", src)
 	}
+}
+
+// Value 实现 driver.Valuer，以字符串写入 h1/h2 流量的 fp_device_guess 列。
+func (c DeviceCategory) Value() (driver.Value, error) { return string(c), nil }
+
+// Scan 实现 sql.Scanner，NULL 置为零值。
+func (c *DeviceCategory) Scan(src any) error {
+	s, err := scanEnumString(src)
+	if err != nil {
+		return err
+	}
+	*c = DeviceCategory(s)
+	return nil
 }
 
 // Value 实现 driver.Valuer，以字符串写入 h1/h2 流量的 http_version 列。

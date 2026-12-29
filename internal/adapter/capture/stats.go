@@ -26,6 +26,8 @@ type CaptureStats struct {
 	lineMu sync.RWMutex
 	// extraLine 是当前采集会话注册的附加统计行，例如解密指标；nil 表示不输出。
 	extraLine func() string
+	// wireLine 是当前采集会话注册的抓包后端统计行，例如 XDP 丢包与队列数；nil 表示不输出。
+	wireLine func() string
 }
 
 // NewCaptureStats 创建新的统计收集器实例，记录当前时间为启动时间
@@ -60,6 +62,31 @@ func (s *CaptureStats) ExtraLine() string {
 	}
 	s.lineMu.RLock()
 	fn := s.extraLine
+	s.lineMu.RUnlock()
+	if fn == nil {
+		return ""
+	}
+	return fn()
+}
+
+// SetWireLine 注册抓包后端统计行，由采集会话在初始化时调用；nil 表示取消该行。
+// 与附加统计行分开存放，便于解密指标与后端丢包指标各自独立输出。
+func (s *CaptureStats) SetWireLine(fn func() string) {
+	if s == nil {
+		return
+	}
+	s.lineMu.Lock()
+	s.wireLine = fn
+	s.lineMu.Unlock()
+}
+
+// WireLine 返回当前抓包后端统计行的文本；未注册时返回空字符串。
+func (s *CaptureStats) WireLine() string {
+	if s == nil {
+		return ""
+	}
+	s.lineMu.RLock()
+	fn := s.wireLine
 	s.lineMu.RUnlock()
 	if fn == nil {
 		return ""

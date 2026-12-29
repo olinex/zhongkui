@@ -67,11 +67,15 @@ import { Perm } from "@/perms";
 import { useAppStore } from "@/stores/app";
 import { useUserStore } from "@/stores/user";
 import { BackendDataType } from "@/types";
-import { EnumClass, ensureEnum } from "@/utils/enums";
+import { EnumClass, ensureEnum, enumFieldTypeOfMeta } from "@/utils/enums";
 import { feedbackSubjectRef, identificationDomainValue } from "@/utils/feedbackLoop";
 import i18n from "@/utils/i18n";
 import { linkSlotIndex, linkSlotName, linkTypeName } from "@/utils/link";
-import { fieldKindSetsOfMeta, fieldMetaOfMeta, fieldRenderTypeOfMeta } from "@/utils/meta";
+import {
+  fieldKindSetsOfMeta,
+  fieldMetaOfMeta,
+  fieldRenderTypeOfMeta,
+} from "@/utils/meta";
 import { modelFieldTitle } from "@/utils/modelField";
 
 const props = defineProps<{
@@ -147,6 +151,7 @@ const META_KEYS = [
 const buildField = (key: string, value: unknown, data: Record<string, unknown>): DetailField => {
   const label = detailFieldTitle(key, data);
   const type = fieldTypeOf(key);
+  const enumType = enumFieldTypeOfMeta(listMeta.value, key);
   if (key === "linkType") {
     return {
       key,
@@ -173,7 +178,35 @@ const buildField = (key: string, value: unknown, data: Record<string, unknown>):
       type,
     };
   }
-  return { key, label, display: "", kind: "plain" as const, length: 0, value, type };
+  return { key, label, display: "", kind: "plain" as const, length: 0, value, type, enumType };
+};
+
+// tcpHandshakeField 构造 TCP 握手样本标注行：区分「无握手样本」与「有样本但指纹库未命中」，
+// 有指纹结果时不展示标注（原始布尔字段隐藏）。
+const tcpHandshakeField = (data: Record<string, unknown>): DetailField | null => {
+  if (!isHTTPTransport.value) {
+    return null;
+  }
+  const hasSample = data.fpTcpHandshakeCaptured === true;
+  const hasFingerprint = Boolean(data.fpTcpClientSig) || Boolean(data.fpTcpServerSig);
+  let note = "";
+  if (!hasSample) {
+    note = i18n.global.t("model.__base.value.noHandshakeSample");
+  } else if (!hasFingerprint) {
+    note = i18n.global.t("model.__base.value.fingerprintMiss");
+  }
+  if (note === "") {
+    return null;
+  }
+  return {
+    key: "__tcpHandshake",
+    label: i18n.global.t("model.__base.field.fpTcpHandshakeCaptured"),
+    display: "",
+    kind: "plain",
+    length: 0,
+    value: note,
+    type: BackendDataType.STRING,
+  };
 };
 
 // fields 详情字段列表：置顶审计字段在前，其余按接口返回顺序平铺；tagRules 随标签反馈入口展示
@@ -182,7 +215,7 @@ const fields = computed<DetailField[]>(() => {
   if (!data) {
     return [];
   }
-  const hidden = new Set(["tagRules"]);
+  const hidden = new Set(["tagRules", "fpTcpHandshakeCaptured"]);
   const entries = Object.entries(data).filter(([, value]) => {
     return value !== null && value !== undefined && value !== "";
   });
@@ -190,7 +223,10 @@ const fields = computed<DetailField[]>(() => {
     ([, value]) => value !== null && value !== undefined && value !== "",
   );
   const rest = entries.filter(([key]) => !META_KEYS.includes(key) && !hidden.has(key));
-  return [...meta, ...rest].map(([key, value]) => buildField(key, value, data));
+  const handshake = tcpHandshakeField(data);
+  const metaFields = meta.map(([key, value]) => buildField(key, value, data));
+  const restFields = rest.map(([key, value]) => buildField(key, value, data));
+  return handshake ? [...metaFields, handshake, ...restFields] : [...metaFields, ...restFields];
 });
 
 // ---- 标签：归属读取与反馈入口 ----
@@ -334,6 +370,7 @@ watch(
     await Promise.all([
       ensureEnum(EnumClass.identificationDomain),
       ensureEnum(EnumClass.tagRuleModel),
+      ensureEnum(EnumClass.deviceCategory),
       loadOptions(),
     ]);
     await getResponse<Record<string, unknown>>(

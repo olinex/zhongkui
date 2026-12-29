@@ -1,6 +1,10 @@
 package demo
 
-import "time"
+import (
+	"time"
+
+	"zhongkuisec.com/zhongkui/internal/models"
+)
 
 // 本文件集中存放演示数据的静态素材：用户画像、主机与端点目录、User-Agent、
 // TCP 指纹签名、Rego 规则正文、标签样例输入、事件规则条件、知识库文档、AI 会话与
@@ -1299,8 +1303,8 @@ type demoUserAgentProfile struct {
 	UA string
 	// Browser 浏览器标识。
 	Browser string
-	// Device 设备类别。
-	Device string
+	// Device 设备类别，取值来自枚举类 deviceCategory。
+	Device models.DeviceCategory
 }
 
 // demoBrowserUserAgents 浏览器类 User-Agent 池（正常流量使用）。
@@ -1308,35 +1312,35 @@ var demoBrowserUserAgents = []demoUserAgentProfile{
 	{
 		UA:      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
 		Browser: "Chrome 126",
-		Device:  "desktop",
+		Device:  models.DeviceCategoryDesktop,
 	},
 	{
 		UA:      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15",
 		Browser: "Safari 17",
-		Device:  "desktop",
+		Device:  models.DeviceCategoryDesktop,
 	},
 	{
 		UA:      "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0",
 		Browser: "Firefox 128",
-		Device:  "desktop",
+		Device:  models.DeviceCategoryDesktop,
 	},
 	{
 		UA:      "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1",
 		Browser: "Mobile Safari 17",
-		Device:  "mobile",
+		Device:  models.DeviceCategoryMobile,
 	},
 	{
 		UA:      "curl/8.5.0",
 		Browser: "curl 8.5",
-		Device:  "server",
+		Device:  models.DeviceCategoryServer,
 	},
 }
 
 // demoScannerUserAgents 扫描器类 User-Agent 池（命中扫描器探测标签时使用）。
 var demoScannerUserAgents = []demoUserAgentProfile{
-	{UA: "sqlmap/1.8.7#stable (https://sqlmap.org)", Browser: "sqlmap", Device: "scanner"},
-	{UA: "Mozilla/5.00 (Nikto/2.5.0) (Evasions:None) (Test:0001)", Browser: "Nikto", Device: "scanner"},
-	{UA: "gobuster/3.6", Browser: "gobuster", Device: "scanner"},
+	{UA: "sqlmap/1.8.7#stable (https://sqlmap.org)", Browser: "sqlmap", Device: models.DeviceCategoryUnknown},
+	{UA: "Mozilla/5.00 (Nikto/2.5.0) (Evasions:None) (Test:0001)", Browser: "Nikto", Device: models.DeviceCategoryUnknown},
+	{UA: "gobuster/3.6", Browser: "gobuster", Device: models.DeviceCategoryUnknown},
 }
 
 // demoClientSignatures 客户端 p0f 风格 TCP 指纹签名池。

@@ -36,4 +36,7 @@ type httpObservation struct {
 	horder  []httpHeader
 	habsent []httpHeader
 	expsw   string
+	// expswPresent 是否观测到用于期望子串的头（请求为 User-Agent、响应为 Server）。
+	// 缺失时签名库无法给出可信身份，匹配阶段直接视为未命中。
+	expswPresent bool
 }

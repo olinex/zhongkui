@@ -139,8 +139,8 @@ erDiagram
 
 | 表 | 粒度 | 关键列 |
 | --- | --- | --- |
-| `http_transports` | 一次 HTTP 请求/响应事务 | `tcp_stream_id`、`stream_index`、`method`、`url`、`host`、`path`、`rsp_status_code`、`*_duration_ms`、`req_body`/`rsp_body`（S3 键）、`*_body_hash`（HMAC）、`api`/`api_id`/`api_confidence`/`api_batch`、`tags`、`tag_rules`、`fp_*` |
-| `http2_transports` | 一条 HTTP/2 流 | `tcp_stream_id`、`stream_id`、`parent_stream_id`、`is_push`、`:method`/`:scheme`/`:authority`/`:path` 派生列、`req_headers`/`rsp_headers`（加密）、`frame_count`、`ttfb_ms`、`goaway_*` |
+| `http_transports` | 一次 HTTP 请求/响应事务 | `tcp_stream_id`、`stream_index`、`method`、`url`、`host`、`path`、`rsp_status_code`、`*_duration_ms`、`req_body`/`rsp_body`（S3 键）、`*_body_hash`（HMAC）、`api`/`api_id`/`api_confidence`/`api_batch`、`tags`、`tag_rules`、`fp_*`（含 `fp_tcp_handshake_captured`） |
+| `http2_transports` | 一条 HTTP/2 流 | `tcp_stream_id`、`stream_id`、`parent_stream_id`、`is_push`、`:method`/`:scheme`/`:authority`/`:path` 派生列、`req_headers`/`rsp_headers`（加密）、`*_body_truncated`、`frame_count`、`ttfb_ms`、`goaway_*`、`fp_*` |
 | `network_stacks` | 一个协议层帧 | `trace_id`、`cli_2_srv`、`top_proto`、`proto`、`level`、`seq`、`payload_start_offset`/`payload_end_offset`、`headers` |
 
 变长与敏感内容的下沉规则：

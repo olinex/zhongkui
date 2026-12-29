@@ -38,6 +38,8 @@ var (
 	feedbackRequestsCounter metric.Int64Counter
 	// feedbackTasksEnqueuedCounter 统计 Feedback 触发的异步任务数
 	feedbackTasksEnqueuedCounter metric.Int64Counter
+	// duplicateTasksCounter 统计因对象键已入队而被忽略的重复任务数
+	duplicateTasksCounter metric.Int64Counter
 )
 
 // InitMetrics 初始化 Reporter 服务的 OpenTelemetry 指标，仅执行一次。
@@ -73,6 +75,13 @@ func initMetrics() {
 	feedbackTasksEnqueuedCounter, e = meter.Int64Counter(
 		"reporter.feedback.tasks_enqueued",
 		metric.WithDescription("Total number of async tasks enqueued via Feedback"),
+		metric.WithUnit("{task}"),
+	)
+	err = errors.Join(err, e)
+
+	duplicateTasksCounter, e = meter.Int64Counter(
+		"reporter.feedback.duplicate_tasks",
+		metric.WithDescription("Total number of duplicate tasks ignored because the object key was already enqueued"),
 		metric.WithUnit("{task}"),
 	)
 	err = errors.Join(err, e)
@@ -133,6 +142,11 @@ func RecordFeedbackRequest(ctx context.Context) {
 // RecordFeedbackTaskEnqueued 记录一次 Feedback 触发的异步任务入队。
 func RecordFeedbackTaskEnqueued(ctx context.Context) {
 	feedbackTasksEnqueuedCounter.Add(ctx, 1)
+}
+
+// RecordDuplicateTask 记录一次因对象键已入队而被忽略的重复任务。
+func RecordDuplicateTask(ctx context.Context) {
+	duplicateTasksCounter.Add(ctx, 1)
 }
 
 // ---------------------------------------------------------------------------

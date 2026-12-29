@@ -67,8 +67,11 @@ export interface TrafficListItem {
   timingValid?: boolean | null;
   reqBodyLength?: number | null;
   rspBodyLength?: number | null;
+  reqBodyTruncated?: boolean | null;
+  rspBodyTruncated?: boolean | null;
   fpTcpClientOs?: string | null;
   fpTcpServerOs?: string | null;
+  fpTcpHandshakeCaptured?: boolean | null;
   fpHttpBrowser?: string | null;
   fpHttpServer?: string | null;
   fpDeviceGuess?: string | null;

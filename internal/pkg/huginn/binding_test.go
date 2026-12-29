@@ -243,3 +243,191 @@ func TestHTTPFingerprintJSON(t *testing.T) {
 		t.Errorf("server = %v", m["server"])
 	}
 }
+
+// TestAnalyzeHTTPLowercaseHeaders 验证头名大小写不敏感：全小写头名与规范大小写命中同一签名。
+func TestAnalyzeHTTPLowercaseHeaders(t *testing.T) {
+	req := []byte("GET / HTTP/1.1\r\n" +
+		"host: example.com\r\n" +
+		"user-agent: Mozilla/5.0 (X11; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/115.0\r\n" +
+		"accept-language: en-US,en;q=0.5\r\n" +
+		"accept: text/html\r\n" +
+		"connection: keep-alive\r\n\r\n")
+	fp, err := AnalyzeHTTPRequest(req)
+	if err != nil || fp == nil {
+		t.Fatalf("AnalyzeHTTPRequest: fp=%v err=%v", fp, err)
+	}
+	if fp.Browser != "Firefox 115 or newer" || fp.Quality != 0.95 {
+		t.Errorf("request lowercase: Browser=%q Quality=%v, want Firefox 115 or newer/0.95", fp.Browser, fp.Quality)
+	}
+	if fp.Language != "English" {
+		t.Errorf("Language = %q, want English", fp.Language)
+	}
+
+	rsp := []byte("HTTP/1.1 200 OK\r\n" +
+		"server: nginx/1.18.0\r\n" +
+		"date: Mon, 01 Jan 2024 00:00:00 GMT\r\n" +
+		"content-type: text/html\r\n" +
+		"connection: keep-alive\r\n" +
+		"keep-alive: timeout\r\n" +
+		"accept-ranges: bytes\r\n\r\n")
+	fp, err = AnalyzeHTTPResponse(rsp)
+	if err != nil || fp == nil {
+		t.Fatalf("AnalyzeHTTPResponse: fp=%v err=%v", fp, err)
+	}
+	if fp.Server != "nginx 1.x" || fp.Quality != 1.0 {
+		t.Errorf("response lowercase: Server=%q Quality=%v, want nginx 1.x/1.0", fp.Server, fp.Quality)
+	}
+}
+
+// TestAnalyzeHTTPMissingDiscriminatingHeader 验证缺少 User-Agent / Server 头时不做身份识别。
+func TestAnalyzeHTTPMissingDiscriminatingHeader(t *testing.T) {
+	req := []byte("GET / HTTP/1.1\r\n" +
+		"Host: example.com\r\n" +
+		"Accept-Language: en-US,en;q=0.9\r\n" +
+		"Accept: */*\r\n" +
+		"Connection: keep-alive\r\n\r\n")
+	fp, err := AnalyzeHTTPRequest(req)
+	if err != nil || fp == nil {
+		t.Fatalf("AnalyzeHTTPRequest: fp=%v err=%v", fp, err)
+	}
+	if fp.Browser != "" || fp.Quality != 0 {
+		t.Errorf("request without UA: Browser=%q Quality=%v, want empty/0", fp.Browser, fp.Quality)
+	}
+	if fp.Language != "English" {
+		t.Errorf("Language = %q, want English", fp.Language)
+	}
+
+	rsp := []byte("HTTP/1.1 200 OK\r\n" +
+		"content-type: text/html\r\n" +
+		"vary: accept-encoding\r\n" +
+		"x-request-id: abc\r\n" +
+		"date: Mon, 01 Jan 2024 00:00:00 GMT\r\n\r\n")
+	fp, err = AnalyzeHTTPResponse(rsp)
+	if err != nil || fp == nil {
+		t.Fatalf("AnalyzeHTTPResponse: fp=%v err=%v", fp, err)
+	}
+	if fp.Server != "" || fp.Quality != 0 {
+		t.Errorf("response without Server: Server=%q Quality=%v, want empty/0", fp.Server, fp.Quality)
+	}
+}
+
+// TestAnalyzeHTTPModernSignatures 验证 p0f.local.fp 中现代浏览器与服务端签名的识别结果。
+func TestAnalyzeHTTPModernSignatures(t *testing.T) {
+	chromeUA := "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+	edgeUA := chromeUA + " Edg/120.0.0.0"
+	safariUA := "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+
+	reqCases := []struct {
+		name    string
+		raw     string
+		browser string
+	}{
+		{
+			name: "edge",
+			raw: "GET / HTTP/1.1\r\n" +
+				"Host: example.com\r\n" +
+				"Connection: keep-alive\r\n" +
+				"Upgrade-Insecure-Requests: 1\r\n" +
+				"User-Agent: " + edgeUA + "\r\n" +
+				"Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8\r\n" +
+				"Accept-Encoding: gzip, deflate, br\r\n" +
+				"Accept-Language: zh-CN,zh;q=0.9\r\n\r\n",
+			browser: "Edge 90 or newer",
+		},
+		{
+			name: "chrome",
+			raw: "GET / HTTP/1.1\r\n" +
+				"Host: example.com\r\n" +
+				"Connection: keep-alive\r\n" +
+				"Upgrade-Insecure-Requests: 1\r\n" +
+				"User-Agent: " + chromeUA + "\r\n" +
+				"Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8\r\n" +
+				"Accept-Encoding: gzip, deflate, br\r\n" +
+				"Accept-Language: zh-CN,zh;q=0.9\r\n\r\n",
+			browser: "Chrome 11 or newer",
+		},
+		{
+			name: "safari",
+			raw: "GET / HTTP/1.1\r\n" +
+				"Host: example.com\r\n" +
+				"Accept-Language: zh-CN,zh-Hans;q=0.9\r\n" +
+				"Accept-Encoding: gzip, deflate, br\r\n" +
+				"Connection: keep-alive\r\n" +
+				"Upgrade-Insecure-Requests: 1\r\n" +
+				"Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8\r\n" +
+				"Sec-Fetch-Site: none\r\n" +
+				"Sec-Fetch-Mode: navigate\r\n" +
+				"Sec-Fetch-User: ?1\r\n" +
+				"Sec-Fetch-Dest: document\r\n" +
+				"User-Agent: " + safariUA + "\r\n\r\n",
+			browser: "Safari 15 or newer",
+		},
+	}
+	for _, tc := range reqCases {
+		fp, err := AnalyzeHTTPRequest([]byte(tc.raw))
+		if err != nil || fp == nil {
+			t.Fatalf("%s: fp=%v err=%v", tc.name, fp, err)
+		}
+		if fp.Browser != tc.browser {
+			t.Errorf("%s: Browser=%q, want %q", tc.name, fp.Browser, tc.browser)
+		}
+		if fp.Quality != 1.0 {
+			t.Errorf("%s: Quality=%v, want 1.0", tc.name, fp.Quality)
+		}
+	}
+
+	rspCases := []struct {
+		name   string
+		raw    string
+		server string
+	}{
+		{
+			name: "caddy",
+			raw: "HTTP/1.1 200 OK\r\n" +
+				"Accept-Ranges: bytes\r\n" +
+				"Content-Type: text/html; charset=utf-8\r\n" +
+				"Server: Caddy\r\n" +
+				"Vary: Accept-Encoding\r\n" +
+				"Date: Mon, 01 Jan 2024 00:00:00 GMT\r\n" +
+				"Content-Length: 11\r\n" +
+				"Connection: close\r\n\r\n",
+			server: "Caddy 2.x",
+		},
+		{
+			name: "openresty",
+			raw: "HTTP/1.1 200 OK\r\n" +
+				"Server: openresty/1.21.4.1\r\n" +
+				"Date: Mon, 01 Jan 2024 00:00:00 GMT\r\n" +
+				"Content-Type: text/html\r\n" +
+				"Content-Length: 10\r\n" +
+				"Connection: keep-alive\r\n" +
+				"Keep-Alive: timeout=10\r\n" +
+				"Accept-Ranges: bytes\r\n\r\n",
+			server: "OpenResty 1.x",
+		},
+		{
+			name: "nginx without version",
+			raw: "HTTP/1.1 200 OK\r\n" +
+				"Server: nginx\r\n" +
+				"Date: Mon, 01 Jan 2024 00:00:00 GMT\r\n" +
+				"Content-Type: text/html\r\n" +
+				"Content-Length: 10\r\n" +
+				"Connection: keep-alive\r\n" +
+				"Keep-Alive: timeout=10\r\n" +
+				"Accept-Ranges: bytes\r\n\r\n",
+			server: "nginx 1.x",
+		},
+	}
+	for _, tc := range rspCases {
+		fp, err := AnalyzeHTTPResponse([]byte(tc.raw))
+		if err != nil || fp == nil {
+			t.Fatalf("%s: fp=%v err=%v", tc.name, fp, err)
+		}
+		if fp.Server != tc.server {
+			t.Errorf("%s: Server=%q, want %q", tc.name, fp.Server, tc.server)
+		}
+		if fp.Quality != 1.0 {
+			t.Errorf("%s: Quality=%v, want 1.0", tc.name, fp.Quality)
+		}
+	}
+}

@@ -36,6 +36,8 @@ type PcapStats struct {
 	ipv6UDPCount atomic.Int64
 	// fingerprintCount 累计成功的 TCP 被动指纹识别次数。
 	fingerprintCount atomic.Int64
+	// fingerprintMissCount 累计拿到握手样本但未命中指纹签名的次数。
+	fingerprintMissCount atomic.Int64
 	// fingerprintErrCount 累计失败的 TCP 被动指纹识别次数。
 	fingerprintErrCount atomic.Int64
 	// startTime 统计收集器创建时刻，用于计算处理耗时与速率。
@@ -109,6 +111,11 @@ func (s *PcapStats) RecordTCPFingerprint() {
 	s.fingerprintCount.Add(1)
 }
 
+// RecordTCPFingerprintMiss 记录一次握手包未命中指纹签名（拿到握手样本但指纹库无匹配）
+func (s *PcapStats) RecordTCPFingerprintMiss() {
+	s.fingerprintMissCount.Add(1)
+}
+
 // RecordTCPFingerprintError 记录一次 TCP 被动指纹识别失败（FFI 不可用或解析错误）
 func (s *PcapStats) RecordTCPFingerprintError() {
 	s.fingerprintErrCount.Add(1)
@@ -117,18 +124,19 @@ func (s *PcapStats) RecordTCPFingerprintError() {
 // Snapshot 获取当前统计数据的原子快照，返回一份不可变的副本
 func (s *PcapStats) Snapshot() PcapStatsSnapshot {
 	return PcapStatsSnapshot{
-		Packets:        s.packets.Load(),
-		Bytes:          s.bytes.Load(),
-		Eth:            s.ethCount.Load(),
-		IPv4:           s.ipv4Count.Load(),
-		IPv6:           s.ipv6Count.Load(),
-		IPv4TCP:        s.ipv4TCPCount.Load(),
-		IPv6TCP:        s.ipv6TCPCount.Load(),
-		IPv4UDP:        s.ipv4UDPCount.Load(),
-		IPv6UDP:        s.ipv6UDPCount.Load(),
-		TCPFingerprint: s.fingerprintCount.Load(),
-		FingerprintErr: s.fingerprintErrCount.Load(),
-		Elapsed:        time.Since(s.startTime),
+		Packets:            s.packets.Load(),
+		Bytes:              s.bytes.Load(),
+		Eth:                s.ethCount.Load(),
+		IPv4:               s.ipv4Count.Load(),
+		IPv6:               s.ipv6Count.Load(),
+		IPv4TCP:            s.ipv4TCPCount.Load(),
+		IPv6TCP:            s.ipv6TCPCount.Load(),
+		IPv4UDP:            s.ipv4UDPCount.Load(),
+		IPv6UDP:            s.ipv6UDPCount.Load(),
+		TCPFingerprint:     s.fingerprintCount.Load(),
+		TCPFingerprintMiss: s.fingerprintMissCount.Load(),
+		FingerprintErr:     s.fingerprintErrCount.Load(),
+		Elapsed:            time.Since(s.startTime),
 	}
 }
 
@@ -154,6 +162,8 @@ type PcapStatsSnapshot struct {
 	IPv6UDP int64
 	// TCPFingerprint 累计成功的 TCP 被动指纹识别次数
 	TCPFingerprint int64
+	// TCPFingerprintMiss 累计拿到握手样本但未命中指纹签名的次数
+	TCPFingerprintMiss int64
 	// FingerprintErr 累计失败的 TCP 被动指纹识别次数
 	FingerprintErr int64
 	// Elapsed 自统计收集器创建以来经过的耗时
@@ -174,9 +184,9 @@ func (s PcapStatsSnapshot) String() string {
 	return fmt.Sprintf(
 		"\n[packets: %d, bytes: %.2f MB, elapsed: %v, pps: %.1f, mbps: %.2f]"+
 			"\n[eth: %d, ipv4: %d, ipv6: %d, ipv4_tcp: %d, ipv6_tcp: %d, ipv4_udp: %d, ipv6_udp: %d]"+
-			"\n[tcp_fingerprint: %d, tcp_fingerprint_err: %d]",
+			"\n[tcp_fingerprint: %d, tcp_fingerprint_miss: %d, tcp_fingerprint_err: %d]",
 		s.Packets, mb, s.Elapsed.Round(time.Millisecond), pps, mbps,
 		s.Eth, s.IPv4, s.IPv6, s.IPv4TCP, s.IPv6TCP, s.IPv4UDP, s.IPv6UDP,
-		s.TCPFingerprint, s.FingerprintErr,
+		s.TCPFingerprint, s.TCPFingerprintMiss, s.FingerprintErr,
 	)
 }

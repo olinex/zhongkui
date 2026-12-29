@@ -70,7 +70,7 @@ type HTTPFingerprint struct {
 ```
 
 <a name="AnalyzeHTTPRequest"></a>
-### func [AnalyzeHTTPRequest](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/huginn/binding.go#L163>)
+### func [AnalyzeHTTPRequest](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/huginn/binding.go#L169>)
 
 ```go
 func AnalyzeHTTPRequest(raw []byte) (*HTTPFingerprint, error)
@@ -79,7 +79,7 @@ func AnalyzeHTTPRequest(raw []byte) (*HTTPFingerprint, error)
 AnalyzeHTTPRequest 分析原始 Http/1.x 请求头字节，返回 Http 指纹。 无法识别时返回 \(nil, nil\)。
 
 <a name="AnalyzeHTTPResponse"></a>
-### func [AnalyzeHTTPResponse](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/huginn/binding.go#L169>)
+### func [AnalyzeHTTPResponse](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/huginn/binding.go#L175>)
 
 ```go
 func AnalyzeHTTPResponse(raw []byte) (*HTTPFingerprint, error)
