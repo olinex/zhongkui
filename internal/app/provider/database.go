@@ -12,7 +12,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/config"
 	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
-	"zhongkuisec.com/zhongkui/internal/pkg/otel"
+	"zhongkuisec.com/zhongkui/internal/pkg/otel/instrument"
 	_ "zhongkuisec.com/zhongkui/internal/pkg/serializer"
 	"zhongkuisec.com/zhongkui/internal/pkg/validator"
 )
@@ -112,7 +112,7 @@ func newDatabaseProvider(name string) do.Provider[*database.DB] {
 			return nil, errors.WithStack(err)
 		} else if db, err := database.NewDatabase(cfg, logger); err != nil {
 			return nil, errors.WithStack(err)
-		} else if err := db.Use(otel.GormPlugin()); err != nil {
+		} else if err := db.Use(instrument.GormPlugin()); err != nil {
 			return nil, errors.WithStack(err)
 		} else {
 			return db, nil

@@ -28,7 +28,8 @@ x-zhongkui-env: &zhongkui-env
   ZKI_S3_BUCKET: "capture"
   ZKI_S3_USESSL: "false"
   ZKI_API_SECURE_CORS_ALLOWORIGINS: "http://localhost"
-  # OpenTelemetry（独立于 ZKI_*）：内置指标落库恒开启，外部导出默认关闭
+  # OpenTelemetry（独立于 ZKI_*）：指标目标由 config.toml 的 [otel.metrics.exporters.*] 配置，
+  # 此处 OTEL_EXPORT_EXTERNAL 只控制 trace / log 外部导出
   OTEL_PROVIDER: "otlp"
   OTEL_OTLP_PROTOCOL: "grpc"
   OTEL_EXPORTER_OTLP_ENDPOINT: "${OTEL_COLLECTOR_ENDPOINT:-http://otel-collector:4317}"
@@ -38,8 +39,6 @@ x-zhongkui-env: &zhongkui-env
   OTEL_SAMPLER_RATIO: "1.0"
   OTEL_TAIL_ON_ERROR: "true"
   OTEL_RESOURCE_ATTRIBUTES: "service.namespace=zhongkui"
-  # 内置指标落库周期；外部导出（OTLP / stdout）默认关闭，仅保留内置落库即为「仅自包含」形态。
-  OTEL_INTERNAL_INTERVAL: "${OTEL_INTERNAL_INTERVAL:-60s}"
   OTEL_EXPORT_EXTERNAL: "${OTEL_EXPORT_EXTERNAL:-false}"
 
 x-zhongkui-volumes: &zhongkui-volumes
@@ -266,6 +265,19 @@ services:
       zhongkui-migrate:
         condition: service_completed_successfully
 
+  # 内置 OTLP/gRPC 指标接收端：统一把各服务上报的指标写入 ClickHouse
+  zhongkui-otel:
+    <<: *zhongkui-service
+    command: ["run", "otel", "--config", "/app/config.toml"]
+    environment:
+      <<: *zhongkui-env
+      OTEL_SERVICE_NAME: zhongkui-otel
+    ports:
+      - "127.0.0.1:${ZKI_OTEL_GRPC_HOST_PORT:-14317}:4317"
+    depends_on:
+      zhongkui-migrate:
+        condition: service_completed_successfully
+
   zhongkui-web:
     image: "${ZKI_WEB_IMAGE}:${ZKI_VERSION:?请在 .env 中固定发布 tag（例如 v0.1.0）}"
     restart: unless-stopped
@@ -286,12 +298,13 @@ services:
     cap_add:
       - NET_RAW
       - NET_ADMIN
-    command: ["run", "capture", "--config", "/app/config.toml"]
+    command: ["zki-capture", "run", "capture", "--config", "/app/config.toml"]
     environment:
       <<: *zhongkui-env
       OTEL_SERVICE_NAME: zhongkui-capture
       # 主机网络下无法解析 Compose 服务名，改为本机端口
       ZKI_GRPC_CLIENT_REPORTER_HOST: "127.0.0.1"
+      ZKI_OTEL_METRICS_EXPORTERS_BUILTIN_ENDPOINT: "127.0.0.1:${ZKI_OTEL_GRPC_HOST_PORT:-14317}"
     volumes: *zhongkui-volumes
     depends_on:
       zhongkui-grpc:

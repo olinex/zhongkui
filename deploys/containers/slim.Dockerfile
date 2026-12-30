@@ -1,7 +1,7 @@
 #
 # zhongkui slim 变体镜像（多架构：amd64 / arm64），免编译。
 #
-# 从已构建的 normal 变体提取 zki 二进制与默认配置，
+# 从已构建的 normal 变体提取 zki / zki-capture 二进制与默认配置，
 # 在 slim-prep 重新授予抓包 capability，
 # 解析动态库闭包，组装成 scratch 镜像所需的最小 rootfs。
 #
@@ -78,10 +78,12 @@ RUN set -eux; \
 # slim-prep 仍会重新 setcap 兜底）。
 # gosu 供 entrypoint 将 zki 降权到 app 用户运行（避免容器内 root 运行 zki）。
 COPY --from=normal /usr/local/bin/zki /usr/local/bin/zki
+COPY --from=normal /usr/local/bin/zki-capture /usr/local/bin/zki-capture
 COPY --from=normal /usr/sbin/gosu /usr/sbin/gosu
-# zki.deps 是 normal 在 UPX 压缩前导出的 ldd 输出，用于收集动态依赖
+# zki.deps / zki-capture.deps 是 normal 在 UPX 压缩前导出的 ldd 输出，用于收集动态依赖
 # （UPX 压缩后 ldd 无法识别动态链接）
 COPY --from=normal /out/zki.deps /tmp/zki.deps
+COPY --from=normal /out/zki-capture.deps /tmp/zki-capture.deps
 # 默认配置直接放进 rootfs（slim-prep 活环境无需使用）
 COPY --from=normal /app/default-config.toml /rootfs/app/default-config.toml
 # normal 的 passwd/group 已含 app 用户，供 gosu 降权使用；直接放进 rootfs
@@ -101,11 +103,14 @@ RUN set -eux; \
     mkdir -p /rootfs/tmp /rootfs/app /rootfs/usr/local/bin \
              /rootfs/usr/sbin /rootfs/bin; \
     cp -a /usr/local/bin/zki /rootfs/usr/local/bin/zki; \
+    cp -a /usr/local/bin/zki-capture /rootfs/usr/local/bin/zki-capture; \
     # 重新授予抓包 capability：作为中间环节丢 xattr 的兜底，运行时是否生效由内核决定。
     setcap cap_net_raw,cap_net_admin=eip /rootfs/usr/local/bin/zki; \
-    # 收集 zki 的动态依赖闭包。UPX 压缩后 ldd 无法识别，
-    # 改用 normal 导出的 zki.deps（压缩前的 ldd 输出）。
-    awk '{ if ($2 == "=>") print $3; else if ($1 ~ /^\//) print $1 }' /tmp/zki.deps \
+    setcap cap_net_raw,cap_net_admin=eip /rootfs/usr/local/bin/zki-capture; \
+    # 收集两个二进制的动态依赖闭包。UPX 压缩后 ldd 无法识别，
+    # 改用 normal 导出的 *.deps（压缩前的 ldd 输出）。
+    cat /tmp/zki.deps /tmp/zki-capture.deps \
+      | awk '{ if ($2 == "=>") print $3; else if ($1 ~ /^\//) print $1 }' \
       | grep '^/' | sort -u \
       | while read -r lib; do \
           mkdir -p "/rootfs$(dirname "$lib")"; \
@@ -145,24 +150,32 @@ COPY --from=slim-prep /rootfs/ /
 
 # entrypoint wrapper：
 #   1. 以 root 运行，探测 file capability 兼容性（需要 CAP_SETFCAP 才能 setcap -r）。
-#   2. 兼容则用 gosu 降权到 app 用户运行 zki（非 root + 抓包 capability）。
+#   2. 兼容则用 gosu 降权到 app 用户运行 zki / zki-capture（非 root + 抓包 capability）。
 #   3. 不兼容（OrbStack/QEMU）则 setcap -r 清除后再 gosu app 运行 zki
 #      （非 root 但无抓包能力，服务仍可用）。
 COPY <<'ENTRYPOINT' /entrypoint.sh
 #!/bin/sh
 set -eu
 
-run_zki() {
-  exec /usr/sbin/gosu app /usr/local/bin/zki "$@"
+if [ "${1:-}" = "zki-capture" ]; then
+  shift
+  BIN=/usr/local/bin/zki-capture
+else
+  BIN=/usr/local/bin/zki
+fi
+
+run_bin() {
+  exec /usr/sbin/gosu app "$BIN" "$@"
 }
 
-if /usr/local/bin/zki --help >/dev/null 2>&1; then
-  run_zki "$@"
+if "$BIN" --help >/dev/null 2>&1; then
+  run_bin "$@"
 fi
 
 # file capability 不兼容，清除后 retry
 /usr/sbin/setcap -r /usr/local/bin/zki 2>/dev/null || true
-run_zki "$@"
+/usr/sbin/setcap -r /usr/local/bin/zki-capture 2>/dev/null || true
+run_bin "$@"
 ENTRYPOINT
 
 # entrypoint 以 root 启动（仅用于 setcap -r），随后用 gosu 降权到 app 用户运行 zki，

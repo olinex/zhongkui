@@ -18,6 +18,7 @@ const (
 	HealthServiceNameWeb    = "web"
 	HealthServiceNameGrpc   = "grpc"
 	HealthServiceNameWorker = "worker"
+	HealthServiceNameOtel   = "otel"
 )
 
 // healthServerProvider 构建全局健康探针服务：复用依赖探测注册表做就绪聚合，

@@ -5,7 +5,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/config"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
-	"zhongkuisec.com/zhongkui/internal/pkg/otel"
+	"zhongkuisec.com/zhongkui/internal/pkg/otel/instrument"
 	"zhongkuisec.com/zhongkui/internal/pkg/redis"
 	"zhongkuisec.com/zhongkui/internal/pkg/validator"
 )
@@ -24,7 +24,7 @@ func redisProvider(name string) do.Provider[*redis.Client] {
 			return nil, errors.WithStack(err)
 		} else {
 			client := redis.NewClient(cfg)
-			if err := otel.InjectRedisClient(client); err != nil {
+			if err := instrument.InjectRedisClient(client); err != nil {
 				return nil, errors.WithStack(err)
 			}
 			return client, nil

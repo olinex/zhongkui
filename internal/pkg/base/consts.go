@@ -350,5 +350,8 @@ const (
 // 上报服务 gRPC 配置前缀，作为单一事实来源供 provider 引用。
 const ReporterGrpcName = "reporter"
 
+// OTelGrpcName 是 OTLP 指标接收端 gRPC 配置前缀，作为单一事实来源供 provider 引用。
+const OtelGrpcName = "otel"
+
 // 注入器上下文键名，用于在任务上下文或注入器中定位 do.Scope。
 const ContextScopeName = "ctx_scope"

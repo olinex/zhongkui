@@ -61,11 +61,11 @@ check_env() {
 	fi
 
 	echo "== 3. AF_XDP 探测 =="
-	go run ./cmd/nic_probe >/tmp/verify-xdp-probe.log 2>&1 || true
+	go run ./cmd/zki-capture nic-probe >/tmp/verify-xdp-probe.log 2>&1 || true
 	if grep -q "AF_XDP = true" /tmp/verify-xdp-probe.log 2>/dev/null; then
-		pass "nic_probe 报告存在 AF_XDP 可用网卡"
+		pass "nic-probe 报告存在 AF_XDP 可用网卡"
 	else
-		skip "nic_probe 未发现 AF_XDP 可用网卡；多队列与零拷贝结论无法在本机得出"
+		skip "nic-probe 未发现 AF_XDP 可用网卡；多队列与零拷贝结论无法在本机得出"
 	fi
 }
 
@@ -114,7 +114,7 @@ print_backpressure_recipe() {
 1) 准备一个必然变慢或不可达的 S3 端点（例如把 s3.endpoint 指到黑洞地址），
    或把 upload.outboxMaxSegments 调小，使上传链路形成积压。
 2) 启动采集并打开统计行：
-     zki capture --stats-print --config <config.toml>
+     zki-capture run capture --stats-print --config <config.toml>
 3) 用外部工具向目标网卡灌流量（iperf3 -c <peer> -t 60 -P 8 或 tcpreplay 回放）：
    观察 wire: 行的 rx_dropped / ring_full / fill_empty 是否随 backlog 一起增长。
 4) 判定：

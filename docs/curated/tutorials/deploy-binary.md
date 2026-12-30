@@ -209,6 +209,8 @@ cd "$HOME/zki-${VERSION}"
 core/
   zki_linux_amd64
   zki_linux_arm64
+  zki-capture_linux_amd64
+  zki-capture_linux_arm64
 web/
   html/                # 管理端静态产物
     docs/              # 文档站静态产物
@@ -257,11 +259,13 @@ case "$(uname -m)" in
 esac
 
 sudo install -m 0755 "core/zki_linux_${ARCH}" /usr/local/bin/zki
+sudo install -m 0755 "core/zki-capture_linux_${ARCH}" /usr/local/bin/zki-capture
 sudo useradd --system --home-dir /var/lib/zhongkui --shell /usr/sbin/nologin zki
 sudo mkdir -p /etc/zhongkui/certs /var/lib/zhongkui/tmp
 sudo chown -R zki:zki /etc/zhongkui /var/lib/zhongkui
 sudo chmod 750 /etc/zhongkui
 zki version
+zki-capture version
 ```
 
 ## 4. 编写配置
@@ -392,7 +396,8 @@ sudo systemctl reload nginx
 curl -fsS http://127.0.0.1:19090/healthz && echo web-ok
 curl -fsS http://127.0.0.1:19091/readyz  && echo worker-ok
 curl -fsS http://127.0.0.1:19092/healthz && echo grpc-ok
-ss -lntp | grep -E '8080|8081|1909[0-2]'
+curl -fsS http://127.0.0.1:19093/healthz && echo otel-ok
+ss -lntp | grep -E '8080|8081|4317|1909[0-3]'
 sudo -u zki zki --config /etc/zhongkui/config.toml describe deps
 ```
 
@@ -402,9 +407,47 @@ sudo -u zki zki --config /etc/zhongkui/config.toml describe deps
 
 部署完成后，从[教程第 0 章：教程总览与系列路线](00-roadmap.md)开始，按推荐路线依次完成流量接入、标签规则与告警链路。
 
-## 11. 接入 OpenTelemetry（可选外部导出）
+## 11. OpenTelemetry 与指标接收端
 
-OpenTelemetry 与内置指标落库恒开启，指标始终写入 raw 库（ClickHouse）的指标明细表。外部导出默认关闭；需要对接 Collector / APM 时，复制示例并按需修改：
+指标只经 OTLP 上报，由独立进程 `zki run otel` 统一写入 raw 库（ClickHouse）的 `otel_metric_points` 表；web / worker / grpc / capture 不再直接连接 raw 库写指标。默认配置已启用内置目标 `[otel.metrics.exporters.builtin]`（`127.0.0.1:4317`），部署时启动接收端 unit：
+
+```bash
+sudo systemctl enable --now zk-otel
+sudo systemctl status zk-otel
+```
+
+`deploys/binary/config.example.toml` 中相关配置：
+
+```toml
+[grpc.server.otel]
+host = '0.0.0.0'
+port = 4317
+
+[otel.metrics]
+interval = '1m0s'
+batchSize = 500
+
+[otel.metrics.exporters.builtin]
+enabled = true
+protocol = 'grpc'
+endpoint = '127.0.0.1:4317'
+insecure = true
+```
+
+服务侧可同时配置第三方 OTLP 后端（不影响内置目标），例如：
+
+```toml
+[otel.metrics.exporters.external]
+enabled = true
+protocol = 'http'
+endpoint = 'https://otlp.example.com:4318'
+insecure = false
+compression = 'gzip'
+timeout = '10s'
+headers = { Authorization = 'Bearer <token>' }
+```
+
+trace / log 外部导出仍由 `OTEL_EXPORT_EXTERNAL` 控制（默认关闭）；需要对接 Collector / APM 时复制示例并按需修改：
 
 ```bash
 sudo cp deploys/binary/otel.env.example /etc/zhongkui/otel.env
@@ -412,8 +455,6 @@ sudo chown root:zki /etc/zhongkui/otel.env
 sudo chmod 640 /etc/zhongkui/otel.env
 sudo systemctl restart zk-web zk-worker zk-grpc
 ```
-
-接入已有 OTLP Collector / APM：
 
 ```dotenv
 OTEL_EXPORT_EXTERNAL=true
@@ -424,16 +465,14 @@ OTEL_EXPORTER_OTLP_COMPRESSION=gzip
 OTEL_SAMPLER_TYPE=always_on
 ```
 
-本地自检（无后端）：
+本地自检 trace / log（无后端）：
 
 ```dotenv
 OTEL_EXPORT_EXTERNAL=true
 OTEL_PROVIDER=stdout
 ```
 
-三个 unit 已各自设置 `OTEL_SERVICE_NAME=zhongkui-web|worker|grpc`，在 Collector / Uptrace 中应能看到三类服务。OTLP 端点不可达不会阻塞启动，只会丢失外部遥测，内置指标落库不受影响。
-
-如使用仓库自带的 Uptrace 脚本，需把 UI 中创建项目得到的 DSN 写入 `OTEL_EXPORTER_OTLP_HEADERS`，并额外设置 `OTEL_EXPORT_EXTERNAL=true`。
+各 unit 已设置 `OTEL_SERVICE_NAME=zhongkui-web|worker|grpc|capture|otel`，在 Collector / Uptrace 中应能看到对应服务。OTLP 端点不可达不会阻塞启动，只会丢失对应目标的遥测；关闭 `builtin.enabled` 或未启动 `zk-otel` 时其他服务仍可启动。如使用仓库自带的 Uptrace 脚本，需把 UI 中创建项目得到的 DSN 写入 `OTEL_EXPORTER_OTLP_HEADERS`，并额外设置 `OTEL_EXPORT_EXTERNAL=true`。
 
 ## 12. 可选：接入采集端
 
@@ -489,7 +528,18 @@ accessKeySecret = '<输出的 access-key-secret>'
 
 2. 把平台侧生成的 `reporter-cert.pem`（自签证书即服务端证书；使用 CA 时放 CA）复制到采集机的 `/etc/zhongkui/certs/`。
 3. 确保采集机能访问平台侧 `8081`，且 `domain` 与证书 SAN 一致。
-4. 采集机不需要启动 `zk-web` / `zk-worker` / `zk-grpc`，只启用 `zk-capture.service`。
+4. 采集机不需要启动 `zk-web` / `zk-worker` / `zk-grpc` / `zk-otel`，只启用 `zk-capture.service`；只需安装独立采集二进制 `core/zki-capture_linux_${ARCH}` 到 `/usr/local/bin/zki-capture`（无需安装完整 `zki` 二进制）。
+5. 采集端只需要 `logging.capture`（`[zap.capture]`）/ `grpc.client.reporter` / `s3` / `capture` / `otel` 配置段，不需要 `crypto`（密码本）/ `database` / `grpc.server.otel` 段。指标经 OTLP 上报，若采集机与 `zk-otel` 不同机，把内置导出目标指向平台侧 `zk-otel`（或关闭导出）：
+
+   ```toml
+   [otel.metrics.exporters.builtin]
+   enabled = true
+   protocol = 'grpc'
+   endpoint = '10.0.0.12:4317'   # 部署 zki run otel 的主机
+   insecure = true
+   ```
+
+   若不需要采集端上报指标，将 `enabled = false`；OTLP 端点不可达不会阻塞启动，只会丢失遥测。`zk-otel` 仍由平台侧 `zki run otel` 承载。
 
 然后启动采集端：
 
@@ -517,6 +567,8 @@ sudo -u postgres pg_dump -d zhongkui > /backup/zhongkui-$(date +%F).sql
 # 选择与当前机器匹配的架构
 ARCH=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
 sudo install -m 0755 "core/zki_linux_${ARCH}" /usr/local/bin/zki
+# 采集机（或启用了采集端的机器）同步升级独立采集二进制
+sudo install -m 0755 "core/zki-capture_linux_${ARCH}" /usr/local/bin/zki-capture
 
 # 若前端或文档有更新，同步替换静态文件
 sudo rm -rf /usr/share/nginx/html/*

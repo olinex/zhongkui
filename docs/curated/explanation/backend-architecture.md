@@ -36,7 +36,7 @@
 
 三条例外要知道：
 
-- `cmd/template`、`cmd/commentlint`、`cmd/configcheck`、`cmd/docsnap`、`cmd/licensecheck`、`cmd/nic_probe` 是**工具形态的 main 包**，位于 `cmd/` 而不是 `internal/`，因此不参与 archcheck 的六层判定；它们通过 import `internal/tooling` 或 `internal` 各层工作。
+- `cmd/zki` 与 `cmd/zki-capture` 是运行时二进制入口（主二进制与独立采集二进制）；`cmd/template`、`cmd/commentlint`、`cmd/configcheck`、`cmd/docsnap`、`cmd/licensecheck` 是**工具形态的 main 包**，位于 `cmd/` 而不是 `internal/`，因此不参与 archcheck 的六层判定；它们通过 import `internal/tooling` 或 `internal` 各层工作。
 - `internal/pkg/llm` 只承载 AI 能力薄封装，业务枚举统一在 `internal/models/enum.go`，禁止把业务枚举上移进 `internal/pkg/llm`（`AGENTS.md` Key Rules #10）。
 - `internal/pkg` 不得依赖 `models` 与 `migrations`，这条比「平台层只能依赖平台层」更严，方向是 `models` → `pkg` 单向。
 

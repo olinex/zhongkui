@@ -13,7 +13,7 @@
 
 ## 1. 结论摘要
 
-1. **四个后端进程 + 一个静态前端**：管理端 API（`zki run web`）、后台 worker（`zki run worker`）、上报 gRPC（`zki run grpc`）、采集端（`zki run capture`）共用同一个二进制，只是子命令不同；静态前端是独立镜像（Compose 服务名 `zhongkui-web`，后端 API 容器名 `zhongkui-api`）。
+1. **四个后端进程 + 一个静态前端**：管理端 API（`zki run web`）、后台 worker（`zki run worker`）、上报 gRPC（`zki run grpc`）与 OTLP 接收端（`zki run otel`）共用主二进制 `zki`；采集端推荐使用独立二进制 `zki-capture run capture`（`zki` 仍保留 `run capture`，且 `zki-capture` 额外提供 `nic-probe`）；静态前端是独立镜像（Compose 服务名 `zhongkui-web`，后端 API 容器名 `zhongkui-api`）。
 2. **两种数据库分工固定**：PostgreSQL（core）承载配置与业务实体，ClickHouse（raw）承载流量时序与聚合；二者不互为备份，也不做双写。
 3. **Redis 与 etcd 职责很窄**：Redis 只做缓存与异步任务队列，etcd 只做配置变更广播、服务目录、调度器选主与采集器配置/状态存储。
 4. **两条主数据流彼此不同步**：采集链路是「采集端落盘 → gRPC Feedback → 异步 pcap 任务 → ClickHouse」；告警链路是「ClickHouse 物化视图聚合 → worker 定时检测 → 事件落 core 库 → 通知投递」。管理端只消费这两条链路的结果，不参与写入流量。
@@ -31,7 +31,7 @@
 | 管理端 API | `zki run web` | HTTP `:8080`，健康探针 `:19090` | 路由注册、鉴权授权、配置增删改查、流量与事件查询、AI 会话 SSE | `internal/adapter/http` |
 | 后台 worker | `zki run worker` | 无入站端口，仅健康探针 | 队列消费、定时任务、分布式流处理、快照刷新、周期报告 | `internal/adapter/worker` |
 | 上报 gRPC | `zki run grpc` | gRPC `:8081`（默认启用 TLS） | 采集器配置推流（Watch）与状态回传（Feedback）、投递解析任务 | `internal/adapter/grpc` |
-| 采集端 | `zki run capture` | 出向 gRPC + 本地磁盘 + S3 | 抓包、流式压缩加密落盘、分片上传、可选 TLS 解密 | `internal/adapter/capture` |
+| 采集端 | `zki-capture run capture`（兼容 `zki run capture`） | 出向 gRPC + 本地磁盘 + S3 | 抓包、流式压缩加密落盘、分片上传、可选 TLS 解密 | `internal/adapter/capture` |
 | 静态前端 | 独立镜像 | HTTP `:80`（nginx） | Vue 3 控制台，反代 `/api` 到 API 进程 | `web`、`deploys/containers/web.Dockerfile` |
 | CLI | `zki <verb>` | 终端 | `describe` / `migrate` / `create` / `sync` / `s3` / `clear` 六组运维命令 | `internal/cmd` |
 
@@ -57,7 +57,7 @@ flowchart LR
   subgraph Edge["入口"]
     B["浏览器"]
     N["nginx / Ingress"]
-    CAP["采集端<br/>zki run capture"]
+    CAP["采集端<br/>zki-capture run capture"]
   end
 
   subgraph App["zhongkui 进程"]
@@ -108,7 +108,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | 单机容器 | `deploys/compose/docker-compose.yml` | Compose 一次拉起 postgres / clickhouse / redis / etcd / rustfs 与四个 zhongkui 服务，外加 `s3-init`、`zhongkui-init`、`zhongkui-migrate` 三个一次性任务 | 试用、单机演示 |
 | Kubernetes | `deploys/helm/zhongkui` | web / api / worker / grpc 为 Deployment，采集端为 DaemonSet，迁移为 Job，含 Ingress、Secret、可选 OTel Collector | 生产 |
-| 二进制 | `deploys/binary` | systemd 单元 `zk-web.service` / `zk-worker.service` / `zk-grpc.service` / `zk-capture.service` + `nginx.conf.template` | 无容器环境 |
+| 二进制 | `deploys/binary` | systemd 单元 `zk-web.service` / `zk-worker.service` / `zk-grpc.service` / `zk-otel.service` / `zk-capture.service` + `nginx.conf.template`；采集端二进制 `zki-capture` | 无容器环境 |
 
 Compose 的默认端口只绑回环地址（`127.0.0.1`），唯一对外开放的是 `zhongkui-web` 的 80 端口；这是「先能跑起来，再谈暴露面」的取舍。
 
@@ -311,7 +311,7 @@ worker 侧必须在启动时调用 `aiRuntime.SetCapabilities(manager.CollectCap
 | --- | --- | --- |
 | 配置文件 | `config.toml`（`--config` 指定） | 唯一完整配置来源，结构见 `deploys/compose/config.example.toml` |
 | 环境变量 | `ZKI_*` | 覆盖配置项，Compose 与 Helm 主要走这条 |
-| OTel 环境变量 | `OTEL_*` | 独立于 `ZKI_*`，内置指标落库恒开启，外部导出默认关闭 |
+| OTel 环境变量 | `OTEL_*` | 独立于 `ZKI_*`，只控制 trace / log 外部导出与采样；指标导出目标见 `[otel.metrics.exporters.<name>]` |
 | 运行期参数 | `agent_params` 表 | LLM 行为参数不固化在配置里，改动经 hotsync `scope=ai` 生效 |
 
 `zki describe config` 打印全部配置项，`zki describe deps` 探测全部依赖连通性。部署样例（二进制 / Compose / Helm）与 `zki create default-config` 的字段必须一致，由 `scripts/check.sh config` 校验。
@@ -388,7 +388,7 @@ worker 侧必须在启动时调用 `aiRuntime.SetCapabilities(manager.CollectCap
 
 | 目录 | 职责 |
 | --- | --- |
-| `cmd/zki` | 二进制入口 |
+| `cmd/zki` / `cmd/zki-capture` | 主二进制与独立采集二进制入口 |
 | `internal/cmd` | Cobra 命令树、装配顺序、hotSync 绑定矩阵 |
 | `internal/app/provider` | DI provider、资源生命周期、依赖探测注册表 |
 | `internal/adapter/http` | 路由、五条访问控制链、视图层 In/Out、统一响应 |

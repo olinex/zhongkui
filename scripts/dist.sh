@@ -2,16 +2,18 @@
 # dist.sh - 打包 Release 制品（供 Gitee Release 上传）
 #
 # 制品结构：
-#   core/zki_linux_amd64           linux/amd64 二进制
-#   core/zki_linux_arm64           linux/arm64 二进制
+#   core/zki_linux_amd64           linux/amd64 主二进制
+#   core/zki_linux_arm64           linux/arm64 主二进制
+#   core/zki-capture_linux_amd64   linux/amd64 独立采集二进制
+#   core/zki-capture_linux_arm64   linux/arm64 独立采集二进制
 #   web/html/                      管理端静态产物（web/ 构建结果）
 #   web/html/docs/                 文档站静态产物（docs/ VitePress 构建结果）
 #   deploys/binary/                二进制部署示例（配置、systemd unit、nginx 模板、OTel）
 #   LICENSE / NOTICE / THIRD_PARTY_LICENSES.md / README.md / CHANGELOG.md
 #
 # 二进制获取方式：
-#   1. 预置：BIN_AMD64 / BIN_ARM64 同时指定已有二进制；或放在
-#      dist/bin/zki_linux_amd64 与 dist/bin/zki_linux_arm64。
+#   1. 预置：BIN_AMD64 / BIN_ARM64 与 CAPTURE_BIN_AMD64 / CAPTURE_BIN_ARM64 同时指定已有二进制；
+#      或放在 dist/bin/zki_linux_{amd64,arm64} 与 dist/bin/zki-capture_linux_{amd64,arm64}。
 #   2. 自动构建：未预置时用 docker buildx 调用
 #      deploys/containers/normal.Dockerfile 的 binary-export 阶段分别构建两个架构。
 #
@@ -28,7 +30,9 @@
 # 用法：
 #   scripts/dist.sh v1.2.3
 #   scripts/dist.sh v1.2.3-beta.1
-#   BIN_AMD64=/path/zki_amd64 BIN_ARM64=/path/zki_arm64 scripts/dist.sh v1.2.3
+#   BIN_AMD64=/path/zki_amd64 BIN_ARM64=/path/zki_arm64 \
+#   CAPTURE_BIN_AMD64=/path/zki-capture_amd64 CAPTURE_BIN_ARM64=/path/zki-capture_arm64 \
+#   scripts/dist.sh v1.2.3
 #
 # 退出码：0 成功；1 失败。
 set -uo pipefail
@@ -69,8 +73,12 @@ cp -a deploys/binary "$STAGE_DIR/deploys/" || exit 1
 # ----------------------------------------------------------
 BIN_AMD64_WAS_SET="${BIN_AMD64:+1}"
 BIN_ARM64_WAS_SET="${BIN_ARM64:+1}"
+CAPTURE_BIN_AMD64_WAS_SET="${CAPTURE_BIN_AMD64:+1}"
+CAPTURE_BIN_ARM64_WAS_SET="${CAPTURE_BIN_ARM64:+1}"
 BIN_AMD64="${BIN_AMD64:-dist/bin/zki_linux_amd64}"
 BIN_ARM64="${BIN_ARM64:-dist/bin/zki_linux_arm64}"
+CAPTURE_BIN_AMD64="${CAPTURE_BIN_AMD64:-dist/bin/zki-capture_linux_amd64}"
+CAPTURE_BIN_ARM64="${CAPTURE_BIN_ARM64:-dist/bin/zki-capture_linux_arm64}"
 
 # 基础镜像地址由调用方按需注入；未注入时沿用 Dockerfile 的默认值。
 DOCKERFILE=deploys/containers/normal.Dockerfile
@@ -88,9 +96,9 @@ if [ -n "${RUNTIME_IMAGE:-}" ]; then
 	BUILD_ARGS+=(--build-arg "RUNTIME_IMAGE=$RUNTIME_IMAGE")
 fi
 
-build_binary_with_docker() {
-	local arch="$1" dest="$2" tmp
-	command -v docker >/dev/null 2>&1 || die "未找到 docker，无法构建 $arch 二进制；请安装 Docker 或通过 BIN_AMD64/BIN_ARM64 预置二进制"
+build_binaries_with_docker() {
+	local arch="$1" zki_dest="$2" capture_dest="$3" tmp
+	command -v docker >/dev/null 2>&1 || die "未找到 docker，无法构建 $arch 二进制；请安装 Docker 或通过 BIN_*/CAPTURE_BIN_* 预置二进制"
 	docker buildx version >/dev/null 2>&1 || die "docker buildx 不可用，无法构建 $arch 二进制"
 	tmp=$(mktemp -d "${TMPDIR:-/tmp}/zki-bin-$arch-XXXXXX") || return 1
 	docker buildx build \
@@ -107,30 +115,51 @@ build_binary_with_docker() {
 		rm -rf "$tmp"
 		die "binary-export 未产出 zki（$arch）"
 	}
-	mkdir -p "$(dirname "$dest")" || return 1
-	install -m 0755 "$tmp/zki" "$dest" || {
+	[ -f "$tmp/zki-capture" ] || {
+		rm -rf "$tmp"
+		die "binary-export 未产出 zki-capture（$arch）"
+	}
+	mkdir -p "$(dirname "$zki_dest")" "$(dirname "$capture_dest")" || return 1
+	install -m 0755 "$tmp/zki" "$zki_dest" || {
+		rm -rf "$tmp"
+		return 1
+	}
+	install -m 0755 "$tmp/zki-capture" "$capture_dest" || {
 		rm -rf "$tmp"
 		return 1
 	}
 	rm -rf "$tmp"
-	echo "已构建 $dest"
+	echo "已构建 $zki_dest 与 $capture_dest"
 }
 
-if [ ! -f "$BIN_AMD64" ] || [ ! -f "$BIN_ARM64" ]; then
-	# 显式指定时要求两个文件都存在，避免只给一个时静默混用预置与自动构建
-	if [ -n "$BIN_AMD64_WAS_SET" ] || [ -n "$BIN_ARM64_WAS_SET" ]; then
-		die "通过 BIN_AMD64/BIN_ARM64 指定的二进制必须同时存在: $BIN_AMD64 / $BIN_ARM64"
-	fi
+# 显式指定时要求四个文件都存在，避免只给部分时静默混用预置与自动构建
+if [ -n "$BIN_AMD64_WAS_SET" ] || [ -n "$BIN_ARM64_WAS_SET" ] || \
+	[ -n "$CAPTURE_BIN_AMD64_WAS_SET" ] || [ -n "$CAPTURE_BIN_ARM64_WAS_SET" ]; then
+	[ -f "$BIN_AMD64" ] && [ -f "$BIN_ARM64" ] && \
+		[ -f "$CAPTURE_BIN_AMD64" ] && [ -f "$CAPTURE_BIN_ARM64" ] ||
+		die "通过 BIN_*/CAPTURE_BIN_* 指定的二进制必须同时存在: $BIN_AMD64 / $BIN_ARM64 / $CAPTURE_BIN_AMD64 / $CAPTURE_BIN_ARM64"
+fi
+
+if [ ! -f "$BIN_AMD64" ] || [ ! -f "$BIN_ARM64" ] || \
+	[ ! -f "$CAPTURE_BIN_AMD64" ] || [ ! -f "$CAPTURE_BIN_ARM64" ]; then
 	# 自动构建依赖仓库中的 RAG 快照，先按当前源码重新烘焙
 	make rag-snapshot || exit 1
-	[ -f "$BIN_AMD64" ] || build_binary_with_docker amd64 "$BIN_AMD64" || exit 1
-	[ -f "$BIN_ARM64" ] || build_binary_with_docker arm64 "$BIN_ARM64" || exit 1
+	if [ ! -f "$BIN_AMD64" ] || [ ! -f "$CAPTURE_BIN_AMD64" ]; then
+		build_binaries_with_docker amd64 "$BIN_AMD64" "$CAPTURE_BIN_AMD64" || exit 1
+	fi
+	if [ ! -f "$BIN_ARM64" ] || [ ! -f "$CAPTURE_BIN_ARM64" ]; then
+		build_binaries_with_docker arm64 "$BIN_ARM64" "$CAPTURE_BIN_ARM64" || exit 1
+	fi
 fi
 
 [ -f "$BIN_AMD64" ] || die "缺少 linux/amd64 二进制: $BIN_AMD64"
 [ -f "$BIN_ARM64" ] || die "缺少 linux/arm64 二进制: $BIN_ARM64"
+[ -f "$CAPTURE_BIN_AMD64" ] || die "缺少 linux/amd64 采集二进制: $CAPTURE_BIN_AMD64"
+[ -f "$CAPTURE_BIN_ARM64" ] || die "缺少 linux/arm64 采集二进制: $CAPTURE_BIN_ARM64"
 install -m 0755 "$BIN_AMD64" "$STAGE_DIR/core/zki_linux_amd64" || exit 1
 install -m 0755 "$BIN_ARM64" "$STAGE_DIR/core/zki_linux_arm64" || exit 1
+install -m 0755 "$CAPTURE_BIN_AMD64" "$STAGE_DIR/core/zki-capture_linux_amd64" || exit 1
+install -m 0755 "$CAPTURE_BIN_ARM64" "$STAGE_DIR/core/zki-capture_linux_arm64" || exit 1
 
 # ----------------------------------------------------------
 # 构建管理端与文档站静态产物

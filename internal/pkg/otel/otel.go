@@ -4,6 +4,7 @@ package otel
 
 import (
 	"context"
+	"sort"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/log/global"
@@ -16,8 +17,8 @@ import (
 type options struct {
 	// serviceName 进程角色名，作为资源 service.name 的默认值。
 	serviceName string
-	// metricExporter 内置指标导出器，与外部导出器并存。
-	metricExporter sdkmetric.Exporter
+	// config 是 [otel] 配置，提供指标导出目标集合与导出周期。
+	config Config
 }
 
 // Option 定制 Setup 的装配行为。
@@ -31,10 +32,11 @@ func WithServiceName(serviceName string) Option {
 	}
 }
 
-// WithMetricExporter 设置内置指标导出器（内置落库恒开启，由装配层传入）。
-func WithMetricExporter(exp sdkmetric.Exporter) Option {
+// WithConfig 设置 OpenTelemetry 配置（[otel] 配置段），
+// 用于按 [otel.metrics.exporters.<name>] 装配多个指标导出目标。
+func WithConfig(cfg Config) Option {
 	return func(o *options) {
-		o.metricExporter = exp
+		o.config = cfg
 	}
 }
 
@@ -48,9 +50,10 @@ func newPropagator() propagation.TextMapPropagator {
 // Setup 初始化 OpenTelemetry，注册文本映射传播器并设置各类 Provider，
 // 返回用于释放资源的关闭函数。
 //
-// OpenTelemetry 与内置指标落库恒开启：指标恒装配内置导出器（通过 Option 传入）。
-// 外部导出由 Env.ExportExternal 控制：开启时额外创建 OTLP / 标准输出的 trace、
-// metric、log 导出器；关闭时仅保留内置指标落库，不设置 Tracer / Logger Provider。
+// 指标导出目标由 [otel.metrics.exporters.<name>] 配置：为每个启用的目标建立独立
+// 周期 reader；未启用任何目标时不设置 MeterProvider（保持 no-op 行为）。
+// trace / log 外部导出由 Env.ExportExternal 控制：开启时创建 OTLP / 标准输出导出器，
+// 关闭时不设置 Tracer / Logger Provider。
 func Setup(ctx context.Context, opts ...Option) (func(context.Context) error, error) {
 	var cfg options
 	for _, opt := range opts {
@@ -101,20 +104,18 @@ func Setup(ctx context.Context, opts ...Option) (func(context.Context) error, er
 		otel.SetTracerProvider(NewTraceProvider(tracerExporter, res))
 	}
 
-	// 初始化 meter provider：内置导出器恒装配，外部导出器按开关追加
-	var metricExporters []sdkmetric.Exporter
-	if Env.ExportExternal {
-		meterExporter, err := NewMeterExporter(ctx)
-		if err != nil {
-			handleErr(err)
-			return shutdown, errors.WithStack(err)
-		}
-		shutdownFuncs = append(shutdownFuncs, meterExporter.Shutdown)
-		metricExporters = append(metricExporters, meterExporter)
+	// 初始化 meter provider：按配置为每个启用的导出目标建立独立周期 reader
+	metricExporters, err := buildMetricExporters(ctx, cfg.config.Metrics.Exporters)
+	if err != nil {
+		handleErr(err)
+		return shutdown, errors.WithStack(err)
 	}
-	shutdownFuncs = append(shutdownFuncs, cfg.metricExporter.Shutdown)
-	metricExporters = append(metricExporters, cfg.metricExporter)
-	otel.SetMeterProvider(NewMeterProvider(metricExporters, res, Env.InternalInterval))
+	if len(metricExporters) > 0 {
+		for _, exp := range metricExporters {
+			shutdownFuncs = append(shutdownFuncs, exp.Shutdown)
+		}
+		otel.SetMeterProvider(NewMeterProvider(metricExporters, res, cfg.config.Metrics.Interval))
+	}
 
 	// 初始化 log provider：仅外部导出开启时装配
 	if Env.ExportExternal {
@@ -128,4 +129,28 @@ func Setup(ctx context.Context, opts ...Option) (func(context.Context) error, er
 	}
 
 	return shutdown, nil
+}
+
+// buildMetricExporters 按目标名排序构建全部启用的指标导出器。
+// 排序保证装配顺序与 shutdown 顺序确定，便于测试与排障。
+func buildMetricExporters(ctx context.Context, exporters map[string]ExporterConfig) ([]sdkmetric.Exporter, error) {
+	names := make([]string, 0, len(exporters))
+	for name, cfg := range exporters {
+		if cfg.Enabled {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	built := make([]sdkmetric.Exporter, 0, len(names))
+	for _, name := range names {
+		exp, err := newMetricExporter(ctx, exporters[name])
+		if err != nil {
+			for _, created := range built {
+				_ = created.Shutdown(ctx)
+			}
+			return nil, errors.Wrapf(err, "otel: create metric exporter %s failed", name)
+		}
+		built = append(built, exp)
+	}
+	return built, nil
 }

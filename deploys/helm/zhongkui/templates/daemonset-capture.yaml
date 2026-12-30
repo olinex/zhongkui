@@ -32,7 +32,7 @@ spec:
         - name: capture
           image: {{ include "zhongkui.coreImage" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          args: ["run", "capture", "--config", "/etc/zhongkui/config.toml"]
+          args: ["zki-capture", "run", "capture", "--config", "/etc/zhongkui/config.toml"]
           securityContext:
             {{- if .Values.capture.privileged }}
             privileged: true

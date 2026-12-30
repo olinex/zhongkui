@@ -8,7 +8,7 @@ import (
 	"context"
 
 	"github.com/hibiken/asynq"
-	"zhongkuisec.com/zhongkui/internal/pkg/otel"
+	"zhongkuisec.com/zhongkui/internal/pkg/otel/instrument"
 	"zhongkuisec.com/zhongkui/internal/pkg/redis"
 )
 
@@ -78,7 +78,7 @@ type Client struct {
 func NewClient(cli *redis.Client) *Client {
 	client := asynq.NewClientFromRedisClient(cli.Client)
 	return &Client{
-		cli: otel.WrapAsynqClient(client),
+		cli: instrument.WrapAsynqClient(client),
 	}
 }
 

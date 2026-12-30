@@ -4,6 +4,7 @@
 package manager
 
 import (
+	_ "zhongkuisec.com/zhongkui/internal/pkg/validator/ginbinding"
 	// 标准库
 	"net/http"
 

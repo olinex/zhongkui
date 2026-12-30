@@ -259,6 +259,29 @@ func (c *ServerConfig) ToOptions(authenticators map[string]Authenticator) (lis n
 	if c == nil {
 		return
 	}
+	lis, options, err = c.transportOptions()
+	if err != nil {
+		return
+	}
+	unaryInterceptor, streamInterceptor, err := c.Auth.ToOptions(authenticators)
+	if err != nil {
+		return
+	}
+	options = append(options, unaryInterceptor, streamInterceptor)
+	return
+}
+
+// ToOptionsWithoutAuth 将配置转换为监听器与 gRPC 服务器选项，不挂载访问密钥认证拦截器。
+// 用于标准 OTLP 接收端：标准 OTLP 客户端不携带项目自定义 authorize 元数据。
+func (c *ServerConfig) ToOptionsWithoutAuth() (lis net.Listener, options []g.ServerOption, err error) {
+	return c.transportOptions()
+}
+
+// transportOptions 构建监听器与传输层选项（TLS 与保活），供带认证与无认证服务器共用。
+func (c *ServerConfig) transportOptions() (lis net.Listener, options []g.ServerOption, err error) {
+	if c == nil {
+		return
+	}
 	lis, err = net.Listen("tcp", fmt.Sprintf("%s:%d", c.Host, c.Port))
 	if err != nil {
 		return
@@ -270,13 +293,8 @@ func (c *ServerConfig) ToOptions(authenticators map[string]Authenticator) (lis n
 	if tls != nil {
 		options = append(options, tls)
 	}
-	unaryInterceptor, streamInterceptor, err := c.Auth.ToOptions(authenticators)
-	if err != nil {
-		return
-	}
 	params, policy := c.Keepalive.ToOptions()
-	options = append(
-		options, params, policy, unaryInterceptor, streamInterceptor)
+	options = append(options, params, policy)
 	return
 }
 

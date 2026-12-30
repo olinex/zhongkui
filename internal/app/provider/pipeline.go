@@ -11,7 +11,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/etcd"
 	"zhongkuisec.com/zhongkui/internal/pkg/etl"
-	"zhongkuisec.com/zhongkui/internal/pkg/otel"
+	"zhongkuisec.com/zhongkui/internal/pkg/otel/instrument"
 	"zhongkuisec.com/zhongkui/internal/pkg/pipeline"
 	"zhongkuisec.com/zhongkui/internal/pkg/validator"
 )
@@ -124,7 +124,7 @@ func newPipelineServerProvider(ctx context.Context) do.Provider[*pipeline.Server
 				rawCfg,
 				logger,
 				handlers,
-				otel.AsynqServerMiddleware(),
+				instrument.AsynqServerMiddleware(),
 			), nil
 		}
 	}

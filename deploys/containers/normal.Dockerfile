@@ -16,7 +16,7 @@
 #   deps          只拉 go.mod/go.sum，依赖层独立缓存
 #   build         交叉编译 /out/zki，并生成默认配置（如需跨架构则用 qemu 执行）
 #   runtime       目标架构基底 + 预准备的 rootfs
-#   app           注入 zki（capability 已在 build 阶段授予）、默认配置、entrypoint
+#   app           注入 zki 与 zki-capture（capability 已在 build 阶段授予）、默认配置、entrypoint
 #
 # slim 变体见 deploys/containers/slim.Dockerfile（从本镜像提取 zki，免编译）。
 #
@@ -201,6 +201,11 @@ RUN set -eux; \
       CGO_LDFLAGS="-l:libpcap.a -l:libdbus-1.a -lsystemd" \
       GOOS=linux GOARCH="${TARGETARCH}" \
       make build-release OUT=/out/zki VERSION="${VERSION}" COMMIT="${COMMIT}" \
+        BUILD_TIME="${BUILD_TIME}" BUILDER="${BUILDER}"; \
+    CC="${cc}" CGO_CFLAGS="-I/usr/include" \
+      CGO_LDFLAGS="-l:libpcap.a -l:libdbus-1.a -lsystemd" \
+      GOOS=linux GOARCH="${TARGETARCH}" \
+      make build-release-capture OUT=/out/zki-capture VERSION="${VERSION}" COMMIT="${COMMIT}" \
         BUILD_TIME="${BUILD_TIME}" BUILDER="${BUILDER}"
 
 # 生成镜像内置的默认配置：原生架构直接执行，跨架构用 qemu-user-static 执行，
@@ -230,19 +235,23 @@ RUN set -eux; \
 # 输出与 ldd 同格式，slim 的 awk 解析无需改动。
 # 用 LZMA 默认压缩级别（不用 --best）：压缩耗时 112s -> 81s，体积 30.8MB -> 31.6MB。
 RUN set -eux; \
-    interp=$(readelf -l /out/zki | grep -i interpreter | sed "s/.*interpreter: //; s/\]//"); \
-    if [ "${BUILDARCH}" = "${TARGETARCH}" ]; then \
-      "$interp" --list /out/zki > /out/zki.deps; \
-    else \
+    if [ "${BUILDARCH}" != "${TARGETARCH}" ]; then \
       case "${TARGETARCH}" in \
         arm64) qemu_bin=qemu-aarch64-static ;; \
         amd64) qemu_bin=qemu-x86_64-static ;; \
         *) echo "不支持的 TARGETARCH=${TARGETARCH}" >&2; exit 1 ;; \
       esac; \
-      "${qemu_bin}" "$interp" --list /out/zki > /out/zki.deps; \
     fi; \
-    test -s /out/zki.deps; \
-    upx --lzma /out/zki
+    for bin in zki zki-capture; do \
+      interp=$(readelf -l "/out/$bin" | grep -i interpreter | sed "s/.*interpreter: //; s/\]//"); \
+      if [ "${BUILDARCH}" = "${TARGETARCH}" ]; then \
+        "$interp" --list "/out/$bin" > "/out/$bin.deps"; \
+      else \
+        "${qemu_bin}" "$interp" --list "/out/$bin" > "/out/$bin.deps"; \
+      fi; \
+      test -s "/out/$bin.deps"; \
+    done; \
+    upx --lzma /out/zki /out/zki-capture
 
 # 在 build 阶段授予抓包 capability，由 app 阶段的 COPY 一并带过去。
 # 不在 app 阶段 setcap/chmod 该文件：对已存在的 26MB 文件改元数据会触发
@@ -250,7 +259,8 @@ RUN set -eux; \
 # setcap 只写 xattr，不关心文件架构，因此可在原生构建层对目标架构二进制操作。
 RUN set -eux; \
     setcap cap_net_raw,cap_net_admin=eip /out/zki; \
-    getcap /out/zki
+    setcap cap_net_raw,cap_net_admin=eip /out/zki-capture; \
+    getcap /out/zki /out/zki-capture
 
 # ============================================================
 # runtime：目标架构运行基底 + 预准备的 rootfs（零 RUN）
@@ -265,15 +275,17 @@ COPY --from=runtime-cross /runtime-root/ /
 FROM runtime AS app
 
 COPY --from=build /out/zki /usr/local/bin/zki
+COPY --from=build /out/zki-capture /usr/local/bin/zki-capture
 COPY --from=build /out/default-config.toml /app/default-config.toml
-# zki.deps 是 UPX 压缩前的 ldd 输出，供 slim 变体收集动态依赖
+# zki.deps / zki-capture.deps 是 UPX 压缩前的 ldd 输出，供 slim 变体收集动态依赖
 COPY --from=build /out/zki.deps /out/zki.deps
+COPY --from=build /out/zki-capture.deps /out/zki-capture.deps
 
 # entrypoint wrapper：
 #   1. 运行时 capability 兼容性检测：
 #      构建时已 setcap，但部分运行时（OrbStack/QEMU）exec 会返回 EPERM；
 #      这里在启动时探测一次，不兼容则 setcap -r 并 fallback 到 root 运行。
-#   2. 默认模式（CMD 传入 zki 子命令）→ 直接 exec zki
+#   2. 默认模式（CMD 传入 zki 子命令，或首参为 zki-capture）→ 直接 exec 对应二进制
 #   3. 外部工具（如 execute@docker）→ /bin/sh -c 执行命令数组
 #   4. $1 非已知子命令时按 shell 命令处理
 COPY <<'ENTRYPOINT' /entrypoint.sh
@@ -288,6 +300,7 @@ CAP_INCOMPAT=0
 if [ -x /usr/sbin/gosu ]; then
   if ! gosu app /usr/local/bin/zki --help >/dev/null 2>&1; then
     setcap -r /usr/local/bin/zki 2>/dev/null || true
+    setcap -r /usr/local/bin/zki-capture 2>/dev/null || true
     CAP_INCOMPAT=1
   fi
 fi
@@ -301,6 +314,10 @@ is_zki() {
 
 if [ "$CAP_INCOMPAT" -eq 0 ] && [ -x /usr/sbin/gosu ]; then
   # capability 生效：用 app 用户运行（非 root 抓包可用）
+  if [ "${1:-}" = "zki-capture" ]; then
+    shift
+    exec gosu app /usr/local/bin/zki-capture "$@"
+  fi
   if is_zki "${1:-}"; then
     exec gosu app /usr/local/bin/zki "$@"
   fi
@@ -308,6 +325,10 @@ if [ "$CAP_INCOMPAT" -eq 0 ] && [ -x /usr/sbin/gosu ]; then
 fi
 
 # capability 不兼容或无 gosu：用 root 运行
+if [ "${1:-}" = "zki-capture" ]; then
+  shift
+  exec /usr/local/bin/zki-capture "$@"
+fi
 if is_zki "${1:-}"; then
   exec /usr/local/bin/zki "$@"
 fi
@@ -319,7 +340,7 @@ ENTRYPOINT
 # 不再对 zki 做 chmod / setcap——那会把整份 26MB 文件复制进新层。
 RUN set -eux; \
     chmod 0755 /entrypoint.sh; \
-    getcap /usr/local/bin/zki 2>/dev/null || echo "capability not visible (ok on some filesystems)"
+    getcap /usr/local/bin/zki /usr/local/bin/zki-capture 2>/dev/null || echo "capability not visible (ok on some filesystems)"
 
 WORKDIR /app
 EXPOSE 8080 8081 19090
@@ -332,10 +353,11 @@ ENTRYPOINT ["/entrypoint.sh"]
 CMD ["run", "web", "--config", "/app/default-config.toml"]
 
 # ============================================================
-# binary-export：仅导出目标架构 zki，供 scripts/dist.sh 打包 Release。
+# binary-export：仅导出目标架构 zki 与 zki-capture，供 scripts/dist.sh 打包 Release。
 # 必须放在 final-normal 之前，保证默认构建目标仍是 final-normal。
 # ============================================================
 FROM scratch AS binary-export
 COPY --from=build /out/zki /zki
+COPY --from=build /out/zki-capture /zki-capture
 
 FROM app AS final-normal

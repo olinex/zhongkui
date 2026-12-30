@@ -770,6 +770,10 @@ RAG 在线黄金标准评测
 
 运行 zhongkui gRPC API 进程
 
+### zki run otel
+
+运行 zhongkui OTLP 指标接收进程
+
 ### zki run web
 
 运行 zhongkui HTTP Web API 进程

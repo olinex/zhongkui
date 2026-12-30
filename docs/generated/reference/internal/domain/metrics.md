@@ -31,19 +31,13 @@
 - [func WithTenant\(ctx context.Context, tenant string\) context.Context](<#WithTenant>)
 - [type APIEvent](<#APIEvent>)
 - [type Attributer](<#Attributer>)
-- [type ClickHouseMetricExporter](<#ClickHouseMetricExporter>)
-  - [func NewClickHouseMetricExporter\(db \*database.DB, logger \*logging.Logger\) \*ClickHouseMetricExporter](<#NewClickHouseMetricExporter>)
-  - [func \(e \*ClickHouseMetricExporter\) Aggregation\(sdkmetric.InstrumentKind\) sdkmetric.Aggregation](<#ClickHouseMetricExporter.Aggregation>)
-  - [func \(e \*ClickHouseMetricExporter\) Errors\(\) uint64](<#ClickHouseMetricExporter.Errors>)
-  - [func \(e \*ClickHouseMetricExporter\) Export\(ctx context.Context, rm \*metricdata.ResourceMetrics\) error](<#ClickHouseMetricExporter.Export>)
-  - [func \(e \*ClickHouseMetricExporter\) ForceFlush\(context.Context\) error](<#ClickHouseMetricExporter.ForceFlush>)
-  - [func \(e \*ClickHouseMetricExporter\) Rows\(\) uint64](<#ClickHouseMetricExporter.Rows>)
-  - [func \(e \*ClickHouseMetricExporter\) Shutdown\(context.Context\) error](<#ClickHouseMetricExporter.Shutdown>)
-  - [func \(e \*ClickHouseMetricExporter\) Temporality\(sdkmetric.InstrumentKind\) metricdata.Temporality](<#ClickHouseMetricExporter.Temporality>)
 - [type Event](<#Event>)
 - [type FeedbackEvent](<#FeedbackEvent>)
 - [type FormulaVariable](<#FormulaVariable>)
   - [func FormulaVariables\(\) \[\]FormulaVariable](<#FormulaVariables>)
+- [type IngestWriter](<#IngestWriter>)
+  - [func NewIngestWriter\(db \*database.DB, logger \*logging.Logger, batchSize int\) \*IngestWriter](<#NewIngestWriter>)
+  - [func \(w \*IngestWriter\) Write\(ctx context.Context, rows \[\]metricsmodel.MetricPoint\) error](<#IngestWriter.Write>)
 - [type Layer](<#Layer>)
 - [type MetricSpec](<#MetricSpec>)
   - [func SpecFor\(key string\) \(MetricSpec, bool\)](<#SpecFor>)
@@ -233,7 +227,8 @@ const (
 
 ```go
 const (
-    // AttributeTenant 指标归属租户，空串表示平台级；与导出器提取的租户键同源。
+
+    // AttributeTenant 指标归属租户，空串表示平台级；与接收端提取的租户键同源。
     AttributeTenant = tenantAttributeKey
     // AttributeDomain 识别域，取值见 models.IdentificationDomain*。
     AttributeDomain = attribute.Key("zk.domain")
@@ -514,89 +509,6 @@ type Attributer interface {
 }
 ```
 
-<a name="ClickHouseMetricExporter"></a>
-## type [ClickHouseMetricExporter](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/exporter.go#L54-L70>)
-
-ClickHouseMetricExporter 是写入 raw 库的内置指标导出器，可与外部导出器并存。
-
-```go
-type ClickHouseMetricExporter struct {
-    // contains filtered or unexported fields
-}
-```
-
-<a name="NewClickHouseMetricExporter"></a>
-### func [NewClickHouseMetricExporter](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/exporter.go#L73>)
-
-```go
-func NewClickHouseMetricExporter(db *database.DB, logger *logging.Logger) *ClickHouseMetricExporter
-```
-
-NewClickHouseMetricExporter 创建内置指标导出器；db 为 nil 时返回 nil，由调用方跳过装配。
-
-<a name="ClickHouseMetricExporter.Aggregation"></a>
-### func \(\*ClickHouseMetricExporter\) [Aggregation](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/exporter.go#L86>)
-
-```go
-func (e *ClickHouseMetricExporter) Aggregation(sdkmetric.InstrumentKind) sdkmetric.Aggregation
-```
-
-Aggregation 使用 SDK 默认聚合（计数器求和、直方图分桶）。
-
-<a name="ClickHouseMetricExporter.Errors"></a>
-### func \(\*ClickHouseMetricExporter\) [Errors](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/exporter.go#L157>)
-
-```go
-func (e *ClickHouseMetricExporter) Errors() uint64
-```
-
-Errors 返回累计写入失败的次数。
-
-<a name="ClickHouseMetricExporter.Export"></a>
-### func \(\*ClickHouseMetricExporter\) [Export](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/exporter.go#L92>)
-
-```go
-func (e *ClickHouseMetricExporter) Export(ctx context.Context, rm *metricdata.ResourceMetrics) error
-```
-
-Export 把一批指标数据转换为明细行并批量写入 raw 库，同时记录导出器自指标。 写入失败只记录告警并累加错误计数，返回 nil，避免 SDK 因导出失败而关闭导出器。
-
-<a name="ClickHouseMetricExporter.ForceFlush"></a>
-### func \(\*ClickHouseMetricExporter\) [ForceFlush](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/exporter.go#L141>)
-
-```go
-func (e *ClickHouseMetricExporter) ForceFlush(context.Context) error
-```
-
-ForceFlush 无缓冲数据，直接返回 nil。
-
-<a name="ClickHouseMetricExporter.Rows"></a>
-### func \(\*ClickHouseMetricExporter\) [Rows](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/exporter.go#L152>)
-
-```go
-func (e *ClickHouseMetricExporter) Rows() uint64
-```
-
-Rows 返回累计成功写入的行数。
-
-<a name="ClickHouseMetricExporter.Shutdown"></a>
-### func \(\*ClickHouseMetricExporter\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/exporter.go#L146>)
-
-```go
-func (e *ClickHouseMetricExporter) Shutdown(context.Context) error
-```
-
-Shutdown 标记导出器已关闭，重复调用幂等。
-
-<a name="ClickHouseMetricExporter.Temporality"></a>
-### func \(\*ClickHouseMetricExporter\) [Temporality](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/exporter.go#L81>)
-
-```go
-func (e *ClickHouseMetricExporter) Temporality(sdkmetric.InstrumentKind) metricdata.Temporality
-```
-
-Temporality 对全部仪器类型返回 delta 时序，使区间求和不重复计数。
-
 <a name="Event"></a>
 ## type [Event](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/event.go#L28-L37>)
 
@@ -656,6 +568,35 @@ func FormulaVariables() []FormulaVariable
 ```
 
 FormulaVariables 返回符号公式字典的副本，供目录接口下发本地化说明。
+
+<a name="IngestWriter"></a>
+## type [IngestWriter](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/ingest.go#L16-L23>)
+
+IngestWriter 是 raw 库指标明细写入器，由 OTLP 接收端调用。
+
+```go
+type IngestWriter struct {
+    // contains filtered or unexported fields
+}
+```
+
+<a name="NewIngestWriter"></a>
+### func [NewIngestWriter](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/ingest.go#L27>)
+
+```go
+func NewIngestWriter(db *database.DB, logger *logging.Logger, batchSize int) *IngestWriter
+```
+
+NewIngestWriter 创建指标明细写入器；db 为 nil 时返回 nil，由调用方决定是否装配。 batchSize 为单批写入行数上限，取自配置默认值注入后的结果。
+
+<a name="IngestWriter.Write"></a>
+### func \(\*IngestWriter\) [Write](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/ingest.go#L36>)
+
+```go
+func (w *IngestWriter) Write(ctx context.Context, rows []metricsmodel.MetricPoint) error
+```
+
+Write 把指标明细行按配置的单批行数上限写入 raw 库 otel\_metric\_points 表。 写入失败时记录告警日志并返回错误，由接收端转换为可重试的 gRPC 状态。
 
 <a name="Layer"></a>
 ## type [Layer](<https://gitee.com/olinex/zhongkui/blob/master/internal/domain/metrics/registry.go#L17>)

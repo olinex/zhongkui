@@ -89,6 +89,8 @@ var RootCmd = &cobra.Command{
         provider.InjectDatasourceReconciler(i)
         provider.InjectReporterGrpcServer(i)
         provider.InjectReporterGrpcClient(i)
+        provider.InjectOtelGrpcServer(i)
+        provider.InjectOtelReceiver(i)
         provider.InjectPipelineInspector(i)
         provider.InjectPipelineScheduler(ctx, i)
         provider.InjectPipelineRegistry(i)
@@ -150,7 +152,7 @@ var RootCmd = &cobra.Command{
 ```
 
 <a name="Execute"></a>
-## func [Execute](<https://gitee.com/olinex/zhongkui/blob/master/internal/cmd/root.go#L186>)
+## func [Execute](<https://gitee.com/olinex/zhongkui/blob/master/internal/cmd/root.go#L183>)
 
 ```go
 func Execute()

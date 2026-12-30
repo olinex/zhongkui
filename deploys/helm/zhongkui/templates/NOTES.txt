@@ -35,14 +35,19 @@ zhongkui 已安装。
    {{- end }}
 
 6. OpenTelemetry：
-   内置指标落库恒开启（写入 raw 库指标明细表）。
+   指标经 OTLP 上报，由内置接收端统一写入 raw 库指标明细表。
+   {{- if .Values.otelReceiver.enabled }}
+   内置接收端：kubectl -n {{ .Release.Namespace }} get svc {{ include "zhongkui.fullname" . }}-otel
+   {{- else }}
+   内置接收端未部署（otelReceiver.enabled=false），请在 [otel.metrics.exporters] 中配置第三方目标。
+   {{- end }}
    {{- if .Values.otel.exportExternal }}
-   外部导出已开启，端点：{{ .Values.otel.endpoint }}
+   trace / log 外部导出已开启，端点：{{ .Values.otel.endpoint }}
    {{- if .Values.otelCollector.enabled }}
    内置 Collector：kubectl -n {{ .Release.Namespace }} logs deploy/{{ include "zhongkui.fullname" . }}-otel-collector
    {{- end }}
    {{- else }}
-   外部导出未开启（otel.exportExternal=false），仅保留内置指标落库。
+   trace / log 外部导出未开启（otel.exportExternal=false）。
    {{- end }}
 
 7. 安全提示：

@@ -4,9 +4,9 @@ import (
 	"context"
 
 	"github.com/samber/do/v2"
-	"zhongkuisec.com/zhongkui/internal/domain/metrics"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/otel"
+	"zhongkuisec.com/zhongkui/internal/pkg/validator"
 )
 
 // OtelShutdowner 封装 OpenTelemetry 的关闭函数，供依赖注入器统一管理其生命周期。
@@ -22,31 +22,20 @@ func (s *OtelShutdowner) Shutdown(ctx context.Context) error {
 
 func otelShutdownerProvider(ctx context.Context, serviceName string) do.Provider[*OtelShutdowner] {
 	return func(i do.Injector) (*OtelShutdowner, error) {
-		opt, err := internalMetricExporterOption(ctx, i)
+		viper, err := InvokeViper(i)
 		if err != nil {
-			return nil, err
+			return nil, errors.WithStack(err)
 		}
-		shutdown, err := otel.Setup(ctx, otel.WithServiceName(serviceName), opt)
+		cfg, err := otel.ExtractConfig(viper, validator.Validate)
+		if err != nil {
+			return nil, errors.Wrapf(err, "otel: extract config failed")
+		}
+		shutdown, err := otel.Setup(ctx, otel.WithServiceName(serviceName), otel.WithConfig(*cfg))
 		if err != nil {
 			return nil, errors.WithStack(err)
 		}
 		return &OtelShutdowner{shutdown: shutdown}, nil
 	}
-}
-
-// internalMetricExporterOption 构造内置 ClickHouse 指标导出器的装配选项。
-// 内置落库是识别闭环的强依赖：raw 库或数据库日志器不可用时返回错误，由装配层中止启动，
-// 不做「仅外部导出」的降级。
-func internalMetricExporterOption(ctx context.Context, i do.Injector) (otel.Option, error) {
-	db, err := InvokeRawDatabase(i)
-	if err != nil {
-		return nil, errors.Wrapf(err, "metrics: raw database unavailable")
-	}
-	logger, err := InvokeDatabaseLogger(i)
-	if err != nil {
-		return nil, errors.Wrapf(err, "metrics: database logger unavailable")
-	}
-	return otel.WithMetricExporter(metrics.NewClickHouseMetricExporter(db, logger)), nil
 }
 
 // NewOtelShutdowner 返回 OpenTelemetry 关闭器的依赖注入 provider 工厂。

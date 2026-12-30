@@ -16,6 +16,8 @@ endif
 
 .PHONY: build
 .PHONY: build-release
+.PHONY: build-capture
+.PHONY: build-release-capture
 .PHONY: clean
 .PHONY: docs
 .PHONY: p0f-update
@@ -122,12 +124,14 @@ endif
 
 # 编译参数全局统一：所有二进制产物都使用 -trimpath + 剥离符号，
 # 入口之间只允许版本信息（DEV / RELEASE）与输出路径不同。
+#   ENTRY    入口文件（默认 zki 主入口；独立采集二进制为 cmd/zki-capture/main.go）
 #   OUT      产物路径（镜像构建由 deploys/containers/normal.Dockerfile 的 build 阶段指定 /out/zki）
 #   LDFLAGS  链接参数（版本信息注入；-s -w 属于链接参数）
+ENTRY ?= cmd/zki/main.go
 OUT ?= bin/zki
 LDFLAGS ?= -s -w $(DEV_LDFLAGS)
 define GO_BUILD
-mkdir -p "$(dir $(OUT))" && go build -trimpath -ldflags "$(LDFLAGS)" -o $(OUT) cmd/zki/main.go
+mkdir -p "$(dir $(OUT))" && go build -trimpath -ldflags "$(LDFLAGS)" -o $(OUT) $(ENTRY)
 endef
 
 # build - 编译 zki 二进制 (开发版本，版本显示回落为 commit hash)
@@ -152,6 +156,23 @@ build: $(BUILD_DEPS)
 build-release: OUT := bin/zki
 build-release: LDFLAGS := -s -w $(RELEASE_LDFLAGS)
 build-release:
+	@if [ "$(VERSION)" != "unknown" ]; then scripts/validate-semver.sh "$(VERSION)"; fi
+	@$(GO_BUILD)
+
+# build-capture - 编译独立采集二进制 zki-capture (开发版本，仅含 run capture / nic-probe)
+# 用法: make build-capture
+build-capture: ENTRY := cmd/zki-capture/main.go
+build-capture: OUT := bin/zki-capture
+build-capture: LDFLAGS := -s -w $(DEV_LDFLAGS)
+build-capture:
+	@$(GO_BUILD)
+
+# build-release-capture - 编译独立采集二进制 release 版本
+# 用法: make build-release-capture VERSION=v1.2.3  或  make build-release-capture VERSION=v1.2.3 OUT=/out/zki-capture
+build-release-capture: ENTRY := cmd/zki-capture/main.go
+build-release-capture: OUT := bin/zki-capture
+build-release-capture: LDFLAGS := -s -w $(RELEASE_LDFLAGS)
+build-release-capture:
 	@if [ "$(VERSION)" != "unknown" ]; then scripts/validate-semver.sh "$(VERSION)"; fi
 	@$(GO_BUILD)
 

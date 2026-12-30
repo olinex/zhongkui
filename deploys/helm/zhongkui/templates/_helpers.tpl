@@ -612,6 +612,40 @@ leaseDuration = '1m0s'
 # pcap 解析任务最长执行时间
 taskTimeout = '30m0s'
 
+[grpc.server.otel]
+host = '0.0.0.0'
+port = 4317
+
+[grpc.server.otel.tls]
+enabled = false
+cert = ''
+key = ''
+certFilePath = ''
+keyFilePath = ''
+
+[grpc.server.otel.auth]
+accessKeyEnabled = false
+
+[grpc.server.otel.feedback]
+leaseDuration = '1m0s'
+taskTimeout = '30m0s'
+
+[grpc.server.otel.reflection]
+enabled = false
+
+[grpc.server.otel.keepalive]
+time = '30s'
+timeout = '5s'
+minTime = '5s'
+maxConnectionAge = '0s'
+maxConnectionAgeGrace = '5s'
+maxConnectionIdle = '5m0s'
+permitWithoutStream = true
+
+[grpc.server.otel.health]
+enabled = true
+serviceName = 'healthcheck'
+
 [grpc.client.reporter]
 host = {{ printf "%s-grpc" $fullname | toJson }}
 port = {{ .Values.grpc.service.port }}
@@ -695,6 +729,30 @@ refreshInterval = '5m0s'
 lockTtl = '30s'
 barrierTimeout = '1m0s'
 lockJitter = '2s'
+
+[otel.metrics]
+# 指标周期导出间隔；进程只经 OTLP 上报指标，由内置 OTel 接收端统一落库 ClickHouse
+interval = '1m0s'
+# 接收端批量写入 raw 库的单批行数上限
+batchSize = 500
+
+[otel.metrics.exporters.builtin]
+enabled = {{ .Values.otelReceiver.enabled }}
+protocol = 'grpc'
+endpoint = {{ printf "%s-otel:4317" $fullname | toJson }}
+insecure = true
+compression = 'none'
+timeout = '10s'
+headers = {}
+# 第三方 OTLP 目标样例（按需复制并改名，例如 external）：
+# [otel.metrics.exporters.external]
+# enabled = true
+# protocol = 'http'
+# endpoint = 'https://otlp.example.com:4318'
+# insecure = false
+# compression = 'gzip'
+# timeout = '10s'
+# headers = { Authorization = 'Bearer <token>' }
 {{- end -}}
 
 {{/*
@@ -762,7 +820,8 @@ lockJitter = '2s'
 {{- end -}}
 
 {{/*
-OTel 环境变量：OTEL 与内置指标落库恒开启，otel.exportExternal 控制外部导出
+OTel 环境变量：指标目标由 config.toml 的 [otel.metrics.exporters.*] 配置，
+otel.exportExternal 只控制 trace / log 的外部导出
 */}}
 {{- define "zhongkui.otelEnv" -}}
 {{- $root := .root -}}
@@ -778,8 +837,6 @@ OTel 环境变量：OTEL 与内置指标落库恒开启，otel.exportExternal �
   value: {{ $root.Values.otel.samplerRatio | quote }}
 - name: OTEL_TAIL_ON_ERROR
   value: {{ $root.Values.otel.tailOnError | quote }}
-- name: OTEL_INTERNAL_INTERVAL
-  value: {{ $root.Values.otel.internalInterval | quote }}
 - name: OTEL_EXPORT_EXTERNAL
   value: {{ $root.Values.otel.exportExternal | quote }}
 {{- if $root.Values.otel.exportExternal }}

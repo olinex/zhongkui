@@ -11,6 +11,7 @@ import (
 	"github.com/samber/do/v2"
 	"github.com/spf13/cobra"
 	"zhongkuisec.com/zhongkui/internal/app/provider"
+	"zhongkuisec.com/zhongkui/internal/cmd/cmdkit"
 	"zhongkuisec.com/zhongkui/internal/pkg/base"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 	"zhongkuisec.com/zhongkui/internal/pkg/translate"
@@ -25,18 +26,12 @@ const (
 
 	// annotationSkipInjectorInit 是 cobra.Command.Annotations 的键，标记该命令（含其父链）
 	// 不需要初始化依赖注入器即可运行，例如 create default-config 这类"bootstrap"命令。
-	annotationSkipInjectorInit = "zhongkui/skip-injector-init"
+	annotationSkipInjectorInit = cmdkit.AnnotationSkipInit
 )
 
 // shouldSkipInjectorInit 判断当前命令链是否标记了跳过注入器初始化。
-// 沿 cmd.Parent() 向上查找，允许在父命令上统一标记（例如未来整个 create 组都不需要注入器）。
 func shouldSkipInjectorInit(cmd *cobra.Command) bool {
-	for c := cmd; c != nil; c = c.Parent() {
-		if _, ok := c.Annotations[annotationSkipInjectorInit]; ok {
-			return true
-		}
-	}
-	return false
+	return cmdkit.ShouldSkipInit(cmd)
 }
 
 func cmdToolBox(cmd *cobra.Command) (context.Context, do.Injector) {
@@ -114,6 +109,8 @@ var RootCmd = &cobra.Command{
 		provider.InjectDatasourceReconciler(i)
 		provider.InjectReporterGrpcServer(i)
 		provider.InjectReporterGrpcClient(i)
+		provider.InjectOtelGrpcServer(i)
+		provider.InjectOtelReceiver(i)
 		provider.InjectPipelineInspector(i)
 		provider.InjectPipelineScheduler(ctx, i)
 		provider.InjectPipelineRegistry(i)
@@ -256,6 +253,7 @@ func init() {
 	runCmd.AddCommand(grpcCmd)
 	runCmd.AddCommand(workerCmd)
 	runCmd.AddCommand(captureCmd)
+	runCmd.AddCommand(otelCmd)
 	RootCmd.AddCommand(runCmd)
 	// clear
 	clearCmd.AddCommand(clearDatabaseCmd)

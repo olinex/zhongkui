@@ -7,16 +7,15 @@ import (
 	"github.com/pterm/pterm"
 	"github.com/samber/do/v2"
 	"github.com/spf13/cobra"
-	"zhongkuisec.com/zhongkui/internal/adapter/capture"
 	"zhongkuisec.com/zhongkui/internal/adapter/grpc"
 	"zhongkuisec.com/zhongkui/internal/adapter/http"
 	managerconfig "zhongkuisec.com/zhongkui/internal/adapter/http/config"
 	"zhongkuisec.com/zhongkui/internal/adapter/worker"
 	"zhongkuisec.com/zhongkui/internal/adapter/worker/handlerdeps"
 	"zhongkuisec.com/zhongkui/internal/app/provider"
+	"zhongkuisec.com/zhongkui/internal/cmd/capturecli"
 	"zhongkuisec.com/zhongkui/internal/domain/ai"
 	"zhongkuisec.com/zhongkui/internal/pkg/runtime"
-	"zhongkuisec.com/zhongkui/internal/pkg/serializer"
 	"zhongkuisec.com/zhongkui/internal/pkg/translate"
 	"zhongkuisec.com/zhongkui/internal/pkg/validator"
 )
@@ -210,39 +209,34 @@ var workerCmd = &cobra.Command{
 	},
 }
 
-var captureCmd = &cobra.Command{
-	Use:   "capture",
-	Short: "cmd.run.capture.short",
-	RunE: func(cmd *cobra.Command, args []string) error {
+var otelCmd = &cobra.Command{
+	Use:   "otel",
+	Short: "cmd.run.otel.short",
+	Run: func(cmd *cobra.Command, args []string) {
 		ctx, i := cmdToolBox(cmd)
-		v := provider.MustInvokeViper(i)
-		client := provider.MustInvokeCaptureClient(i)
-		sessionID := serializer.NewHexUUIDv4()
-
-		// 命令行调试统计：检查是否开启定时打印抓包指标到 stdout
-		if sPrint := v.GetBool("stats-print"); sPrint {
-			sInterval := v.GetDuration("stats-interval")
-			client.EnableStats(sInterval)
-			pterm.Debug.Println(translate.T("cli.run.capture-stats-enabled", map[string]any{"Interval": sInterval}))
-		}
-
-		if err := client.Run(ctx, sessionID); err != nil {
-			// 致命错误（心跳超时、版本不一致）上抛给 Execute，以非零码退出，
-			// 让编排层按重启策略重建采集进程与会话；其余错误沿用记录后正常退出，
-			// 使 DI 关闭流程仍按 upload.shutdownGrace 收尾 outbox。
-			if capture.IsFatal(err) {
-				return err
-			}
+		startHealth(ctx, i, provider.HealthServiceNameOtel)
+		srv, err := provider.InvokeOtelReceiver(i)
+		if err != nil {
 			pterm.Error.Println(err.Error())
-			return nil
+			return
 		}
-		return nil
+		if err := srv.Run(ctx); err != nil {
+			pterm.Error.Println(err.Error())
+			return
+		}
 	},
 }
 
-func init() {
-	captureCmd.Flags().Bool("stats-print", false, "flag.run.capture.stats-print")
-	captureCmd.Flags().Duration("stats-interval", 5*time.Second, "flag.run.capture.stats-interval")
+// captureCmd 与独立二进制 zki-capture 共用同一份命令实现与翻译键。
+var captureCmd = capturecli.NewCaptureCommand(resolveCaptureDeps)
+
+// resolveCaptureDeps 从主二进制的依赖注入器解析抓包客户端与配置。
+func resolveCaptureDeps(cmd *cobra.Command) (*capturecli.Deps, error) {
+	_, i := cmdToolBox(cmd)
+	return &capturecli.Deps{
+		Viper:  provider.MustInvokeViper(i),
+		Client: provider.MustInvokeCaptureClient(i),
+	}, nil
 }
 
 // newManagerDeps 从注入器解析 HTTP 适配器所需的显式依赖。

@@ -173,7 +173,7 @@ flowchart LR
 - `auto`：先试平台原生实现，失败则回退 libpcap，即下图的全部分支。
 - `platform` / `xdp` / `afpacket` / `libpcap`：只用指定后端，创建失败直接报错，**不回退**——要求零拷贝的部署不应悄悄退化为拷贝路径，网卡名写错也应当在启动期暴露而不是被 libpcap 掩盖。
 
-创建前 `wire.NewWire` 先打印该网卡的后端可用矩阵（`wire backends on eth0: libpcap=yes afpacket=yes xdp=no(AF_XDP bind failed …)`）：libpcap 与 afpacket 只校验网卡存在，xdp 额外做一次「创建 AF_XDP socket 并 bind 0 号队列」的轻量探测（不分配 UMEM、不加载 eBPF）。矩阵把「网卡名与宿主机不一致」「驱动不支持 XDP」「缺 CAP_NET_RAW」三类问题在启动期区分开，同一份探测也由 `zki nic_probe` 输出。
+创建前 `wire.NewWire` 先打印该网卡的后端可用矩阵（`wire backends on eth0: libpcap=yes afpacket=yes xdp=no(AF_XDP bind failed …)`）：libpcap 与 afpacket 只校验网卡存在，xdp 额外做一次「创建 AF_XDP socket 并 bind 0 号队列」的轻量探测（不分配 UMEM、不加载 eBPF）。矩阵把「网卡名与宿主机不一致」「驱动不支持 XDP」「缺 CAP_NET_RAW」三类问题在启动期区分开，同一份探测也由 `zki-capture nic-probe` 输出。
 
 ```mermaid
 flowchart TD
@@ -303,7 +303,7 @@ sequenceDiagram
 | `DELETED` | 清空配置与版本，等待新配置 | — |
 | 任意事件 | 要求本地 `globalVersion < resp.globalVersion` | 否则返回致命错误（`reason=global_version`） |
 
-这三处致命错误是刻意不降级的：配置错位会让采集端按过期参数抓包并上传错位的会话数据，比进程重启代价更高。它们以 `FatalError` 上抛，经 `backoff.Permanent` 跳过重试，最终由 `zki run capture` 以非零码退出并按 `capture.fatal` 的 `reason` 计数，交由编排层的重启策略（systemd `Restart=always`、Compose `restart: unless-stopped`、Helm `restartPolicy: Always`）重建进程与会话。
+这三处致命错误是刻意不降级的：配置错位会让采集端按过期参数抓包并上传错位的会话数据，比进程重启代价更高。它们以 `FatalError` 上抛，经 `backoff.Permanent` 跳过重试，最终由 `zki-capture run capture`（或 `zki run capture`）以非零码退出并按 `capture.fatal` 的 `reason` 计数，交由编排层的重启策略（systemd `Restart=always`、Compose `restart: unless-stopped`、Helm `restartPolicy: Always`）重建进程与会话。
 
 热更新的生效路径是「**通道即脏标记**」：`captureMutex.notifyChan` 容量为 1，`update`/`reset` 阻塞式投递快照；`upload` 协程收到首个快照拉起 `uploadPacketHandler` 后进入内层等待循环，每 5s 检查一次通道长度，非空即取消当前 handler 上下文并重新拉起。因此一次配置变更的实际生效延迟上限约为「5s + 旧 handler 关闭时间」。
 

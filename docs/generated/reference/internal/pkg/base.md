@@ -379,7 +379,7 @@ const (
 
 ```go
 const (
-    // TableOtelMetricPoints 是内置指标明细表名，建表语句见 internal/migrations/raw/001_init.sql。
+    // TableOtelMetricPoints 是 OTLP 指标接收端的指标明细表名，建表语句见 internal/migrations/raw/001_init.sql。
     TableOtelMetricPoints = "otel_metric_points"
     // MetricPointTypeCounter 是求和类指标的 metric_type 取值（delta 时序存储，区间求和）。
     MetricPointTypeCounter = "counter"
@@ -394,6 +394,12 @@ const (
 
 ```go
 const ContextScopeName = "ctx_scope"
+```
+
+<a name="OtelGrpcName"></a>OTelGrpcName 是 OTLP 指标接收端 gRPC 配置前缀，作为单一事实来源供 provider 引用。
+
+```go
+const OtelGrpcName = "otel"
 ```
 
 <a name="ReporterGrpcName"></a>上报服务 gRPC 配置前缀，作为单一事实来源供 provider 引用。

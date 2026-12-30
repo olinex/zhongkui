@@ -16,7 +16,7 @@ zhongkui 是一个网络流量抓包与分析平台：它把网卡上的流量�
 
 对应到代码，只有两件东西要记住：
 
-1. **后端只有一个二进制** `zki`，靠子命令切换身份：`zki run web` 是管理端，`zki run worker` 是后台任务，`zki run capture` 是抓包端，`zki run grpc` 是采集端的上报服务；另有一组 `migrate` / `create` / `sync` / `describe` / `s3` / `clear` 运维命令。
+1. **后端有两个运行时二进制**：主二进制 `zki` 靠子命令切换身份——`zki run web` 是管理端，`zki run worker` 是后台任务，`zki run grpc` 是采集端的上报服务，`zki run otel` 是 OTLP 指标接收端，`zki run capture` 保留作单二进制调试入口，另有 `migrate` / `create` / `sync` / `describe` / `s3` / `clear` 运维命令；独立采集二进制 `zki-capture` 仅包含 `run capture` 与 `nic-probe`（Linux），用于部署采集端以约束体积与命令面。
 2. **代码按六层摆**：入口、装配、接口、领域、平台、工具，只允许单向依赖，这条规则有机器门禁（`scripts/check.sh arch`）盯着。
 
 前端 `web/` 是独立构建的 Vue 3 单页应用，由 nginx 把 `/api` 反代到后端，它不属于那六层。
@@ -105,7 +105,7 @@ flowchart LR
 
 不管哪扇门，启动路径都一样：
 
-1. `cmd/zki/main.go` 是唯一入口，交给 `internal/cmd` 的 Cobra 命令树。
+1. `cmd/zki/main.go` 是主二进制入口，交给 `internal/cmd` 的 Cobra 命令树；`cmd/zki-capture/main.go` 是独立采集二进制入口，命令树在 `internal/cmd/capturecmd`，与主二进制共用 `internal/cmd/cmdkit` 的 CLI 公共能力与 `internal/cmd/capturecli` 的抓包命令实现。
 2. 根命令的 `PersistentPreRunE` 在 `internal/cmd/root.go`，按固定顺序注册所有依赖提供者（provider），把数据库、缓存、etcd、S3、标签引擎、AI 运行时等实例准备好。
 3. 子命令在 `internal/cmd/run.go` 里取出这个进程需要的那几件依赖，交给对应的适配器跑起来。
 
@@ -117,7 +117,8 @@ flowchart LR
 
 ```text
 zhongkui/
-├── cmd/zki/              二进制入口，只有 main.go
+├── cmd/zki/              主二进制入口，只有 main.go
+├── cmd/zki-capture/      独立采集二进制入口（run capture + nic-probe）
 ├── internal/
 │   ├── cmd/              入口层：Cobra 命令树，四个进程和运维命令都从这进
 │   ├── app/provider/     装配层：依赖注入，把各种客户端和引擎拼成可用实例

@@ -39,7 +39,7 @@
   - [func \(b \*ByteSegments\) UnmarshalJSON\(data \[\]byte\) error](<#ByteSegments.UnmarshalJSON>)
 - [type CIDR](<#CIDR>)
   - [func NewCIDR\(value any\) \(\*CIDR, error\)](<#NewCIDR>)
-  - [func \(c CIDR\) GormDBDataType\(db \*database.DB, field \*schema.Field\) string](<#CIDR.GormDBDataType>)
+  - [func \(c CIDR\) GormDBDataType\(db \*gorm.DB, field \*schema.Field\) string](<#CIDR.GormDBDataType>)
   - [func \(c CIDR\) MarshalJSON\(\) \(\[\]byte, error\)](<#CIDR.MarshalJSON>)
   - [func \(c CIDR\) MarshalText\(\) \(\[\]byte, error\)](<#CIDR.MarshalText>)
   - [func \(c \*CIDR\) Scan\(value any\) error](<#CIDR.Scan>)
@@ -117,7 +117,7 @@
   - [func MustHexUUIDv4FromString\(data string\) HexUUID](<#MustHexUUIDv4FromString>)
   - [func NewHexUUIDv4\(\) HexUUID](<#NewHexUUIDv4>)
   - [func NewNilHexUUIDv4\(\) HexUUID](<#NewNilHexUUIDv4>)
-  - [func \(h HexUUID\) GormDBDataType\(db \*database.DB, field \*schema.Field\) string](<#HexUUID.GormDBDataType>)
+  - [func \(h HexUUID\) GormDBDataType\(db \*gorm.DB, field \*schema.Field\) string](<#HexUUID.GormDBDataType>)
   - [func \(h HexUUID\) IsEmpty\(\) bool](<#HexUUID.IsEmpty>)
   - [func \(h HexUUID\) IsNil\(\) bool](<#HexUUID.IsNil>)
   - [func \(h HexUUID\) MarshalJSON\(\) \(\[\]byte, error\)](<#HexUUID.MarshalJSON>)
@@ -131,7 +131,7 @@
   - [func \(h HexUUIDs\) Value\(\) \(driver.Value, error\)](<#HexUUIDs.Value>)
 - [type IPAddr](<#IPAddr>)
   - [func NewIPAddr\(value any\) \(\*IPAddr, error\)](<#NewIPAddr>)
-  - [func \(i IPAddr\) GormDBDataType\(db \*database.DB, field \*schema.Field\) string](<#IPAddr.GormDBDataType>)
+  - [func \(i IPAddr\) GormDBDataType\(db \*gorm.DB, field \*schema.Field\) string](<#IPAddr.GormDBDataType>)
   - [func \(i IPAddr\) MarshalJSON\(\) \(\[\]byte, error\)](<#IPAddr.MarshalJSON>)
   - [func \(i \*IPAddr\) Scan\(value any\) error](<#IPAddr.Scan>)
   - [func \(i IPAddr\) String\(\) string](<#IPAddr.String>)
@@ -139,7 +139,7 @@
   - [func \(i IPAddr\) Value\(\) \(driver.Value, error\)](<#IPAddr.Value>)
 - [type IPv4Addr](<#IPv4Addr>)
   - [func NewIPv4Addr\(value any\) \(\*IPv4Addr, error\)](<#NewIPv4Addr>)
-  - [func \(i IPv4Addr\) GormDBDataType\(db \*database.DB, field \*schema.Field\) string](<#IPv4Addr.GormDBDataType>)
+  - [func \(i IPv4Addr\) GormDBDataType\(db \*gorm.DB, field \*schema.Field\) string](<#IPv4Addr.GormDBDataType>)
   - [func \(i IPv4Addr\) MarshalJSON\(\) \(\[\]byte, error\)](<#IPv4Addr.MarshalJSON>)
   - [func \(i \*IPv4Addr\) Scan\(value any\) error](<#IPv4Addr.Scan>)
   - [func \(i IPv4Addr\) String\(\) string](<#IPv4Addr.String>)
@@ -147,7 +147,7 @@
   - [func \(i IPv4Addr\) Value\(\) \(driver.Value, error\)](<#IPv4Addr.Value>)
 - [type IPv6Addr](<#IPv6Addr>)
   - [func NewIPv6Addr\(value any\) \(\*IPv6Addr, error\)](<#NewIPv6Addr>)
-  - [func \(i IPv6Addr\) GormDBDataType\(db \*database.DB, field \*schema.Field\) string](<#IPv6Addr.GormDBDataType>)
+  - [func \(i IPv6Addr\) GormDBDataType\(db \*gorm.DB, field \*schema.Field\) string](<#IPv6Addr.GormDBDataType>)
   - [func \(i IPv6Addr\) MarshalJSON\(\) \(\[\]byte, error\)](<#IPv6Addr.MarshalJSON>)
   - [func \(i \*IPv6Addr\) Scan\(value any\) error](<#IPv6Addr.Scan>)
   - [func \(i IPv6Addr\) String\(\) string](<#IPv6Addr.String>)
@@ -157,7 +157,7 @@
   - [func \(l Location\) ToSTD\(\) \(\*time.Location, error\)](<#Location.ToSTD>)
 - [type MacAddr](<#MacAddr>)
   - [func NewMacAddr\(value any\) \(\*MacAddr, error\)](<#NewMacAddr>)
-  - [func \(m MacAddr\) GormDBDataType\(db \*database.DB, field \*schema.Field\) string](<#MacAddr.GormDBDataType>)
+  - [func \(m MacAddr\) GormDBDataType\(db \*gorm.DB, field \*schema.Field\) string](<#MacAddr.GormDBDataType>)
   - [func \(m MacAddr\) MarshalJSON\(\) \(\[\]byte, error\)](<#MacAddr.MarshalJSON>)
   - [func \(m \*MacAddr\) Scan\(value any\) error](<#MacAddr.Scan>)
   - [func \(m MacAddr\) String\(\) string](<#MacAddr.String>)
@@ -195,7 +195,7 @@
 
 
 <a name="Capitalize"></a>
-## func [Capitalize](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L190>)
+## func [Capitalize](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L189>)
 
 ```go
 func Capitalize(s string) string
@@ -520,7 +520,7 @@ NewCIDR 从任意值（字符串、字节切片或 netip.Prefix）解析并返�
 ### func \(CIDR\) [GormDBDataType](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/ip.go#L343>)
 
 ```go
-func (c CIDR) GormDBDataType(db *database.DB, field *schema.Field) string
+func (c CIDR) GormDBDataType(db *gorm.DB, field *schema.Field) string
 ```
 
 GormDBDataType 返回该类型在 GORM 中对应的数据库列类型：postgres 为原生 CIDR 列， clickhouse 无原生网段类型故落 String，其余为空。
@@ -1189,16 +1189,16 @@ func (hs HashSerializer) Value(ctx context.Context, field *schema.Field, dst ref
 Value 校验字段标签后返回已预计算的十六进制摘要字符串，空摘要返回空字符串 （匹配 CHAR\(64\) NOT NULL DEFAULT ” 列定义）。
 
 <a name="HexUUID"></a>
-## type [HexUUID](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L20>)
+## type [HexUUID](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L19>)
 
-HexUUID 是以二进制格式存储的 UUID 类型（底层为 datatypes.BinUUID），实现 JSON、 数据库编解码与 GORM 列类型映射。
+HexUUID 是以二进制格式存储的 UUID 类型（底层为 \[16\]byte），实现 JSON、 数据库编解码与 GORM 列类型映射。
 
 ```go
-type HexUUID datatypes.BinUUID
+type HexUUID uuid.UUID
 ```
 
 <a name="HexUUIDv4FromString"></a>
-### func [HexUUIDv4FromString](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L39>)
+### func [HexUUIDv4FromString](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L38>)
 
 ```go
 func HexUUIDv4FromString(data string) (HexUUID, error)
@@ -1207,7 +1207,7 @@ func HexUUIDv4FromString(data string) (HexUUID, error)
 HexUUIDv4FromString 由 UUID 字符串解析出 HexUUID，解析失败时返回错误。
 
 <a name="MustHexUUIDv4FromString"></a>
-### func [MustHexUUIDv4FromString](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L33>)
+### func [MustHexUUIDv4FromString](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L32>)
 
 ```go
 func MustHexUUIDv4FromString(data string) HexUUID
@@ -1216,7 +1216,7 @@ func MustHexUUIDv4FromString(data string) HexUUID
 MustHexUUIDv4FromString 由 UUID 字符串解析出 HexUUID，解析失败时 panic。
 
 <a name="NewHexUUIDv4"></a>
-### func [NewHexUUIDv4](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L23>)
+### func [NewHexUUIDv4](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L22>)
 
 ```go
 func NewHexUUIDv4() HexUUID
@@ -1225,7 +1225,7 @@ func NewHexUUIDv4() HexUUID
 NewHexUUIDv4 生成一个新的随机（v4）HexUUID。
 
 <a name="NewNilHexUUIDv4"></a>
-### func [NewNilHexUUIDv4](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L28>)
+### func [NewNilHexUUIDv4](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L27>)
 
 ```go
 func NewNilHexUUIDv4() HexUUID
@@ -1234,16 +1234,16 @@ func NewNilHexUUIDv4() HexUUID
 NewNilHexUUIDv4 返回一个全零（nil）的 HexUUID。
 
 <a name="HexUUID.GormDBDataType"></a>
-### func \(HexUUID\) [GormDBDataType](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L133>)
+### func \(HexUUID\) [GormDBDataType](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L132>)
 
 ```go
-func (h HexUUID) GormDBDataType(db *database.DB, field *schema.Field) string
+func (h HexUUID) GormDBDataType(db *gorm.DB, field *schema.Field) string
 ```
 
 GormDBDataType 实现 GORM 的列类型映射：按数据库方言返回 UUID / FixedString\(16\)。
 
 <a name="HexUUID.IsEmpty"></a>
-### func \(HexUUID\) [IsEmpty](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L54>)
+### func \(HexUUID\) [IsEmpty](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L53>)
 
 ```go
 func (h HexUUID) IsEmpty() bool
@@ -1252,7 +1252,7 @@ func (h HexUUID) IsEmpty() bool
 IsEmpty 判断该 UUID 是否为空。
 
 <a name="HexUUID.IsNil"></a>
-### func \(HexUUID\) [IsNil](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L49>)
+### func \(HexUUID\) [IsNil](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L48>)
 
 ```go
 func (h HexUUID) IsNil() bool
@@ -1261,7 +1261,7 @@ func (h HexUUID) IsNil() bool
 IsNil 判断该 UUID 是否为零值。
 
 <a name="HexUUID.MarshalJSON"></a>
-### func \(HexUUID\) [MarshalJSON](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L78>)
+### func \(HexUUID\) [MarshalJSON](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L77>)
 
 ```go
 func (h HexUUID) MarshalJSON() ([]byte, error)
@@ -1270,7 +1270,7 @@ func (h HexUUID) MarshalJSON() ([]byte, error)
 MarshalJSON 实现 json.Marshaler，输出 UUID 字符串。
 
 <a name="HexUUID.Scan"></a>
-### func \(\*HexUUID\) [Scan](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L88>)
+### func \(\*HexUUID\) [Scan](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L87>)
 
 ```go
 func (h *HexUUID) Scan(value any) error
@@ -1279,7 +1279,7 @@ func (h *HexUUID) Scan(value any) error
 Scan 实现 sql.Scanner，支持 \[16\]byte、\[\]byte、string 与 nil 形式的取值。
 
 <a name="HexUUID.String"></a>
-### func \(HexUUID\) [String](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L59>)
+### func \(HexUUID\) [String](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L58>)
 
 ```go
 func (h HexUUID) String() string
@@ -1288,7 +1288,7 @@ func (h HexUUID) String() string
 String 返回该 UUID 的字符串形式。
 
 <a name="HexUUID.UnmarshalJSON"></a>
-### func \(\*HexUUID\) [UnmarshalJSON](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L64>)
+### func \(\*HexUUID\) [UnmarshalJSON](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L63>)
 
 ```go
 func (h *HexUUID) UnmarshalJSON(data []byte) error
@@ -1297,7 +1297,7 @@ func (h *HexUUID) UnmarshalJSON(data []byte) error
 UnmarshalJSON 实现 json.Unmarshaler，支持 UUID 字符串与 null 形式。
 
 <a name="HexUUID.Value"></a>
-### func \(HexUUID\) [Value](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L83>)
+### func \(HexUUID\) [Value](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L82>)
 
 ```go
 func (h HexUUID) Value() (driver.Value, error)
@@ -1306,7 +1306,7 @@ func (h HexUUID) Value() (driver.Value, error)
 Value 实现 driver.Valuer，返回 UUID 字符串以写入数据库。
 
 <a name="HexUUIDs"></a>
-## type [HexUUIDs](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L148>)
+## type [HexUUIDs](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L147>)
 
 HexUUIDs 是 HexUUID 的切片类型，实现 sql.Scanner 与 driver.Valuer， 用于 ClickHouse Array\(UUID\)（驱动返回 \[\]uuid.UUID）与 PostgreSQL JSONB （JSON 数组文本）之间的双向转换；JSON 序列化行为与 \[\]HexUUID 完全一致 （元素各自按 UUID 字符串编码）。
 
@@ -1315,7 +1315,7 @@ type HexUUIDs []HexUUID
 ```
 
 <a name="HexUUIDs.GormDataType"></a>
-### func \(HexUUIDs\) [GormDataType](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L185>)
+### func \(HexUUIDs\) [GormDataType](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L184>)
 
 ```go
 func (HexUUIDs) GormDataType() string
@@ -1324,7 +1324,7 @@ func (HexUUIDs) GormDataType() string
 GormDataType 实现 GormDataTypeInterface，返回 string 占位类型， 使 GORM 不将该字段当作关联关系解析（切片字段默认会被当作 has\-many 关联尝试解析）； 实际列类型由字段 gorm tag 的 type 显式指定（如 Array\(UUID\) / JSONB）。
 
 <a name="HexUUIDs.Scan"></a>
-### func \(\*HexUUIDs\) [Scan](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L152>)
+### func \(\*HexUUIDs\) [Scan](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L151>)
 
 ```go
 func (h *HexUUIDs) Scan(value any) error
@@ -1333,7 +1333,7 @@ func (h *HexUUIDs) Scan(value any) error
 Scan 实现 sql.Scanner，支持 ClickHouse Array\(UUID\)（\[\]uuid.UUID）、 JSON 数组文本（\[\]byte / string，如 PostgreSQL JSONB 经驱动返回）与 nil。
 
 <a name="HexUUIDs.Value"></a>
-### func \(HexUUIDs\) [Value](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L174>)
+### func \(HexUUIDs\) [Value](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/strs.go#L173>)
 
 ```go
 func (h HexUUIDs) Value() (driver.Value, error)
@@ -1363,7 +1363,7 @@ NewIPAddr 从任意值（字符串或字节切片）解析并返回一个 \*IPAd
 ### func \(IPAddr\) [GormDBDataType](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/ip.go#L53>)
 
 ```go
-func (i IPAddr) GormDBDataType(db *database.DB, field *schema.Field) string
+func (i IPAddr) GormDBDataType(db *gorm.DB, field *schema.Field) string
 ```
 
 GormDBDataType 返回该类型在 GORM 中对应的数据库列类型（postgres 为 INET， clickhouse 为 IPv6，其余为空）。
@@ -1435,7 +1435,7 @@ NewIPv4Addr 从任意值（字符串或字节切片）解析并返回一个 \*IP
 ### func \(IPv4Addr\) [GormDBDataType](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/ip.go#L144>)
 
 ```go
-func (i IPv4Addr) GormDBDataType(db *database.DB, field *schema.Field) string
+func (i IPv4Addr) GormDBDataType(db *gorm.DB, field *schema.Field) string
 ```
 
 GormDBDataType 返回该类型在 GORM 中对应的数据库列类型（postgres 为 INET， clickhouse 为 IPv4，其余为空）。
@@ -1507,7 +1507,7 @@ NewIPv6Addr 从任意值（字符串或字节切片）解析并返回一个 \*IP
 ### func \(IPv6Addr\) [GormDBDataType](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/ip.go#L235>)
 
 ```go
-func (i IPv6Addr) GormDBDataType(db *database.DB, field *schema.Field) string
+func (i IPv6Addr) GormDBDataType(db *gorm.DB, field *schema.Field) string
 ```
 
 GormDBDataType 返回该类型在 GORM 中对应的数据库列类型（postgres 为 INET， clickhouse 为 IPv6，其余为空）。
@@ -1597,7 +1597,7 @@ NewMacAddr 从任意值（字符串或字节切片）解析并返回一个 \*Mac
 ### func \(MacAddr\) [GormDBDataType](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/serializer/mac.go#L52>)
 
 ```go
-func (m MacAddr) GormDBDataType(db *database.DB, field *schema.Field) string
+func (m MacAddr) GormDBDataType(db *gorm.DB, field *schema.Field) string
 ```
 
 GormDBDataType 返回该类型在 GORM 中对应的数据库列类型（postgres 为 MACADDR， clickhouse 为 FixedString\(6\)，其余为空）。

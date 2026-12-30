@@ -1,7 +1,7 @@
-// Package metrics 提供内置指标导出器的持久化模型。本文件定义指标明细表
-// （otel_metric_points）的一行：OpenTelemetry SDK 聚合出的一个数据点。
+// Package metrics 提供 OTLP 指标接收端的持久化模型。本文件定义指标明细表
+// （otel_metric_points）的一行：OTLP 接收端解析出的一个数据点。
 //
-// 该表位于 raw 库（ClickHouse），只由导出器写入、由管理端「指标序列」只读查询；
+// 该表位于 raw 库（ClickHouse），只由 `zki run otel` 接收端写入、由管理端「指标序列」只读查询；
 // 列类型必须与迁移声明逐列一致，否则 migrate check 会把模型与结构判为漂移。
 package metrics
 

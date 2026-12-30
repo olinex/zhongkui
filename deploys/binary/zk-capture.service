@@ -15,7 +15,7 @@ Wants=network-online.target
 Type=simple
 User=root
 Group=root
-ExecStart=/usr/local/bin/zki run capture --config /etc/zhongkui/config.toml
+ExecStart=/usr/local/bin/zki-capture run capture --config /etc/zhongkui/config.toml
 Environment=ZKI_LANG=zh-Hans
 Environment=OTEL_SERVICE_NAME=zhongkui-capture
 EnvironmentFile=-/etc/zhongkui/zk.env

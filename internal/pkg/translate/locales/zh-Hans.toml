@@ -1902,6 +1902,15 @@ other = "运行 zhongkui 工作节点进程"
 [cmd.run.capture.short]
 other = "运行 zhongkui 抓包进程"
 
+[cmd.run.otel.short]
+other = "运行 zhongkui OTLP 指标接收进程"
+
+[cmd.capturecli.short]
+other = "zhongkui 独立采集二进制"
+
+[cmd.capturecli.nic-probe.short]
+other = "探测物理网卡与 XDP/抓包后端支持"
+
 [cmd.clear.short]
 other = "清除 zhongkui 数据"
 
@@ -4257,15 +4266,18 @@ other = "API 快照滞后"
 [metric.zk.identification.api.snapshot_meta_count]
 other = "API 元信息数"
 
-# 指标导出器自指标
-[metric.zk.observability.exporter.rows]
-other = "指标导出写入行数"
+# OTLP 指标接收端自指标
+[metric.zk.observability.receiver.requests]
+other = "指标接收请求数"
 
-[metric.zk.observability.exporter.dropped]
-other = "指标导出丢弃行数"
+[metric.zk.observability.receiver.rows]
+other = "指标接收写入行数"
 
-[metric.zk.observability.exporter.errors]
-other = "指标导出错误次数"
+[metric.zk.observability.receiver.dropped]
+other = "指标接收丢弃行数"
+
+[metric.zk.observability.receiver.errors]
+other = "指标接收错误次数"
 
 # Redis（redisotel）
 [metric.db.client.connections.create_time]

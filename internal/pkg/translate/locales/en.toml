@@ -303,6 +303,15 @@ other = "Run the zhongkui worker node process"
 [cmd.run.capture.short]
 other = "Run the zhongkui capture process"
 
+[cmd.run.otel.short]
+other = "Run the zhongkui OTLP metrics receiver process"
+
+[cmd.capturecli.short]
+other = "zhongkui standalone capture binary"
+
+[cmd.capturecli.nic-probe.short]
+other = "Probe physical NICs and XDP/capture backend support"
+
 [cmd.clear.short]
 other = "Clear zhongkui data"
 
@@ -4791,15 +4800,18 @@ other = "API Snapshot Lag"
 [metric.zk.identification.api.snapshot_meta_count]
 other = "API Meta Count"
 
-# Metric exporter self-metrics
-[metric.zk.observability.exporter.rows]
-other = "Metric Rows Exported"
+# OTLP metric receiver self-metrics
+[metric.zk.observability.receiver.requests]
+other = "Metric Receive Requests"
 
-[metric.zk.observability.exporter.dropped]
+[metric.zk.observability.receiver.rows]
+other = "Metric Rows Received"
+
+[metric.zk.observability.receiver.dropped]
 other = "Metric Rows Dropped"
 
-[metric.zk.observability.exporter.errors]
-other = "Metric Export Errors"
+[metric.zk.observability.receiver.errors]
+other = "Metric Receive Errors"
 
 # Redis (redisotel)
 [metric.db.client.connections.create_time]

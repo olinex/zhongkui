@@ -364,13 +364,13 @@ func CoerceScalar(kind ScalarKind, value any) (any, error)
 CoerceScalar 把 JSON 解码得到的原生值（string、float64、bool）与 Go 原生 int 按 kind 收敛为 强类型值。字符串形式先按 ParseScalar 解析，但数值与布尔类型的空串（或纯空白）按该 kind 的 零值处理（表单清空数值/布尔字段的既有契约）；float64 收敛为 int 时要求其为整数；类型与 kind 不符时返回英文错误。
 
 <a name="ExtractFieldTag"></a>
-## func [ExtractFieldTag](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/reflection.go#L47>)
+## func [ExtractFieldTag](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/reflection.go#L31>)
 
 ```go
 func ExtractFieldTag(model any, path, nameTag, tagKey string) (string, error)
 ```
 
-ExtractFieldTag 提取字段路径对应字段的指定标签值。 字段解析语义与 FindField 一致（nameTag 控制字段名匹配所用的标签，空值仅按 Go 字段名匹配）； 标签不存在时返回空字符串而非错误，路径无法解析时返回错误。
+ExtractFieldTag 提取字段路径对应字段的指定标签值， 具体语义见 internal/pkg/fieldtag.ExtractFieldTag。
 
 <a name="FileExtension"></a>
 ## func [FileExtension](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/file.go#L102>)
@@ -400,19 +400,13 @@ ext := FileExtension("/static/js/app.js") // "js"
 ```
 
 <a name="FindField"></a>
-## func [FindField](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/reflection.go#L33>)
+## func [FindField](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/reflection.go#L25>)
 
 ```go
 func FindField(model any, path, nameTag string) (*reflect.StructField, error)
 ```
 
-FindField 解析结构体字段路径并返回对应的 reflect.StructField 指针。 字段路径以 '.' 分隔，各段匹配字段的 Go 字段名或 nameTag 标签名：
-
-- nameTag 指定字段名匹配所用的标签（如 "json"、"mapstructure"、"toml"）， 取去除选项后的标签名（如 json:"payload,omitempty" 取 "payload"）； 传空字符串仅按 Go 字段名匹配；
-- 单段（如 "payload"）：浅层优先递归查找，始终返回最外层（直接声明）的匹配字段， 与落库列一致（内嵌结构的同名嵌入字段被外层遮蔽，不参与列映射）；
-- 多段（如 "PacketIPv6.Payload"）：按显式路径逐层下降，精确定位内层嵌入字段。
-
-model 为结构体实例或其指针；路径无法解析时返回 nil 与错误。
+FindField 解析结构体字段路径并返回对应的 reflect.StructField 指针， 具体语义见 internal/pkg/fieldtag.FindField。
 
 <a name="FormatScalar"></a>
 ## func [FormatScalar](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/scalar.go#L105>)
@@ -424,7 +418,7 @@ func FormatScalar(kind ScalarKind, value any) (string, error)
 FormatScalar 把值按 kind 格式化为稳定文本字面量（int→十进制、float→'g' 最短表示、 bool→true/false、string→原样），作为 ParseScalar 的逆向操作。值先经 CoerceScalar 收敛， 因此可接受 JSON 原生值；类型与 kind 不符时返回英文错误。
 
 <a name="MustTypeKey"></a>
-## func [MustTypeKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/reflection.go#L84>)
+## func [MustTypeKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/reflection.go#L64>)
 
 ```go
 func MustTypeKey(target any) string
@@ -496,7 +490,7 @@ func SetField(obj any, name string, value any)
 SetField 设置结构体字段的值（字段不可导出时经 unsafe 反射写入）。
 
 <a name="TypeKey"></a>
-## func [TypeKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/reflection.go#L70>)
+## func [TypeKey](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/reflection.go#L50>)
 
 ```go
 func TypeKey(target any) (string, error)
@@ -505,7 +499,7 @@ func TypeKey(target any) (string, error)
 TypeKey 返回模型类型的完整类型键（pkgpath.TypeName），target 为类型实例或其指针； 目标为 nil 或非结构体时返回错误。拼接规则见 TypeKeyOf。
 
 <a name="TypeKeyOf"></a>
-## func [TypeKeyOf](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/reflection.go#L58>)
+## func [TypeKeyOf](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/utils/reflection.go#L38>)
 
 ```go
 func TypeKeyOf(t reflect.Type) string

@@ -133,6 +133,46 @@ func (s *S3Client) RemoveLifecycle(ctx context.Context) error {
 //	    log.Fatal("Failed to create S3 client:", err)
 //	}
 func NewS3Client(cfg *Config, kd *key.KeyDerivation, opts ...ClientOption) (*S3Client, error) {
+	client, err := newMinioClient(cfg, opts...)
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	cryptoKey, err := cfg.ExtractCryptoKey(kd)
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	pipeline, err := combine.NewZstdAESGCMPipeline(cryptoKey)
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	return &S3Client{
+		cli:      client,
+		bucket:   cfg.Bucket,
+		endpoint: cfg.Endpoint,
+		pipeline: pipeline,
+		cfg:      *cfg,
+	}, nil
+}
+
+// NewUploadOnlyS3Client 创建不初始化加解密管道的 S3 客户端。
+//
+// 仅支持普通对象操作（FPutObject / GetObject / StatObject 等），不依赖主密钥与密码本；
+// 调用 CGetOject / CPutObject / Zkcn 等需要默认加密管道的接口会返回明确错误。
+// 采集端只上传已加密的 .zkcn 分片，使用该构造可避免不必要的密钥派生与密码本依赖。
+func NewUploadOnlyS3Client(cfg *Config, opts ...ClientOption) (*S3Client, error) {
+	client, err := newMinioClient(cfg, opts...)
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	return &S3Client{
+		cli:      client,
+		bucket:   cfg.Bucket,
+		endpoint: cfg.Endpoint,
+		cfg:      *cfg,
+	}, nil
+}
+
+func newMinioClient(cfg *Config, opts ...ClientOption) (*minio.Client, error) {
 	mOpts := &minio.Options{
 		Creds:  credentials.NewStaticV4(cfg.AccessKey, cfg.SecretKey, ""),
 		Secure: cfg.UseSSL,
@@ -141,21 +181,19 @@ func NewS3Client(cfg *Config, kd *key.KeyDerivation, opts ...ClientOption) (*S3C
 	for _, opt := range opts {
 		opt(mOpts)
 	}
-	if client, err := minio.New(cfg.Endpoint, mOpts); err != nil {
+	client, err := minio.New(cfg.Endpoint, mOpts)
+	if err != nil {
 		return nil, errors.WithStack(err)
-	} else if cryptoKey, err := cfg.ExtractCryptoKey(kd); err != nil {
-		return nil, errors.WithStack(err)
-	} else if pipeline, err := combine.NewZstdAESGCMPipeline(cryptoKey); err != nil {
-		return nil, errors.WithStack(err)
-	} else {
-		return &S3Client{
-			cli:      client,
-			bucket:   cfg.Bucket,
-			endpoint: cfg.Endpoint,
-			pipeline: pipeline,
-			cfg:      *cfg,
-		}, nil
 	}
+	return client, nil
+}
+
+// defaultPipeline 返回客户端默认加解密管道；上传专用客户端未初始化管道时返回错误。
+func (s *S3Client) defaultPipeline() (*combine.Pipeline, error) {
+	if s.pipeline == nil {
+		return nil, errors.New("s3: default crypto pipeline is not initialized (upload-only client)")
+	}
+	return s.pipeline, nil
 }
 
 // GetObject 从S3存储桶中获取指定对象的读取流
@@ -224,7 +262,11 @@ func (s *S3Client) CGetOject(ctx context.Context, objectKey string, cryptoKey []
 	} else if info.Size == 0 {
 		return nil, nil
 	} else if cryptoKey == nil {
-		return s.pipeline.DecryptDecompress(obj)
+		pipeline, err := s.defaultPipeline()
+		if err != nil {
+			return nil, err
+		}
+		return pipeline.DecryptDecompress(obj)
 	} else if pipeline, err := combine.NewZstdAESGCMPipeline(cryptoKey); err != nil {
 		return nil, errors.WithStack(err)
 	} else {
@@ -289,7 +331,13 @@ func (s *S3Client) CPutObject(ctx context.Context, objectKey string, cryptoKey [
 	pipeReader, pipeWriter := io.Pipe()
 	var pipeline *combine.Pipeline
 	if cryptoKey == nil {
-		pipeline = s.pipeline
+		var err error
+		pipeline, err = s.defaultPipeline()
+		if err != nil {
+			pipeReader.Close()
+			pipeWriter.Close()
+			return minio.UploadInfo{}, err
+		}
 	} else if tmp, err := combine.NewZstdAESGCMPipeline(cryptoKey); err != nil {
 		pipeReader.Close()
 		pipeWriter.Close()

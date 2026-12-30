@@ -1195,7 +1195,7 @@ SELECT
 FROM tag_summings
 GROUP BY tenant, model, dimension, item, day;
 
--- 内置 ClickHouse 指标导出器落库的指标明细表：一行一个数据点。
+-- OTLP 指标接收端（zki run otel）落库的指标明细表：一行一个数据点。
 -- 计数器与直方图按 delta 时序写入，使任意时间窗口求和都不会重复计数；
 -- 按天分区，配合 30 天 TTL 让活跃分区数保持在有界范围内。
 CREATE TABLE IF NOT EXISTS otel_metric_points (

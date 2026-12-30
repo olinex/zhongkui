@@ -258,7 +258,7 @@
 | `go.opentelemetry.io/otel/sdk/log` | `v0.20.0` | Apache-2.0 | 是 |
 | `go.opentelemetry.io/otel/sdk/metric` | `v1.44.0` | Apache-2.0 | 是 |
 | `go.opentelemetry.io/otel/trace` | `v1.44.0` | Apache-2.0 | 是 |
-| `go.opentelemetry.io/proto/otlp` | `v1.10.0` | Apache-2.0 | - |
+| `go.opentelemetry.io/proto/otlp` | `v1.10.0` | Apache-2.0 | 是 |
 | `go.uber.org/atomic` | `v1.11.0` | MIT | - |
 | `go.uber.org/multierr` | `v1.11.0` | MIT | - |
 | `go.uber.org/zap` | `v1.28.0` | MIT | 是 |

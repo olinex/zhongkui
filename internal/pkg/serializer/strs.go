@@ -9,29 +9,28 @@ import (
 	"database/sql/driver"
 
 	"github.com/google/uuid"
-	"gorm.io/datatypes"
+	"gorm.io/gorm"
 	"gorm.io/gorm/schema"
-	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 )
 
-// HexUUID 是以二进制格式存储的 UUID 类型（底层为 datatypes.BinUUID），实现 JSON、
+// HexUUID 是以二进制格式存储的 UUID 类型（底层为 [16]byte），实现 JSON、
 // 数据库编解码与 GORM 列类型映射。
-type HexUUID datatypes.BinUUID
+type HexUUID uuid.UUID
 
 // NewHexUUIDv4 生成一个新的随机（v4）HexUUID。
 func NewHexUUIDv4() HexUUID {
-	return HexUUID(datatypes.NewBinUUIDv4())
+	return HexUUID(uuid.New())
 }
 
 // NewNilHexUUIDv4 返回一个全零（nil）的 HexUUID。
 func NewNilHexUUIDv4() HexUUID {
-	return HexUUID(datatypes.NewNilBinUUID())
+	return HexUUID(uuid.Nil)
 }
 
 // MustHexUUIDv4FromString 由 UUID 字符串解析出 HexUUID，解析失败时 panic。
 func MustHexUUIDv4FromString(data string) HexUUID {
-	u := datatypes.BinUUIDFromString(data)
+	u := uuid.MustParse(data)
 	return HexUUID(u)
 }
 
@@ -40,24 +39,24 @@ func HexUUIDv4FromString(data string) (HexUUID, error) {
 	if tmp, err := uuid.Parse(data); err != nil {
 		return NewNilHexUUIDv4(), errors.WithStack(err)
 	} else {
-		u := datatypes.BinUUID(tmp)
+		u := uuid.UUID(tmp)
 		return HexUUID(u), nil
 	}
 }
 
 // IsNil 判断该 UUID 是否为零值。
 func (h HexUUID) IsNil() bool {
-	return datatypes.BinUUID(h).IsNil()
+	return uuid.UUID(h) == uuid.Nil
 }
 
 // IsEmpty 判断该 UUID 是否为空。
 func (h HexUUID) IsEmpty() bool {
-	return datatypes.BinUUID(h).IsEmpty()
+	return uuid.UUID(h) == uuid.Nil || len(uuid.UUID(h).String()) == 0
 }
 
 // String 返回该 UUID 的字符串形式。
 func (h HexUUID) String() string {
-	return datatypes.BinUUID(h).String()
+	return uuid.UUID(h).String()
 }
 
 // UnmarshalJSON 实现 json.Unmarshaler，支持 UUID 字符串与 null 形式。
@@ -87,15 +86,15 @@ func (h HexUUID) Value() (driver.Value, error) {
 // Scan 实现 sql.Scanner，支持 [16]byte、[]byte、string 与 nil 形式的取值。
 func (h *HexUUID) Scan(value any) error {
 	if value == nil {
-		*h = HexUUID(datatypes.NewNilBinUUID())
+		*h = HexUUID(uuid.Nil)
 		return nil
 	}
 	switch v := value.(type) {
 	case [16]byte:
-		*h = HexUUID(datatypes.BinUUID(v))
+		*h = HexUUID([16]byte(v))
 	case []byte:
 		if len(v) == 16 {
-			*h = HexUUID(datatypes.BinUUID(v))
+			*h = HexUUID([16]byte(v))
 		} else {
 			// 尝试按 UUID 字符串解析
 			u, err := uuid.Parse(string(v))
@@ -106,7 +105,7 @@ func (h *HexUUID) Scan(value any) error {
 		}
 	case string:
 		if v == "" {
-			*h = HexUUID(datatypes.NewNilBinUUID())
+			*h = HexUUID(uuid.Nil)
 			return nil
 		}
 		// ClickHouse 的 FixedString(16) 列按字符串返回 16 字节二进制 UUID，
@@ -114,7 +113,7 @@ func (h *HexUUID) Scan(value any) error {
 		if len(v) == 16 {
 			var raw [16]byte
 			copy(raw[:], v)
-			*h = HexUUID(datatypes.BinUUID(raw))
+			*h = HexUUID(raw)
 			return nil
 		}
 		u, err := uuid.Parse(v)
@@ -130,7 +129,7 @@ func (h *HexUUID) Scan(value any) error {
 }
 
 // GormDBDataType 实现 GORM 的列类型映射：按数据库方言返回 UUID / FixedString(16)。
-func (h HexUUID) GormDBDataType(db *database.DB, field *schema.Field) string {
+func (h HexUUID) GormDBDataType(db *gorm.DB, field *schema.Field) string {
 	switch db.Dialector.Name() {
 	case "postgres":
 		return "UUID"

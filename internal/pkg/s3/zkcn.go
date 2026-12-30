@@ -116,7 +116,11 @@ func (t *Zkcn) Store(ctx context.Context, reader io.Reader) (minio.UploadInfo, e
 func (t *Zkcn) storeViaTempFile(ctx context.Context, reader io.Reader, opts minio.PutObjectOptions) (minio.UploadInfo, error) {
 	var pipeline *combine.Pipeline
 	if t.cryptoKey == nil {
-		pipeline = t.client.pipeline
+		var err error
+		pipeline, err = t.client.defaultPipeline()
+		if err != nil {
+			return minio.UploadInfo{}, err
+		}
 	} else if tmp, err := combine.NewZstdAESGCMPipeline(t.cryptoKey); err != nil {
 		return minio.UploadInfo{}, errors.WithStack(err)
 	} else {

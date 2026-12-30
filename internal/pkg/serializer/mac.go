@@ -6,8 +6,8 @@ import (
 	"net"
 	"strings"
 
+	"gorm.io/gorm"
 	"gorm.io/gorm/schema"
-	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 )
 
@@ -49,7 +49,7 @@ func (m MacAddr) MarshalJSON() ([]byte, error) {
 
 // GormDBDataType 返回该类型在 GORM 中对应的数据库列类型（postgres 为 MACADDR，
 // clickhouse 为 FixedString(6)，其余为空）。
-func (m MacAddr) GormDBDataType(db *database.DB, field *schema.Field) string {
+func (m MacAddr) GormDBDataType(db *gorm.DB, field *schema.Field) string {
 	name := db.Dialector.Name()
 	switch name {
 	case "postgres":

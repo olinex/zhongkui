@@ -80,7 +80,7 @@ rateLimitWindow = '1h0m0s'
 rateLimit = 10
 rateLimitWindow = '1m0s'
 
-# 采集端资源标识；仅在 run capture 时使用，需与 create capturer 创建的记录一致
+# 采集端资源标识；仅在 zki-capture run capture / zki run capture 时使用，需与 create capturer 创建的记录一致
 [egress]
 requestTimeout = '10s'
 dialTimeout = '10s'
@@ -609,3 +609,66 @@ refreshInterval = '5m0s'
 lockTtl = '30s'
 barrierTimeout = '1m0s'
 lockJitter = '2s'
+
+[grpc.server.otel]
+# 内置 OTLP 指标接收端监听地址（zki run otel），标准 OTLP 客户端可直接上报
+host = '0.0.0.0'
+port = 4317
+
+[grpc.server.otel.tls]
+# 按内网服务边界部署，默认不启用 TLS；跨主机部署时建议开启
+enabled = false
+cert = ''
+key = ''
+certFilePath = ''
+keyFilePath = ''
+
+[grpc.server.otel.auth]
+# 标准 OTLP 客户端不携带项目 authorize 元数据，必须保持关闭
+accessKeyEnabled = false
+
+[grpc.server.otel.feedback]
+leaseDuration = '1m0s'
+taskTimeout = '30m0s'
+
+[grpc.server.otel.reflection]
+# 反射会暴露完整服务/方法清单，生产保持关闭
+enabled = false
+
+[grpc.server.otel.keepalive]
+time = '30s'
+timeout = '5s'
+minTime = '5s'
+maxConnectionAge = '0s'
+maxConnectionAgeGrace = '5s'
+maxConnectionIdle = '5m0s'
+permitWithoutStream = true
+
+[grpc.server.otel.health]
+enabled = true
+serviceName = 'healthcheck'
+
+[otel.metrics]
+# 指标周期导出间隔；进程只经 OTLP 上报指标，由 zki run otel 统一落库 ClickHouse
+interval = '1m0s'
+# 接收端批量写入 raw 库的单批行数上限
+batchSize = 500
+
+[otel.metrics.exporters.builtin]
+# 默认启用内置接收端目标，指向本机 zk-otel 服务；独立采集端与 zk-otel 不同机时改为 otel 主机地址，未部署时可改为 false 关闭导出
+enabled = true
+protocol = 'grpc'
+endpoint = '127.0.0.1:4317'
+insecure = true
+compression = 'none'
+timeout = '10s'
+headers = {}
+# 第三方 OTLP 目标样例（按需复制并改名，例如 external）：
+# [otel.metrics.exporters.external]
+# enabled = true
+# protocol = 'http'
+# endpoint = 'https://otlp.example.com:4318'
+# insecure = false
+# compression = 'gzip'
+# timeout = '10s'
+# headers = { Authorization = 'Bearer <token>' }

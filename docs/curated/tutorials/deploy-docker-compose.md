@@ -202,7 +202,7 @@ gRPC 默认随栈启动，端口 8081，容器内健康检查 19090。采集端�
 docker compose --profile capture up -d
 ```
 
-采集端使用主机网络与 `NET_RAW`/`NET_ADMIN`，仅支持 Linux。首次接入前需要：
+采集端容器使用独立采集二进制 `zki-capture`（命令 `zki-capture run capture`），使用主机网络与 `NET_RAW`/`NET_ADMIN`，仅支持 Linux。首次接入前需要：
 
 ```bash
 # 创建访问密钥（记录 access-key-id / access-key-secret）
@@ -257,9 +257,22 @@ Compose 默认使用 `pgvector/pgvector:pg17`，已内置扩展，无需额外�
 SELECT extversion FROM pg_extension WHERE extname = 'vector';
 ```
 
-## 9. OpenTelemetry（外部导出可选）
+## 9. OpenTelemetry 与指标接收端
 
-内置指标落库恒开启（写入 ClickHouse 指标明细表），外部导出默认关闭。启用内置 Collector：
+指标只经 OTLP 上报，由 `zhongkui-otel`（`zki run otel`）统一写入 ClickHouse 的 `otel_metric_points` 表。`config.example.toml` 中 `[otel.metrics.exporters.builtin]` 默认启用并指向 `zhongkui-otel:4317`；采集端在主机网络下通过 `ZKI_OTEL_METRICS_EXPORTERS_BUILTIN_ENDPOINT=127.0.0.1:14317` 指向宿主映射端口。如需对接第三方 OTLP 后端，在 `config.toml` 增加第二个目标（可与内置目标并存）：
+
+```toml
+[otel.metrics.exporters.external]
+enabled = true
+protocol = 'http'
+endpoint = 'https://otlp.example.com:4318'
+insecure = false
+compression = 'gzip'
+timeout = '10s'
+headers = { Authorization = 'Bearer <token>' }
+```
+
+trace / log 外部导出默认关闭；启用内置 Collector（debug 导出，日志即数据）：
 
 ```bash
 # 1. 编辑 .env
@@ -273,7 +286,7 @@ docker compose --profile otel up -d
 docker compose logs -f --tail=100 otel-collector
 ```
 
-接入外部 OTLP Collector / APM：
+接入外部 OTLP Collector / APM（trace / log）：
 
 ```dotenv
 OTEL_EXPORT_EXTERNAL=true
@@ -283,10 +296,10 @@ OTEL_EXPORTER_OTLP_HEADERS=uptrace-dsn=http://<token>@<host>:14318?grpc=4317
 
 说明：
 
-- 三个服务分别以 `OTEL_SERVICE_NAME=zhongkui-api` / `zhongkui-worker` / `zhongkui-grpc` 上报。
+- 服务分别以 `OTEL_SERVICE_NAME=zhongkui-api` / `zhongkui-worker` / `zhongkui-grpc` / `zhongkui-capture` / `zhongkui-otel` 上报。
 - 采样默认 `always_on`；高流量可改为 `OTEL_SAMPLER_TYPE=head` 并设置 `OTEL_SAMPLER_RATIO=0.1`。
-- 端点不可达不会阻塞启动，只会丢失外部遥测；内置指标落库不受影响。
-- 本地自检也可设 `OTEL_PROVIDER=stdout`，无需 Collector。
+- 端点不可达不会阻塞启动，只会丢失对应目标的遥测；关闭 `builtin.enabled` 或停止 `zhongkui-otel` 时其他服务仍可启动。
+- 本地自检 trace / log 也可设 `OTEL_PROVIDER=stdout`，无需 Collector。
 
 ## 10. 首次使用
 
@@ -326,6 +339,6 @@ docker compose run --rm zhongkui-migrate
 | 桶不存在/写入失败 | `s3-init` 未完成；`docker compose logs s3-init`，必要时手动 `up -d --force-recreate s3-init` |
 | 8081 无监听 | `docker compose ps zhongkui-grpc`；查看日志与迁移是否完成 |
 | 宿主机 19090 被占用 | 只发布 api 的 19090；如需改端口，修改 compose 的 ports 映射 |
-| OTel 无数据 | 确认 `.env` 中 `OTEL_EXPORT_EXTERNAL=true` 且已启动 `--profile otel`；查看 Collector 日志 |
+| OTel 无数据 | 指标：确认 `zhongkui-otel` 运行且 `[otel.metrics.exporters.builtin].enabled=true`，查看 `docker compose logs zhongkui-otel`；trace / log：确认 `.env` 中 `OTEL_EXPORT_EXTERNAL=true` 且已启动 `--profile otel` |
 
 更多排查路径见[故障排查](../how-to/troubleshooting.md)。

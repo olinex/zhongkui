@@ -20,8 +20,8 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto/key"
 	"zhongkuisec.com/zhongkui/internal/pkg/crypto/mode"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
+	"zhongkuisec.com/zhongkui/internal/pkg/fieldtag"
 	t "zhongkuisec.com/zhongkui/internal/pkg/tag"
-	"zhongkuisec.com/zhongkui/internal/pkg/utils"
 )
 
 // CryptoTagKey 加密字段的结构体标签键（字段类型须为 serializer.Crypto）。
@@ -92,7 +92,7 @@ func ParseS3CryptoTag(tag string) (S3CryptoTag, error) {
 // CryptoFieldTag 按字段路径解析模型字段的 crypto 标签为 CryptoTag（不做密钥派生）。
 // nameTag 指定路径段匹配的字段命名标签（如 "json"、"gorm"）：明文接口的 field 参数即
 // 字段 json 名，故传入 "json"（与权限点 object、前端契约一致）。
-// 字段解析委托 internal/pkg/utils.ExtractFieldTag：
+// 字段解析委托 internal/pkg/fieldtag.ExtractFieldTag：
 //   - 单段（如 "payload"）：浅层优先递归查找，始终返回最外层（直接声明）字段的 crypto 标签，
 //     与落库列一致（内嵌结构的同名嵌入字段被外层遮蔽，不参与列映射）；
 //   - 多段（如 "PacketIPv6.Payload"）：按显式路径逐层下降，精确定位内层嵌入字段。
@@ -100,7 +100,7 @@ func ParseS3CryptoTag(tag string) (S3CryptoTag, error) {
 // 背景：结构体嵌入会导致内外层同 json 名字段并存（如 PacketIPv6TCP 内嵌 PacketIPv6 且
 // 两者均声明 Payload）。单段路径解析到最外层，多段路径可定位内层，从而消除歧义。
 func CryptoFieldTag(model any, path, nameTag string) (CryptoTag, error) {
-	raw, err := utils.ExtractFieldTag(model, path, nameTag, CryptoTagKey)
+	raw, err := fieldtag.ExtractFieldTag(model, path, nameTag, CryptoTagKey)
 	if err != nil {
 		return CryptoTag{}, errors.WithStack(err)
 	}
@@ -114,7 +114,7 @@ func CryptoFieldTag(model any, path, nameTag string) (CryptoTag, error) {
 // 字段解析语义与 CryptoFieldTag 一致：nameTag 通常传入 "json"，
 // 单段路径浅层优先、多段路径逐层下降。
 func HashFieldTag(model any, path, nameTag string) (HashTag, error) {
-	raw, err := utils.ExtractFieldTag(model, path, nameTag, HashTagKey)
+	raw, err := fieldtag.ExtractFieldTag(model, path, nameTag, HashTagKey)
 	if err != nil {
 		return HashTag{}, errors.WithStack(err)
 	}
@@ -244,7 +244,7 @@ func S3CryptoKeyForTag(sTag S3CryptoTag) ([]byte, error) {
 //   - []byte: 派生出的 S3 加密子密钥
 //   - error: 字段无 s3crypto 标签或密钥派生失败时返回错误
 func S3CryptoKeyForField(model any, path, nameTag string) ([]byte, error) {
-	raw, err := utils.ExtractFieldTag(model, path, nameTag, S3CryptoTagKey)
+	raw, err := fieldtag.ExtractFieldTag(model, path, nameTag, S3CryptoTagKey)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}

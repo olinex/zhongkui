@@ -16,6 +16,7 @@
 - [func DescribeHealthConfig\(\) config.ConfigDescriptions](<#DescribeHealthConfig>)
 - [func DescribeLoggerConfig\(\) config.ConfigDescriptions](<#DescribeLoggerConfig>)
 - [func DescribeMailConfig\(\) config.ConfigDescriptions](<#DescribeMailConfig>)
+- [func DescribeOtelConfig\(\) config.ConfigDescriptions](<#DescribeOtelConfig>)
 - [func DescribePipelineConfig\(\) config.ConfigDescriptions](<#DescribePipelineConfig>)
 - [func DescribeRedisConfig\(\) config.ConfigDescriptions](<#DescribeRedisConfig>)
 - [func DescribeS3Config\(\) config.ConfigDescriptions](<#DescribeS3Config>)
@@ -48,6 +49,8 @@
 - [func InjectMailSender\(i do.Injector\)](<#InjectMailSender>)
 - [func InjectMessagePool\(i do.Injector\)](<#InjectMessagePool>)
 - [func InjectObjectCache\(i do.Injector\)](<#InjectObjectCache>)
+- [func InjectOtelGrpcServer\(i do.Injector\)](<#InjectOtelGrpcServer>)
+- [func InjectOtelReceiver\(i do.Injector\)](<#InjectOtelReceiver>)
 - [func InjectOtelShutdowner\(ctx context.Context, serviceName string, i do.Injector\)](<#InjectOtelShutdowner>)
 - [func InjectPipelineClient\(i do.Injector\)](<#InjectPipelineClient>)
 - [func InjectPipelineInspector\(i do.Injector\)](<#InjectPipelineInspector>)
@@ -96,6 +99,8 @@
 - [func InvokeMailSender\(i do.Injector\) \(\*mail.Sender, error\)](<#InvokeMailSender>)
 - [func InvokeMessagePool\(i do.Injector\) \(\*message.Pool, error\)](<#InvokeMessagePool>)
 - [func InvokeObjectCache\(i do.Injector\) \(\*s3.ObjectCache, error\)](<#InvokeObjectCache>)
+- [func InvokeOtelGrpcServer\(i do.Injector\) \(\*grpc.Server, error\)](<#InvokeOtelGrpcServer>)
+- [func InvokeOtelReceiver\(i do.Injector\) \(\*otlpgrpc.Service, error\)](<#InvokeOtelReceiver>)
 - [func InvokePipelineClient\(i do.Injector\) \(\*pipeline.Client, error\)](<#InvokePipelineClient>)
 - [func InvokePipelineInspector\(i do.Injector\) \(\*pipeline.Inspector, error\)](<#InvokePipelineInspector>)
 - [func InvokePipelineLogger\(i do.Injector\) \(\*logging.Logger, error\)](<#InvokePipelineLogger>)
@@ -142,6 +147,8 @@
 - [func MustInvokeMailSender\(i do.Injector\) \*mail.Sender](<#MustInvokeMailSender>)
 - [func MustInvokeMessagePool\(i do.Injector\) \*message.Pool](<#MustInvokeMessagePool>)
 - [func MustInvokeObjectCache\(i do.Injector\) \*s3.ObjectCache](<#MustInvokeObjectCache>)
+- [func MustInvokeOtelGrpcServer\(i do.Injector\) \*grpc.Server](<#MustInvokeOtelGrpcServer>)
+- [func MustInvokeOtelReceiver\(i do.Injector\) \*otlpgrpc.Service](<#MustInvokeOtelReceiver>)
 - [func MustInvokePipelineClient\(i do.Injector\) \*pipeline.Client](<#MustInvokePipelineClient>)
 - [func MustInvokePipelineInspector\(i do.Injector\) \*pipeline.Inspector](<#MustInvokePipelineInspector>)
 - [func MustInvokePipelineLogger\(i do.Injector\) \*logging.Logger](<#MustInvokePipelineLogger>)
@@ -175,6 +182,8 @@
 - [func NewHealthManager\(\) do.Provider\[\*health.Manager\]](<#NewHealthManager>)
 - [func NewHealthServer\(ctx context.Context\) do.Provider\[\*health.Server\]](<#NewHealthServer>)
 - [func NewObjectCache\(\) do.Provider\[\*s3.ObjectCache\]](<#NewObjectCache>)
+- [func NewOtelGrpcServer\(\) do.Provider\[\*grpc.Server\]](<#NewOtelGrpcServer>)
+- [func NewOtelReceiver\(\) do.Provider\[\*otlpgrpc.Service\]](<#NewOtelReceiver>)
 - [func NewOtelShutdowner\(ctx context.Context, serviceName string\) do.Provider\[\*OtelShutdowner\]](<#NewOtelShutdowner>)
 - [func NewPipelineClient\(\) do.Provider\[\*pipeline.Client\]](<#NewPipelineClient>)
 - [func NewPipelineInspector\(\) do.Provider\[\*pipeline.Inspector\]](<#NewPipelineInspector>)
@@ -232,6 +241,7 @@ const (
     HealthServiceNameWeb    = "web"
     HealthServiceNameGrpc   = "grpc"
     HealthServiceNameWorker = "worker"
+    HealthServiceNameOtel   = "otel"
 )
 ```
 
@@ -262,6 +272,12 @@ const (
 
 ```go
 const AccessKeyPoolTTL = time.Minute
+```
+
+<a name="OtelGrpcServerLabel"></a>OtelGrpcServerLabel 是 OTLP 指标接收端 gRPC 服务器在依赖注入器中的命名标签。
+
+```go
+const OtelGrpcServerLabel = "grpc.server." + base.OtelGrpcName
 ```
 
 <a name="CoreModels"></a>
@@ -337,7 +353,7 @@ func DescribeGrpcServerConfig() config.ConfigDescriptions
 DescribeGrpcServerConfig 返回 reporter gRPC 服务端的配置项描述。
 
 <a name="DescribeHealthConfig"></a>
-## func [DescribeHealthConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/health.go#L143>)
+## func [DescribeHealthConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/health.go#L144>)
 
 ```go
 func DescribeHealthConfig() config.ConfigDescriptions
@@ -362,6 +378,15 @@ func DescribeMailConfig() config.ConfigDescriptions
 ```
 
 DescribeMailConfig 返回系统邮件直发（\[smtp\]）配置的结构化描述信息（供 describe config 渲染）。
+
+<a name="DescribeOtelConfig"></a>
+## func [DescribeOtelConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/otel_receiver.go#L124>)
+
+```go
+func DescribeOtelConfig() config.ConfigDescriptions
+```
+
+DescribeOtelConfig 返回 OpenTelemetry 配置项描述。
 
 <a name="DescribePipelineConfig"></a>
 ## func [DescribePipelineConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/pipeline.go#L254>)
@@ -580,7 +605,7 @@ func InjectGrpcLogger(i do.Injector)
 InjectGrpcLogger 向依赖注入器注册 gRPC 日志器 provider。
 
 <a name="InjectHealthManager"></a>
-## func [InjectHealthManager](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/health.go#L76>)
+## func [InjectHealthManager](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/health.go#L77>)
 
 ```go
 func InjectHealthManager(i do.Injector)
@@ -589,7 +614,7 @@ func InjectHealthManager(i do.Injector)
 InjectHealthManager 注册健康管理器。
 
 <a name="InjectHealthServer"></a>
-## func [InjectHealthServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/health.go#L91>)
+## func [InjectHealthServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/health.go#L92>)
 
 ```go
 func InjectHealthServer(ctx context.Context, i do.Injector)
@@ -651,8 +676,26 @@ func InjectObjectCache(i do.Injector)
 
 InjectObjectCache 注册共享的通用对象缓存 provider。
 
+<a name="InjectOtelGrpcServer"></a>
+## func [InjectOtelGrpcServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/otel_receiver.go#L50>)
+
+```go
+func InjectOtelGrpcServer(i do.Injector)
+```
+
+InjectOtelGrpcServer 向依赖注入器注册 OTLP 指标接收端 gRPC 服务器 provider。
+
+<a name="InjectOtelReceiver"></a>
+## func [InjectOtelReceiver](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/otel_receiver.go#L109>)
+
+```go
+func InjectOtelReceiver(i do.Injector)
+```
+
+InjectOtelReceiver 向依赖注入器注册 OTLP 指标接收服务 provider。
+
 <a name="InjectOtelShutdowner"></a>
-## func [InjectOtelShutdowner](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/otel.go#L59>)
+## func [InjectOtelShutdowner](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/otel.go#L48>)
 
 ```go
 func InjectOtelShutdowner(ctx context.Context, serviceName string, i do.Injector)
@@ -1012,7 +1055,7 @@ func InvokeGrpcLogger(i do.Injector) (*logging.Logger, error)
 InvokeGrpcLogger 从依赖注入器解析 gRPC 日志器，错误交由调用方处理。
 
 <a name="InvokeHealthManager"></a>
-## func [InvokeHealthManager](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/health.go#L81>)
+## func [InvokeHealthManager](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/health.go#L82>)
 
 ```go
 func InvokeHealthManager(i do.Injector) (*health.Manager, error)
@@ -1021,7 +1064,7 @@ func InvokeHealthManager(i do.Injector) (*health.Manager, error)
 InvokeHealthManager 从注入器解析健康管理器。
 
 <a name="InvokeHealthServer"></a>
-## func [InvokeHealthServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/health.go#L96>)
+## func [InvokeHealthServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/health.go#L97>)
 
 ```go
 func InvokeHealthServer(ctx context.Context, i do.Injector) (*health.Server, error)
@@ -1082,6 +1125,24 @@ func InvokeObjectCache(i do.Injector) (*s3.ObjectCache, error)
 ```
 
 InvokeObjectCache 取得共享的通用对象缓存实例。
+
+<a name="InvokeOtelGrpcServer"></a>
+## func [InvokeOtelGrpcServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/otel_receiver.go#L55>)
+
+```go
+func InvokeOtelGrpcServer(i do.Injector) (*grpc.Server, error)
+```
+
+InvokeOtelGrpcServer 从依赖注入器解析 OTLP 指标接收端 gRPC 服务器，错误交由调用方处理。
+
+<a name="InvokeOtelReceiver"></a>
+## func [InvokeOtelReceiver](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/otel_receiver.go#L114>)
+
+```go
+func InvokeOtelReceiver(i do.Injector) (*otlpgrpc.Service, error)
+```
+
+InvokeOtelReceiver 从依赖注入器解析 OTLP 指标接收服务，错误交由调用方处理。
 
 <a name="InvokePipelineClient"></a>
 ## func [InvokePipelineClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/pipeline.go#L214>)
@@ -1426,7 +1487,7 @@ func MustInvokeGrpcLogger(i do.Injector) *logging.Logger
 MustInvokeGrpcLogger 从依赖注入器解析 gRPC 日志器，失败时 panic。
 
 <a name="MustInvokeHealthManager"></a>
-## func [MustInvokeHealthManager](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/health.go#L86>)
+## func [MustInvokeHealthManager](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/health.go#L87>)
 
 ```go
 func MustInvokeHealthManager(i do.Injector) *health.Manager
@@ -1435,7 +1496,7 @@ func MustInvokeHealthManager(i do.Injector) *health.Manager
 MustInvokeHealthManager 从注入器解析健康管理器，失败时 panic（仅用于启动关键依赖）。
 
 <a name="MustInvokeHealthServer"></a>
-## func [MustInvokeHealthServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/health.go#L101>)
+## func [MustInvokeHealthServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/health.go#L102>)
 
 ```go
 func MustInvokeHealthServer(ctx context.Context, i do.Injector) *health.Server
@@ -1496,6 +1557,24 @@ func MustInvokeObjectCache(i do.Injector) *s3.ObjectCache
 ```
 
 MustInvokeObjectCache panic 版本取得共享的通用对象缓存实例。
+
+<a name="MustInvokeOtelGrpcServer"></a>
+## func [MustInvokeOtelGrpcServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/otel_receiver.go#L60>)
+
+```go
+func MustInvokeOtelGrpcServer(i do.Injector) *grpc.Server
+```
+
+MustInvokeOtelGrpcServer 从依赖注入器解析 OTLP 指标接收端 gRPC 服务器，失败时 panic。
+
+<a name="MustInvokeOtelReceiver"></a>
+## func [MustInvokeOtelReceiver](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/otel_receiver.go#L119>)
+
+```go
+func MustInvokeOtelReceiver(i do.Injector) *otlpgrpc.Service
+```
+
+MustInvokeOtelReceiver 从依赖注入器解析 OTLP 指标接收服务，失败时 panic。
 
 <a name="MustInvokePipelineClient"></a>
 ## func [MustInvokePipelineClient](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/pipeline.go#L239>)
@@ -1782,7 +1861,7 @@ func NewGrpcLogger() do.Provider[*logging.Logger]
 NewGrpcLogger 返回构建 gRPC 日志器的 provider 工厂。
 
 <a name="NewHealthManager"></a>
-## func [NewHealthManager](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/health.go#L71>)
+## func [NewHealthManager](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/health.go#L72>)
 
 ```go
 func NewHealthManager() do.Provider[*health.Manager]
@@ -1791,7 +1870,7 @@ func NewHealthManager() do.Provider[*health.Manager]
 NewHealthManager 返回健康管理器的 provider 工厂。
 
 <a name="NewHealthServer"></a>
-## func [NewHealthServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/health.go#L44>)
+## func [NewHealthServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/health.go#L45>)
 
 ```go
 func NewHealthServer(ctx context.Context) do.Provider[*health.Server]
@@ -1808,8 +1887,26 @@ func NewObjectCache() do.Provider[*s3.ObjectCache]
 
 NewObjectCache 提供共享的通用对象缓存 provider（唯一实例）。
 
+<a name="NewOtelGrpcServer"></a>
+## func [NewOtelGrpcServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/otel_receiver.go#L45>)
+
+```go
+func NewOtelGrpcServer() do.Provider[*grpc.Server]
+```
+
+NewOtelGrpcServer 返回 OTLP 指标接收端 gRPC 服务器的 provider 工厂。
+
+<a name="NewOtelReceiver"></a>
+## func [NewOtelReceiver](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/otel_receiver.go#L104>)
+
+```go
+func NewOtelReceiver() do.Provider[*otlpgrpc.Service]
+```
+
+NewOtelReceiver 返回 OTLP 指标接收服务的 provider 工厂。
+
 <a name="NewOtelShutdowner"></a>
-## func [NewOtelShutdowner](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/otel.go#L54>)
+## func [NewOtelShutdowner](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/otel.go#L43>)
 
 ```go
 func NewOtelShutdowner(ctx context.Context, serviceName string) do.Provider[*OtelShutdowner]
@@ -1962,7 +2059,7 @@ func TaskContext(ctx context.Context, i do.Injector) pipeline.ContextFunc
 TaskContext 创建任务上下文的函数。 返回一个函数，用于构建包含注入器实例的上下文。
 
 <a name="HealthService"></a>
-## type [HealthService](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/health.go#L107-L113>)
+## type [HealthService](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/health.go#L108-L114>)
 
 HealthService 将健康探针服务适配为 runtime.Service， 供 runtime.Group 统一编排（worker）或命令侧 goroutine 启动（web/grpc）。
 
@@ -1974,7 +2071,7 @@ type HealthService struct {
 ```
 
 <a name="NewHealthService"></a>
-### func [NewHealthService](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/health.go#L116>)
+### func [NewHealthService](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/health.go#L117>)
 
 ```go
 func NewHealthService(ctx context.Context, i do.Injector, serviceName string) (*HealthService, error)
@@ -1983,7 +2080,7 @@ func NewHealthService(ctx context.Context, i do.Injector, serviceName string) (*
 NewHealthService 构建以其服务名运行的健康探针服务。
 
 <a name="HealthService.Name"></a>
-### func \(\*HealthService\) [Name](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/health.go#L140>)
+### func \(\*HealthService\) [Name](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/health.go#L141>)
 
 ```go
 func (h *HealthService) Name() string
@@ -1992,7 +2089,7 @@ func (h *HealthService) Name() string
 Name 返回编排器使用的服务名。
 
 <a name="HealthService.Shutdown"></a>
-### func \(\*HealthService\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/health.go#L135>)
+### func \(\*HealthService\) [Shutdown](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/health.go#L136>)
 
 ```go
 func (h *HealthService) Shutdown(_ context.Context) error
@@ -2001,7 +2098,7 @@ func (h *HealthService) Shutdown(_ context.Context) error
 Shutdown 由 Server.Start 的 ctx 取消路径统一完成优雅关闭，无需额外处理。
 
 <a name="HealthService.Start"></a>
-### func \(\*HealthService\) [Start](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/health.go#L129>)
+### func \(\*HealthService\) [Start](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/health.go#L130>)
 
 ```go
 func (h *HealthService) Start(ctx context.Context) error
@@ -2021,7 +2118,7 @@ type OtelShutdowner struct {
 ```
 
 <a name="InvokeOtelShutdowner"></a>
-### func [InvokeOtelShutdowner](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/otel.go#L64>)
+### func [InvokeOtelShutdowner](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/otel.go#L53>)
 
 ```go
 func InvokeOtelShutdowner(ctx context.Context, i do.Injector) (*OtelShutdowner, error)
@@ -2030,7 +2127,7 @@ func InvokeOtelShutdowner(ctx context.Context, i do.Injector) (*OtelShutdowner, 
 InvokeOtelShutdowner 从依赖注入器解析 OpenTelemetry 关闭器，错误由调用方处理。
 
 <a name="MustInvokeOtelShutdowner"></a>
-### func [MustInvokeOtelShutdowner](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/otel.go#L69>)
+### func [MustInvokeOtelShutdowner](<https://gitee.com/olinex/zhongkui/blob/master/internal/app/provider/otel.go#L58>)
 
 ```go
 func MustInvokeOtelShutdowner(ctx context.Context, i do.Injector) *OtelShutdowner

@@ -62,7 +62,9 @@ const (
 
 // 识别类指标属性键：全部埋点经本包记录，属性键在此唯一声明，业务包不得就地定义同名键。
 const (
-	// AttributeTenant 指标归属租户，空串表示平台级；与导出器提取的租户键同源。
+	// tenantAttributeKey 是数据点上的租户属性键，缺省归为平台级空租户。
+	tenantAttributeKey = attribute.Key("zk.tenant")
+	// AttributeTenant 指标归属租户，空串表示平台级；与接收端提取的租户键同源。
 	AttributeTenant = tenantAttributeKey
 	// AttributeDomain 识别域，取值见 models.IdentificationDomain*。
 	AttributeDomain = attribute.Key("zk.domain")

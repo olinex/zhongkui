@@ -7,16 +7,17 @@
 - [main 参考](cmd/configcheck.md) — 来源 `zhongkuisec.com/zhongkui/cmd/configcheck`
 - [main 参考](cmd/docsnap.md) — 来源 `zhongkuisec.com/zhongkui/cmd/docsnap`
 - [main 参考](cmd/licensecheck.md) — 来源 `zhongkuisec.com/zhongkui/cmd/licensecheck`
-- [main 参考](cmd/nic_probe.md) — 来源 `zhongkuisec.com/zhongkui/cmd/nic_probe`
 - [main 参考](cmd/paramsgen.md) — 来源 `zhongkuisec.com/zhongkui/cmd/paramsgen`
 - [main 参考](cmd/template.md) — 来源 `zhongkuisec.com/zhongkui/cmd/template`
 - [main 参考](cmd/tsgen.md) — 来源 `zhongkuisec.com/zhongkui/cmd/tsgen`
 - [main 参考](cmd/zki.md) — 来源 `zhongkuisec.com/zhongkui/cmd/zki`
+- [main 参考](cmd/zki-capture.md) — 来源 `zhongkuisec.com/zhongkui/cmd/zki-capture`
 - [capture 参考](internal/adapter/capture.md) — 来源 `zhongkuisec.com/zhongkui/internal/adapter/capture`
 - [decrypt 参考](internal/adapter/capture/decrypt.md) — 来源 `zhongkuisec.com/zhongkui/internal/adapter/capture/decrypt`
 - [totel 参考](internal/adapter/capture/totel.md) — 来源 `zhongkuisec.com/zhongkui/internal/adapter/capture/totel`
 - [wire 参考](internal/adapter/capture/wire.md) — 来源 `zhongkuisec.com/zhongkui/internal/adapter/capture/wire`
 - [reporter 参考](internal/adapter/grpc.md) — 来源 `zhongkuisec.com/zhongkui/internal/adapter/grpc`
+- [otlp 参考](internal/adapter/grpc/otlp.md) — 来源 `zhongkuisec.com/zhongkui/internal/adapter/grpc/otlp`
 - [totel 参考](internal/adapter/grpc/totel.md) — 来源 `zhongkuisec.com/zhongkui/internal/adapter/grpc/totel`
 - [manager 参考](internal/adapter/http.md) — 来源 `zhongkuisec.com/zhongkui/internal/adapter/http`
 - [config 参考](internal/adapter/http/config.md) — 来源 `zhongkuisec.com/zhongkui/internal/adapter/http/config`
@@ -49,8 +50,12 @@
 - [tag_event 参考](internal/adapter/worker/handlers/tag_event.md) — 来源 `zhongkuisec.com/zhongkui/internal/adapter/worker/handlers/tag_event`
 - [flow 参考](internal/adapter/worker/processors/flow.md) — 来源 `zhongkuisec.com/zhongkui/internal/adapter/worker/processors/flow`
 - [totel 参考](internal/adapter/worker/totel.md) — 来源 `zhongkuisec.com/zhongkui/internal/adapter/worker/totel`
+- [captureapp 参考](internal/app/captureapp.md) — 来源 `zhongkuisec.com/zhongkui/internal/app/captureapp`
 - [provider 参考](internal/app/provider.md) — 来源 `zhongkuisec.com/zhongkui/internal/app/provider`
 - [cmd 参考](internal/cmd.md) — 来源 `zhongkuisec.com/zhongkui/internal/cmd`
+- [capturecli 参考](internal/cmd/capturecli.md) — 来源 `zhongkuisec.com/zhongkui/internal/cmd/capturecli`
+- [capturecmd 参考](internal/cmd/capturecmd.md) — 来源 `zhongkuisec.com/zhongkui/internal/cmd/capturecmd`
+- [cmdkit 参考](internal/cmd/cmdkit.md) — 来源 `zhongkuisec.com/zhongkui/internal/cmd/cmdkit`
 - [ai 参考](internal/domain/ai.md) — 来源 `zhongkuisec.com/zhongkui/internal/domain/ai`
 - [agent 参考](internal/domain/ai/agent.md) — 来源 `zhongkuisec.com/zhongkui/internal/domain/ai/agent`
 - [budget 参考](internal/domain/ai/budget.md) — 来源 `zhongkuisec.com/zhongkui/internal/domain/ai/budget`
@@ -112,6 +117,7 @@
 - [errors 参考](internal/pkg/errors.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/errors`
 - [etcd 参考](internal/pkg/etcd.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/etcd`
 - [etl 参考](internal/pkg/etl.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/etl`
+- [fieldtag 参考](internal/pkg/fieldtag.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/fieldtag`
 - [grpc 参考](internal/pkg/grpc.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/grpc`
 - [hash 参考](internal/pkg/hash.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/hash`
 - [health 参考](internal/pkg/health.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/health`
@@ -127,6 +133,7 @@
 - [migrate 参考](internal/pkg/migrate.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/migrate`
 - [ml 参考](internal/pkg/ml.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/ml`
 - [otel 参考](internal/pkg/otel.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/otel`
+- [instrument 参考](internal/pkg/otel/instrument.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/otel/instrument`
 - [pipeline 参考](internal/pkg/pipeline.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/pipeline`
 - [redis 参考](internal/pkg/redis.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/redis`
 - [resourcepool 参考](internal/pkg/resourcepool.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/resourcepool`
@@ -144,6 +151,7 @@
 - [translate 参考](internal/pkg/translate.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/translate`
 - [utils 参考](internal/pkg/utils.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/utils`
 - [validator 参考](internal/pkg/validator.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/validator`
+- [ginbinding 参考](internal/pkg/validator/ginbinding.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/validator/ginbinding`
 - [version 参考](internal/pkg/version.md) — 来源 `zhongkuisec.com/zhongkui/internal/pkg/version`
 - [aitest 参考](internal/tooling/aitest.md) — 来源 `zhongkuisec.com/zhongkui/internal/tooling/aitest`
 - [bench 参考](internal/tooling/benchmark/capture.md) — 来源 `zhongkuisec.com/zhongkui/internal/tooling/benchmark/capture`

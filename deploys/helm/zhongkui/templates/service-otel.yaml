@@ -1,0 +1,17 @@
+{{- if .Values.otelReceiver.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "zhongkui.fullname" . }}-otel
+  labels:
+    {{- include "zhongkui.labels" (dict "root" . "component" "otel") | nindent 4 }}
+spec:
+  type: {{ .Values.otelReceiver.service.type }}
+  ports:
+    - name: otlp-grpc
+      port: {{ .Values.otelReceiver.service.port }}
+      targetPort: otlp-grpc
+      protocol: TCP
+  selector:
+    {{- include "zhongkui.selectorLabels" (dict "root" . "component" "otel") | nindent 4 }}
+{{- end }}

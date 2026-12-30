@@ -543,5 +543,5 @@ SetBPFFilter("tcp port 80")
 | libpcap 兜底实现 | `internal/adapter/capture/wire/libpcap.go` |
 | 非 Linux 平台实现 | `internal/adapter/capture/wire/darwin.go`、`others.go` |
 | 解密装饰器（包住真实设备） | `internal/adapter/capture/wire/decrypt.go` |
-| 网卡 XDP 能力探测工具 | `cmd/nic_probe/` |
+| 网卡 XDP 能力探测工具 | `zki-capture nic-probe`（`internal/cmd/capturecmd/nicprobe_linux.go`） |
 | 运行时细节（帧生命周期、背压） | `docs/curated/kernel/af-xdp-datapath.md` |

@@ -7,12 +7,12 @@ import (
 	o "go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
 	"zhongkuisec.com/zhongkui/internal/adapter/http/config"
-	"zhongkuisec.com/zhongkui/internal/pkg/otel"
+	"zhongkuisec.com/zhongkui/internal/pkg/otel/instrument"
 )
 
 // OtelMiddleware 返回为 API 管理层接入 OpenTelemetry 链路追踪的 Gin 中间件。
 func OtelMiddleware() gin.HandlerFunc {
-	return otel.GinMiddleware(config.Prefix)
+	return instrument.GinMiddleware(config.Prefix)
 }
 
 func startSpan(c *gin.Context, scope, name string) (context.Context, trace.Span) {

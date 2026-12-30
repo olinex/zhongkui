@@ -173,16 +173,21 @@ flowchart LR
 `Makefile` 把所有二进制产物统一到同一套编译参数，入口之间只允许版本信息与输出路径不同：
 
 ```text
-go build -trimpath -ldflags "-s -w <版本注入>" -o $(OUT) cmd/zki/main.go
+go build -trimpath -ldflags "-s -w <版本注入>" -o $(OUT) $(ENTRY)
 ```
+
+`ENTRY` 默认 `cmd/zki/main.go`；独立采集二进制使用 `make build-capture` / `make build-release-capture`，对应 `ENTRY=cmd/zki-capture/main.go` 与默认 `OUT=bin/zki-capture`。
 
 | 参数 | 作用 | 为什么固定 |
 | --- | --- | --- |
 | `-trimpath` | 去掉构建机绝对路径 | 保证可复现、不泄漏构建目录 |
 | `-s -w` | 剥离符号表与调试信息 | 体积与信息泄露双重考虑 |
-| `OUT` | 产物路径，默认 `bin/zki` | 镜像构建由 `normal.Dockerfile` 指定 `/out/zki` |
+| `OUT` | 产物路径，默认 `bin/zki` | 镜像构建由 `normal.Dockerfile` 指定 `/out/zki` 与 `/out/zki-capture` |
+| `ENTRY` | 入口文件，默认 `cmd/zki/main.go` | 采集二进制入口为 `cmd/zki-capture/main.go` |
 | `HAVE_PROTOC` | 是否把生成码纳入 `BUILD_DEPS` | 镜像构建环境没有 protoc，此时只依赖 RAG 快照 |
 | `GENERATED_SRCS` | 生成码清单（protobuf 2 个 + views 2 个） | 从 RAG 快照依赖中排除，避免间接触发代码生成 |
+
+`normal` / `slim` 镜像同时包含 `zki` 与 `zki-capture`；`binary-export` 同时导出两者，`scripts/dist.sh` 打包 `core/zki_linux_*` 与 `core/zki-capture_linux_*`。
 
 `build-release` 刻意不触发 `BUILD_DEPS`：RAG 快照应由调用方保证已烘焙（本地用 `make rag-snapshot`，CI / 镜像依赖仓库提交的版本）。快照不存在时 `go build` 会因 `embed` 报错，这正是想要的行为——失败在编译期而不是运行期。
 

@@ -293,7 +293,7 @@ type CryptoTag struct {
 func CryptoFieldTag(model any, path, nameTag string) (CryptoTag, error)
 ```
 
-CryptoFieldTag 按字段路径解析模型字段的 crypto 标签为 CryptoTag（不做密钥派生）。 nameTag 指定路径段匹配的字段命名标签（如 "json"、"gorm"）：明文接口的 field 参数即 字段 json 名，故传入 "json"（与权限点 object、前端契约一致）。 字段解析委托 internal/pkg/utils.ExtractFieldTag：
+CryptoFieldTag 按字段路径解析模型字段的 crypto 标签为 CryptoTag（不做密钥派生）。 nameTag 指定路径段匹配的字段命名标签（如 "json"、"gorm"）：明文接口的 field 参数即 字段 json 名，故传入 "json"（与权限点 object、前端契约一致）。 字段解析委托 internal/pkg/fieldtag.ExtractFieldTag：
 
 - 单段（如 "payload"）：浅层优先递归查找，始终返回最外层（直接声明）字段的 crypto 标签， 与落库列一致（内嵌结构的同名嵌入字段被外层遮蔽，不参与列映射）；
 - 多段（如 "PacketIPv6.Payload"）：按显式路径逐层下降，精确定位内层嵌入字段。

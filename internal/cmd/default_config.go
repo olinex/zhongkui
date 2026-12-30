@@ -24,6 +24,7 @@ import (
 	"zhongkuisec.com/zhongkui/internal/pkg/health"
 	"zhongkuisec.com/zhongkui/internal/pkg/logging"
 	"zhongkuisec.com/zhongkui/internal/pkg/mail"
+	"zhongkuisec.com/zhongkui/internal/pkg/otel"
 	"zhongkuisec.com/zhongkui/internal/pkg/pipeline"
 	reporter_v1 "zhongkuisec.com/zhongkui/internal/pkg/protobuf/reporter/v1"
 	"zhongkuisec.com/zhongkui/internal/pkg/redis"
@@ -58,6 +59,7 @@ type defaultConfig struct {
 	Health    health.Config        `mapstructure:"health" comment:"健康探针配置"`
 	TagEngine tagengine.Config     `mapstructure:"tagengine" comment:"标签识别引擎（Rego）配置"`
 	ApiTree   recognizer.Config    `mapstructure:"apitree" comment:"HTTP API 识别运行时配置"`
+	Otel      otel.Config          `mapstructure:"otel" comment:"OpenTelemetry 配置"`
 }
 
 // namedLoggingConfig 对应按名称区分的多套日志配置（zap.<name>）。
@@ -91,6 +93,7 @@ type namedGrpcConfig struct {
 
 type namedGrpcServerConfig struct {
 	Reporter grpc.ServerConfig `mapstructure:"reporter"`
+	Otel     grpc.ServerConfig `mapstructure:"otel"`
 }
 
 type namedGrpcClientConfig struct {
@@ -168,6 +171,24 @@ func newDefaultConfig() *defaultConfig {
 	cfg.Grpc.Server.Reporter.TLS.KeyFilePath = "./certs/test-key.pem"
 	cfg.Grpc.Server.Reporter.TLS.CertFilePath = "./certs/test-cert.pem"
 	cfg.Grpc.Server.Reporter.Auth.AccessKeyEnabled = true
+
+	// OTLP 指标接收端默认监听 0.0.0.0:4317，不启用项目访问密钥认证（标准 OTLP 客户端不携带该元数据）
+	cfg.Grpc.Server.Otel.Host = "0.0.0.0"
+	cfg.Grpc.Server.Otel.Port = 4317
+	cfg.Grpc.Server.Otel.Auth.AccessKeyEnabled = false
+
+	// otel：默认提供内置接收端样例，默认关闭；部署 zki run otel 后在各服务启用并指向该地址
+	cfg.Otel.Metrics.Exporters = map[string]otel.ExporterConfig{
+		"builtin": {
+			Enabled:     false,
+			Protocol:    otel.Grpc,
+			Endpoint:    "127.0.0.1:4317",
+			Insecure:    true,
+			Compression: otel.CompressionNone,
+			Timeout:     10 * time.Second,
+			Headers:     map[string]string{},
+		},
+	}
 
 	cfg.Grpc.Client.Reporter.TLS.Enabled = true
 	cfg.Grpc.Client.Reporter.TLS.Domain = "zhongkui-security.com"

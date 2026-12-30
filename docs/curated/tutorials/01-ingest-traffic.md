@@ -104,7 +104,7 @@ accessKeySecret = '<第 2 步的 AccessKeySecret>'
 在前台启动用于排查：
 
 ```bash
-sudo zki --config /etc/zhongkui/config.toml run capture
+sudo zki-capture run capture --config /etc/zhongkui/config.toml
 ```
 
 确认无误后改用 systemd 托管：

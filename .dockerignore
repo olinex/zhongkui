@@ -20,7 +20,10 @@ docs/.vitepress/.temp
 .cicd
 config.toml
 certs
-# 测试夹具（pcap 等静态文件）仅由 go test 读取，不进构建上下文；
-# 注意 zki 构建不依赖任何 testdata，排除后不影响产物
+# 测试夹具（pcap 等静态文件）不进构建上下文；
+# 例外：internal/tooling/benchmark/capture 的 runner.go 通过 go:embed 引用 test.pcap，
+# 构建 zki（含 benchmark 命令）时必须保留该文件
 **/testdata
+!internal/tooling/benchmark/capture/testdata
+!internal/tooling/benchmark/capture/testdata/test.pcap
 *.log

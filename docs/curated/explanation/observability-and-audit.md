@@ -12,7 +12,7 @@
 
 ## 1. 结论摘要
 
-1. **三类信号共用一条 OTLP 管道，但只有内置指标落库恒开**。`otel.Setup` 总是装配内置 ClickHouse 指标导出器；trace / log 与外部导出仅在 `OTEL_EXPORT_EXTERNAL=true` 时装配。
+1. **服务进程只经 OTLP 上报指标，由独立接收端统一落库**。`otel.Setup` 按 `[otel.metrics.exporters.<name>]` 为每个启用目标建立独立周期 reader（可同时指向内置 `zki run otel` 与第三方 OTLP 后端）；trace / log 外部导出仅在 `OTEL_EXPORT_EXTERNAL=true` 时装配。
 2. **日志是七个具名 zap 实例**，不是一个大 logger：`default` / `api` / `database` / `capture` / `etcd` / `grpc` / `pipeline`，各自读 `zap.<name>` 配置，经 `otel.WrapSugaredLogger` 统一挂 trace 关联。
 3. **请求日志只有一条**：`ZapLoggerMiddleware` 在处理链末尾输出 `Incoming request`，带 `method` / `path` / `ip` / `SS`（状态码）/ `LY`（耗时）。
 4. **指标经 `internal/domain/metrics` 注册表治理**：名称、属性键、单位、统计方式、桶边界集中在注册表，业务包只调用 `Recorder`；注册表覆盖 L1 埋点 16 项、L2 趋势 29 项、L3 定性 11 项，共 56 项。
@@ -29,7 +29,7 @@
 
 ```mermaid
 flowchart LR
-  subgraph Proc["进程内"]
+  subgraph Proc["服务进程（web / grpc / worker / capture）"]
     API["HTTP 视图层"]
     WK["worker 任务"]
     CAP["capture 采集端"]
@@ -37,21 +37,26 @@ flowchart LR
   end
 
   subgraph OTel["otel.Setup"]
-    MP["MeterProvider<br/>delta reader"]
+    MP["MeterProvider<br/>每目标独立 delta reader"]
     TP["TracerProvider<br/>仅外部导出开启时"]
     LP["LoggerProvider<br/>仅外部导出开启时"]
   end
 
+  subgraph Receiver["zki run otel"]
+    RCV["OTLP MetricsService<br/>MetricsService/Export"]
+  end
+
   CH[("raw 库<br/>otel_metric_points")]
-  OTLP["外部 Collector<br/>OTLP / stdout"]
+  OTLP["第三方 OTLP / stdout"]
   OUT["stdout / stderr"]
 
   API -->|"ApiLogger + span"| OTel
   WK -->|"totel span/metrics"| OTel
   CAP -->|"capture totel"| OTel
   HL -->|"zk.health.*"| OTel
-  MP --> CH
-  MP --> OTLP
+  MP -->|"OTLP/gRPC（内置目标）"| RCV
+  MP -->|"OTLP / stdout（可选多目标）"| OTLP
+  RCV --> CH
   TP --> OTLP
   LP --> OTLP
   API --> OUT
@@ -59,9 +64,9 @@ flowchart LR
   CAP --> OUT
 ```
 
-图中三条边说明了当前取舍：**指标永远双写**（内置 ClickHouse 恒开，外部按开关追加）；**追踪与日志导出是可选的**，未部署 Collector 时不产生外部上报；**日志本身仍走 zap 的 stdout/stderr**，OTLP 日志只在外部导出开启时才有第二条通路。
+图中几条边说明了当前取舍：**指标只经 OTLP 上报**，可同时启用多个导出目标（内置 `zki run otel` 与第三方后端互不影响）；**落库只发生在 `zki run otel`**，其他服务不依赖 raw 库即可启动；**追踪与日志导出是可选的**，未部署 Collector 时不产生外部上报；**日志本身仍走 zap 的 stdout/stderr**，OTLP 日志只在外部导出开启时才有第二条通路。
 
-`internal/app/provider/otel.go` 把「内置导出器」做成强依赖：raw 库或数据库日志器不可用时**直接中止启动**，不做「只外部导出」的降级——因为识别闭环的 L2 聚合读的就是这张表，静默降级会让看板永久空白。
+`internal/app/provider/otel.go` 只从 viper 读取 `[otel]` 配置并装配导出目标，不再解析 raw 库或数据库日志器；raw 库依赖只在 `zki run otel` 的接收端 provider（`internal/app/provider/otel_receiver.go`）中出现。
 
 ---
 
@@ -73,7 +78,7 @@ flowchart LR
 | --- | --- | --- |
 | `default` | `provider.NewDefaultLogger` | 健康探针服务、演示数据工具 |
 | `api` | `provider.NewApiLogger` | 管理端 HTTP 视图层 |
-| `database` | `provider.NewDatabaseLogger` | GORM 日志适配器、内置指标导出器告警 |
+| `database` | `provider.NewDatabaseLogger` | GORM 日志适配器、OTLP 指标接收端写入告警 |
 | `capture` | `provider.NewCaptureLogger` | 采集端 |
 | `etcd` | `provider.NewEtcdLogger` | etcd 客户端与选举 |
 | `grpc` | `provider.NewGrpcLogger` | Reporter gRPC |
@@ -105,7 +110,7 @@ flowchart LR
 
 ### 3.4 数据库日志
 
-GORM 侧使用 `internal/pkg/database` 的 `ZapGormLogger`，把 GORM 的 `Info/Warn/Error/Trace` 适配到 `logging.Logger`。它被两类使用方共享：数据库连接本身（慢查询与错误），以及内置指标导出器（写 raw 库失败时的告警）。
+GORM 侧使用 `internal/pkg/database` 的 `ZapGormLogger`，把 GORM 的 `Info/Warn/Error/Trace` 适配到 `logging.Logger`。它被两类使用方共享：数据库连接本身（慢查询与错误），以及 OTLP 指标接收端（`zki run otel` 写 raw 库失败时的告警）。
 
 ### 3.5 任务日志与降噪
 
@@ -131,20 +136,22 @@ GORM 侧使用 `internal/pkg/database` 的 `ZapGormLogger`，把 GORM 的 `Info/
 | `OTEL_SAMPLER_TYPE` | `always_on` | `always_on` / `head` / `tail` |
 | `OTEL_SAMPLER_RATIO` | `1.0` | 采样比例 |
 | `OTEL_TAIL_ON_ERROR` | `true` | 尾部采样时保留出错链路 |
-| `OTEL_INTERNAL_INTERVAL` | `60s` | 指标 reader 导出周期 |
-| `OTEL_EXPORT_EXTERNAL` | `false` | 是否启用外部 trace/metric/log 导出 |
+| `OTEL_EXPORT_EXTERNAL` | `false` | 是否启用外部 trace / log 导出（不影响指标导出目标） |
 
-`Setup` 的顺序是：设置 `TraceContext + Baggage` 传播器 → 构造资源（`service.name` 取进程角色）→ 按开关装配 Tracer/Logger Provider → **无条件装配 MeterProvider**（导出器列表 = 外部导出器（可选）+ 内置导出器）。
+指标导出配置在 `config.toml` 的 `[otel.metrics]`：`interval`（默认 `60s`）控制导出周期，`batchSize`（默认 `500`）控制接收端批量写入 raw 库的单批行数上限；`[otel.metrics.exporters.<name>]` 定义导出目标（`enabled` / `protocol`（`grpc` / `http` / `stdout`）/ `endpoint` / `insecure` / `compression` / `timeout` / `headers`），可同时启用多个目标；启用 `grpc` / `http` 目标但 `endpoint` 为空或协议非法时配置校验失败。
 
-### 4.2 内置导出器
+`Setup` 的顺序是：设置 `TraceContext + Baggage` 传播器 → 构造资源（`service.name` 取进程角色）→ 按 `OTEL_EXPORT_EXTERNAL` 装配 Tracer Provider → 按 `[otel.metrics.exporters.*]` 为每个启用目标创建独立周期 reader 并设置 MeterProvider（无启用目标时不设置，保持 no-op）→ 按 `OTEL_EXPORT_EXTERNAL` 装配 Logger Provider。
 
-`internal/domain/metrics/exporter.go` 的 `ClickHouseMetricExporter` 有三个硬约束：
+### 4.2 指标导出目标与 OTLP 接收端
 
-1. **delta 时序**：`Temporality` 对所有仪器返回 `DeltaTemporality`，因此区间求和不会重复计数（跨窗口查询一律 `sum`，不能把累计值再加和）。
-2. **自指标不落库**：命中 `zk.observability.exporter.` 前缀的数据点在写入前被跳过并计入 `dropped`，否则每次导出都会生成新行形成递归放大。
-3. **写入失败不改行为**：`Export` 只记 warn、累加 `errors`、返回 nil，避免 SDK 因导出失败关掉导出器。
+服务侧 `internal/pkg/otel/exporter.go` 按目标协议创建 gRPC / HTTP / stdout exporter，全部使用 delta 时序选择器（`deltaTemporalitySelector`），因此内置目标上报到接收端或第三方后端时区间求和都不会重复计数。
 
-导出器自身指标：`zk.observability.exporter.rows`、`.dropped`、`.errors`（均为 Counter，惰性创建以保证绑定到已装配的全局 MeterProvider）。
+接收端 `internal/adapter/grpc/otlp` 实现标准 `opentelemetry.proto.collector.metrics.v1.MetricsService/Export`，作为独立进程 `zki run otel` 运行，配置位于 `[grpc.server.otel]`（默认 `0.0.0.0:4317`，不挂载项目访问密钥认证拦截器）：
+
+1. **字段映射**：`service_name` 取资源属性 `service.name`，`tenant` 取数据点属性 `zk.tenant`（缺失为空串＝平台级），`scope` 取 instrumentation scope 名称，`attributes` 为属性集合的 JSON 对象字符串；Gauge / Sum / Histogram 分别落库为 `gauge` / `counter` / `histogram`；ExponentialHistogram / Summary 跳过并累加丢弃计数。
+2. **时序语义**：接受 DELTA 与 CUMULATIVE；CUMULATIVE 按「资源属性集合 + scope + 指标名 + 数据点属性」维护序列状态差分为 delta（首次按当前值，当前值小于上次值按计数器重置处理），直方图同时差分计数、总和与桶计数。
+3. **批量写入与错误语义**：经 `internal/domain/metrics/ingest.go` 按 `[otel.metrics] batchSize`（默认 500）分批写入 `otel_metric_points`；非法指标定义返回 `InvalidArgument` 且不写入，raw 库写入失败记 warn 日志并返回可重试的 `Unavailable`。
+4. **自指标与防递归**：接收端发布 `zk.observability.receiver.requests` / `.rows` / `.dropped` / `.errors`（Counter，惰性创建以绑定已装配的全局 MeterProvider），入库前跳过 `zk.observability.receiver.` 前缀并计入丢弃，避免自导出递归放大。
 
 ### 4.3 指标明细表
 
@@ -159,7 +166,7 @@ GORM 侧使用 `internal/pkg/database` 的 `ZapGormLogger`，把 GORM 的 `Info/
 | 直方图 | `bucket_counts Array(UInt64)` + `explicit_bounds Array(Float64)` |
 | 时间精度 | `DateTime64(6, 'UTC')` |
 
-写库按 500 行一批（`exportBatchSize`），租户取数据点属性 `zk.tenant`（缺失即空串＝平台级），服务名取资源属性 `service.name`。
+写库按 `[otel.metrics] batchSize`（默认 500）分批（由 `zki run otel` 接收端执行），租户取数据点属性 `zk.tenant`（缺失即空串＝平台级），服务名取资源属性 `service.name`。
 
 ### 4.4 指标命名空间
 
@@ -172,7 +179,7 @@ GORM 侧使用 `internal/pkg/database` 的 `ZapGormLogger`，把 GORM 的 `Info/
 | `zk.identification.*`（L1 16 项） | `domain/metrics.Recorder` | 识别链路的原始观测 |
 | `zk.identification.trend.*`（L2 29 项） | `feedbackloop` 写入、`identification_metric_rollups` 承载 | 窗口趋势与分位 |
 | `zk.identification.judge.*`（L3 11 项） | `feedbackloop.JudgeService` | LLM 定性评分 |
-| `zk.observability.exporter.*` | 内置导出器自身 | 导出健康度 |
+| `zk.observability.receiver.*` | `zki run otel` 接收端自身 | 接收请求数 / 写入行数 / 丢弃 / 错误 |
 
 注意 L2 / L3 指标并不是 OTEL 指标：它们只是以同名 `metric_key` 落在 core 库的 `identification_metric_rollups`。同名是刻意的，让「L1 明细」与「L2 快照」在同一套命名下对照。
 
@@ -430,9 +437,9 @@ sequenceDiagram
 ## 11. 关键不变量
 
 1. **指标口径只在 `internal/domain/metrics`**：业务包不得就地定义指标名、属性键、事件结构或平行枚举。
-2. **内置指标落库恒开**：raw 库或数据库日志器缺失属于装配错误，必须启动失败。
-3. **delta 时序不可回退为累计**：区间查询只能 `sum`。
-4. **自指标必须跳过**：`zk.observability.exporter.*` 不入库，否则递归放大。
+2. **服务进程不直接依赖 raw 库写指标**：指标只经 OTLP 上报，由 `zki run otel` 接收端统一落库；未配置任何导出目标或接收端未部署时服务仍可启动。
+3. **delta 时序不可回退为累计**：内置 exporter 强制 delta，接收端把 CUMULATIVE 差分为 delta；区间查询只能 `sum`。
+4. **自指标必须跳过**：`zk.observability.receiver.*` 不入库，否则递归放大。
 5. **指标查询的租户条件不可由前端决定**：普通租户恒为 `(tenant = 本租户 OR tenant = '')`。
 6. **就绪只被 `unreachable` 阻断**：未配置依赖不得让整个进程不就绪。
 7. **探针实现必须自吞 panic**：`Probe` 契约要求返回 `Status` 而非抛出。
@@ -448,9 +455,10 @@ sequenceDiagram
 
 | 失败点 | 行为 | 影响 |
 | --- | --- | --- |
-| 内置指标导出失败 | 记 warn、`zk.observability.exporter.errors` +1、返回 nil | 指标缺口，不影响业务 |
-| 外部导出器不可达 | 由 SDK 重试；未开启外部导出则不存在该问题 | 无 |
-| raw 库不可用 | `otel.Setup` 装配失败 → 启动中止 | 进程无法启动 |
+| 指标导出目标不可达 | 由 SDK 重试，不影响其他导出目标与业务链路 | 该目标指标缺口 |
+| 接收端非法请求 | 返回 `InvalidArgument`，不写入任何数据 | 该批指标被拒绝 |
+| raw 库不可用 | `zki run otel` 写入失败记 warn、`zk.observability.receiver.errors` +1、返回 `Unavailable` | 接收端重试；其他服务仍可启动 |
+| 外部 trace / log 导出器不可达 | 由 SDK 重试；未开启外部导出则不存在该问题 | 无 |
 | 单依赖探测超时 | 该依赖 `unreachable` → `/readyz` 503 | 编排层停止摘流 |
 | etcd 不可用 | 服务目录注册失败、`service/list` 读不到实例 | 面板看不到实例；探针仍工作 |
 | 配置审计写入失败 | 总线记日志，变更已生效 | 时间线缺行 |
@@ -470,9 +478,11 @@ sequenceDiagram
 | 请求日志中间件 | `internal/adapter/http/middlewares/logger.go` |
 | HTTP trace 中间件 | `internal/adapter/http/middlewares/otel.go` |
 | 数据库日志适配 | `internal/pkg/database/logger.go` |
-| OTel 初始化 | `internal/pkg/otel/otel.go`、`environments.go`、`provider.go`、`resource.go`、`sampler.go` |
-| OTel 装配与内置导出器绑定 | `internal/app/provider/otel.go` |
-| 内置指标导出器 | `internal/domain/metrics/exporter.go` |
+| OTel 初始化 | `internal/pkg/otel/otel.go`、`config.go`、`environments.go`、`exporter.go`、`provider.go`、`resource.go`、`sampler.go` |
+| OTel 装配与指标目标 | `internal/app/provider/otel.go` |
+| OTLP 指标接收端装配 | `internal/app/provider/otel_receiver.go` |
+| OTLP MetricsService 适配器 | `internal/adapter/grpc/otlp/receiver.go`、`service.go` |
+| 指标明细入库写入器 | `internal/domain/metrics/ingest.go` |
 | 指标注册表 | `internal/domain/metrics/registry.go` |
 | 埋点事件与属性 | `internal/domain/metrics/event.go`、`semconv.go` |
 | 埋点记录器 | `internal/domain/metrics/recorder.go` |

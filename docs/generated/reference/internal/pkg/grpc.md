@@ -48,6 +48,8 @@
 - [type ReporterFeedbackConfig](<#ReporterFeedbackConfig>)
 - [type Server](<#Server>)
   - [func NewServer\(authenticators map\[string\]Authenticator, cfg \*ServerConfig, extraOpts ...g.ServerOption\) \(\*Server, error\)](<#NewServer>)
+  - [func NewServerWithoutAuth\(cfg \*ServerConfig, extraOpts ...g.ServerOption\) \(\*Server, error\)](<#NewServerWithoutAuth>)
+  - [func \(s \*Server\) Addr\(\) net.Addr](<#Server.Addr>)
   - [func \(s \*Server\) GetServiceInfo\(\) map\[string\]g.ServiceInfo](<#Server.GetServiceInfo>)
   - [func \(s \*Server\) GracefulStop\(\)](<#Server.GracefulStop>)
   - [func \(s \*Server\) RegisterService\(desc \*g.ServiceDesc, impl any\)](<#Server.RegisterService>)
@@ -58,6 +60,7 @@
 - [type ServerConfig](<#ServerConfig>)
   - [func ExtractServerConfig\(viper \*viper.Viper, validate \*validator.Validate, name string\) \(\*ServerConfig, error\)](<#ExtractServerConfig>)
   - [func \(c \*ServerConfig\) ToOptions\(authenticators map\[string\]Authenticator\) \(lis net.Listener, options \[\]g.ServerOption, err error\)](<#ServerConfig.ToOptions>)
+  - [func \(c \*ServerConfig\) ToOptionsWithoutAuth\(\) \(lis net.Listener, options \[\]g.ServerOption, err error\)](<#ServerConfig.ToOptionsWithoutAuth>)
 - [type TlsClientConfig](<#TlsClientConfig>)
   - [func \(t \*TlsClientConfig\) ToOption\(\) \(option g.DialOption, err error\)](<#TlsClientConfig.ToOption>)
 - [type TlsServerConfig](<#TlsServerConfig>)
@@ -157,7 +160,7 @@ DescribeClientConfig 生成gRPC客户端设置的配置描述。 用于配置选
 - config.ConfigDescriptions: 配置选项的结构化描述，包含字段名称、类型、默认值和说明
 
 <a name="DescribeServerConfig"></a>
-## func [DescribeServerConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server_config.go#L292>)
+## func [DescribeServerConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server_config.go#L310>)
 
 ```go
 func DescribeServerConfig(names ...string) config.ConfigDescriptions
@@ -852,7 +855,7 @@ type Server struct {
 ```
 
 <a name="NewServer"></a>
-### func [NewServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server.go#L97>)
+### func [NewServer](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server.go#L105>)
 
 ```go
 func NewServer(authenticators map[string]Authenticator, cfg *ServerConfig, extraOpts ...g.ServerOption) (*Server, error)
@@ -868,8 +871,26 @@ NewServer 创建一个新的gRPC服务器实例 该方法根据配置初始化gR
 - \*Server: 初始化后的gRPC服务器实例
 - error: 如果初始化失败，返回相应的错误
 
+<a name="NewServerWithoutAuth"></a>
+### func [NewServerWithoutAuth](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server.go#L116>)
+
+```go
+func NewServerWithoutAuth(cfg *ServerConfig, extraOpts ...g.ServerOption) (*Server, error)
+```
+
+NewServerWithoutAuth 创建一个不挂载访问密钥认证拦截器的 gRPC 服务器。 复用监听、TLS、保活、健康检查与反射配置，供标准 OTLP 接收端使用。
+
+<a name="Server.Addr"></a>
+### func \(\*Server\) [Addr](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server.go#L30>)
+
+```go
+func (s *Server) Addr() net.Addr
+```
+
+Addr 返回服务器监听地址；监听器未创建时返回 nil。
+
 <a name="Server.GetServiceInfo"></a>
-### func \(\*Server\) [GetServiceInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server.go#L33>)
+### func \(\*Server\) [GetServiceInfo](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server.go#L41>)
 
 ```go
 func (s *Server) GetServiceInfo() map[string]g.ServiceInfo
@@ -880,7 +901,7 @@ GetServiceInfo 返回服务器上注册的所有服务的信息 该方法包装�
 - map\[string\]g.ServiceInfo: 服务名称到服务信息的映射
 
 <a name="Server.GracefulStop"></a>
-### func \(\*Server\) [GracefulStop](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server.go#L40>)
+### func \(\*Server\) [GracefulStop](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server.go#L48>)
 
 ```go
 func (s *Server) GracefulStop()
@@ -889,7 +910,7 @@ func (s *Server) GracefulStop()
 GracefulStop 优雅地停止gRPC服务器 服务器将停止接受新连接，并等待现有请求完成 该方法包装了底层gRPC服务器的GracefulStop方法
 
 <a name="Server.RegisterService"></a>
-### func \(\*Server\) [RegisterService](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server.go#L49>)
+### func \(\*Server\) [RegisterService](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server.go#L57>)
 
 ```go
 func (s *Server) RegisterService(desc *g.ServiceDesc, impl any)
@@ -901,7 +922,7 @@ RegisterService 在gRPC服务器上注册一个服务 该方法用于将gRPC服�
 - impl: 服务实现实例，必须实现描述符中定义的所有方法
 
 <a name="Server.Serve"></a>
-### func \(\*Server\) [Serve](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server.go#L57>)
+### func \(\*Server\) [Serve](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server.go#L65>)
 
 ```go
 func (s *Server) Serve() error
@@ -912,7 +933,7 @@ Serve 启动gRPC服务器并开始接受连接 该方法会阻塞，直到服务
 - error: 如果服务器启动失败，返回相应的错误
 
 <a name="Server.ServeHTTP"></a>
-### func \(\*Server\) [ServeHTTP](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server.go#L66>)
+### func \(\*Server\) [ServeHTTP](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server.go#L74>)
 
 ```go
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request)
@@ -924,7 +945,7 @@ ServeHTTP 允许gRPC服务器处理HTTP请求 这支持gRPC\-Web或其他需要H
 - r: HTTP请求对象
 
 <a name="Server.SetServingStatus"></a>
-### func \(\*Server\) [SetServingStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server.go#L81>)
+### func \(\*Server\) [SetServingStatus](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server.go#L89>)
 
 ```go
 func (s *Server) SetServingStatus(status healthpb.HealthCheckResponse_ServingStatus)
@@ -935,7 +956,7 @@ SetServingStatus 设置健康检查服务的状态 该方法用于更新服务�
 - status: 健康状态枚举值，如SERVING、NOT\_SERVING等
 
 <a name="Server.Stop"></a>
-### func \(\*Server\) [Stop](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server.go#L73>)
+### func \(\*Server\) [Stop](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server.go#L81>)
 
 ```go
 func (s *Server) Stop()
@@ -977,7 +998,7 @@ type ServerConfig struct {
 ```
 
 <a name="ExtractServerConfig"></a>
-### func [ExtractServerConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server_config.go#L307>)
+### func [ExtractServerConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server_config.go#L325>)
 
 ```go
 func ExtractServerConfig(viper *viper.Viper, validate *validator.Validate, name string) (*ServerConfig, error)
@@ -1015,6 +1036,15 @@ ToOptions 将完整的服务器配置转换为gRPC服务器选项。 创建网�
 - net.Listener: 配置的主机和端口的TCP监听器
 - \[\]g.ServerOption: 所有配置功能的gRPC服务器选项切片
 - error: 配置转换或监听器创建期间遇到的任何错误
+
+<a name="ServerConfig.ToOptionsWithoutAuth"></a>
+### func \(\*ServerConfig\) [ToOptionsWithoutAuth](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/server_config.go#L276>)
+
+```go
+func (c *ServerConfig) ToOptionsWithoutAuth() (lis net.Listener, options []g.ServerOption, err error)
+```
+
+ToOptionsWithoutAuth 将配置转换为监听器与 gRPC 服务器选项，不挂载访问密钥认证拦截器。 用于标准 OTLP 接收端：标准 OTLP 客户端不携带项目自定义 authorize 元数据。
 
 <a name="TlsClientConfig"></a>
 ## type [TlsClientConfig](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/grpc/client_config.go#L72-L92>)

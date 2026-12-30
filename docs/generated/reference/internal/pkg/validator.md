@@ -179,7 +179,7 @@ var (
 )
 ```
 
-<a name="Validate"></a>Validate 是全局共享的校验器实例，绑定 gin 的 binding.Validator 引擎， 已注册自定义标签名称函数：优先取 json 标签名，其次 mapstructure 标签名，最后回退字段名。
+<a name="Validate"></a>Validate 是全局共享的校验器实例， 已注册自定义标签名称函数：优先取 json 标签名，其次 mapstructure 标签名，最后回退字段名。
 
 ```go
 var (
@@ -251,7 +251,7 @@ func Describe(err error) string
 Describe 把校验错误渲染为稳定的英文摘要：按出现顺序输出「字段: tag」或「字段: tag=参数」， 多项以 "; " 连接。err 为 nil 时返回空串，非校验错误返回其原始消息；校验错误即使被包装也能识别。
 
 <a name="Funcs"></a>
-## func [Funcs](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/base.go#L41>)
+## func [Funcs](<https://gitee.com/olinex/zhongkui/blob/master/internal/pkg/validator/base.go#L37>)
 
 ```go
 func Funcs() map[string]validator.Func

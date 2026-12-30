@@ -321,9 +321,18 @@ capture:
 
 若启用 `grpc.tls.enabled`，采集端使用 `grpc.tls.domain`（默认 `<fullname>-grpc`）校验证书，证书 DNS 名必须一致。
 
-## 10. OpenTelemetry（外部导出可选）
+## 10. OpenTelemetry 与指标接收端
 
-内置指标落库恒开启（写入 raw 库指标明细表），外部导出默认关闭。接入外部 Collector / APM：
+指标只经 OTLP 上报，由 Chart 内置的 `otelReceiver` Deployment（`zki run otel`）统一写入 raw 库指标明细表。`otelReceiver.enabled=true`（默认）时渲染 `<fullname>-otel` Service，`config.toml` 的 `[otel.metrics.exporters.builtin]` 默认指向它；如需关闭内置接收端并改投第三方后端：
+
+```yaml
+otelReceiver:
+  enabled: false
+```
+
+此时需在 ConfigMap 的 `[otel.metrics.exporters]` 中配置第三方目标（`protocol` 支持 `grpc` / `http` / `stdout`，可同时启用多个目标）。
+
+trace / log 外部导出默认关闭。接入外部 Collector / APM：
 
 ```yaml
 otel:
@@ -352,15 +361,16 @@ otelCollector:
 验证：
 
 ```bash
+kubectl -n zhongkui logs deploy/zhongkui-otel -f
 kubectl -n zhongkui logs deploy/zhongkui-otel-collector -f
 ```
 
 说明：
 
-- api/worker/grpc 分别以 `OTEL_SERVICE_NAME=zhongkui-api|worker|grpc` 上报。
+- api/worker/grpc/otel 分别以 `OTEL_SERVICE_NAME=zhongkui-api|worker|grpc|otel` 上报。
 - `otel.exportExternal=true` 且 `provider=otlp` 时，`otel.endpoint` 为空会让 `helm template` 直接报错，避免静默丢弃遥测。
 - 采样：低流量用 `always_on`；高流量用 `head` + `samplerRatio`；只关心错误用 `tail`。
-- 外部导出关闭时不影响内置指标落库与可观测性页面。
+- trace / log 外部导出关闭时不影响指标接收端落库与可观测性页面。
 
 ## 11. 升级、回滚与卸载
 

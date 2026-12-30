@@ -4,21 +4,17 @@ import (
 	"fmt"
 	"reflect"
 
-	"github.com/gin-gonic/gin/binding"
 	"github.com/go-playground/validator/v10"
 )
 
-// Validate 是全局共享的校验器实例，绑定 gin 的 binding.Validator 引擎，
+// Validate 是全局共享的校验器实例，
 // 已注册自定义标签名称函数：优先取 json 标签名，其次 mapstructure 标签名，最后回退字段名。
 var (
 	Validate *validator.Validate
 )
 
 func newValidate() *validator.Validate {
-	v, ok := binding.Validator.Engine().(*validator.Validate)
-	if !ok {
-		panic("binding validator is not valid")
-	}
+	v := validator.New()
 	v.SetTagName("binding")
 	// 注册标签名称函数，提高错误消息的可读性
 	// 优先使用 json 标签，其次使用 mapstructure 标签，最后使用字段名称

@@ -7,8 +7,8 @@ import (
 	"net/netip"
 	"strings"
 
+	"gorm.io/gorm"
 	"gorm.io/gorm/schema"
-	"zhongkuisec.com/zhongkui/internal/pkg/database"
 	"zhongkuisec.com/zhongkui/internal/pkg/errors"
 )
 
@@ -50,7 +50,7 @@ func (i IPAddr) MarshalJSON() ([]byte, error) {
 
 // GormDBDataType 返回该类型在 GORM 中对应的数据库列类型（postgres 为 INET，
 // clickhouse 为 IPv6，其余为空）。
-func (i IPAddr) GormDBDataType(db *database.DB, field *schema.Field) string {
+func (i IPAddr) GormDBDataType(db *gorm.DB, field *schema.Field) string {
 	switch db.Dialector.Name() {
 	case "postgres":
 		return "INET"
@@ -141,7 +141,7 @@ func (i IPv4Addr) MarshalJSON() ([]byte, error) {
 
 // GormDBDataType 返回该类型在 GORM 中对应的数据库列类型（postgres 为 INET，
 // clickhouse 为 IPv4，其余为空）。
-func (i IPv4Addr) GormDBDataType(db *database.DB, field *schema.Field) string {
+func (i IPv4Addr) GormDBDataType(db *gorm.DB, field *schema.Field) string {
 	switch db.Dialector.Name() {
 	case "postgres":
 		return "INET"
@@ -232,7 +232,7 @@ func (i IPv6Addr) MarshalJSON() ([]byte, error) {
 
 // GormDBDataType 返回该类型在 GORM 中对应的数据库列类型（postgres 为 INET，
 // clickhouse 为 IPv6，其余为空）。
-func (i IPv6Addr) GormDBDataType(db *database.DB, field *schema.Field) string {
+func (i IPv6Addr) GormDBDataType(db *gorm.DB, field *schema.Field) string {
 	switch db.Dialector.Name() {
 	case "postgres":
 		return "INET"
@@ -340,7 +340,7 @@ func (c CIDR) MarshalJSON() ([]byte, error) {
 
 // GormDBDataType 返回该类型在 GORM 中对应的数据库列类型：postgres 为原生 CIDR 列，
 // clickhouse 无原生网段类型故落 String，其余为空。
-func (c CIDR) GormDBDataType(db *database.DB, field *schema.Field) string {
+func (c CIDR) GormDBDataType(db *gorm.DB, field *schema.Field) string {
 	switch db.Dialector.Name() {
 	case "postgres":
 		return "CIDR"

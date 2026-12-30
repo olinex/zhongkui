@@ -26,6 +26,14 @@ type Server struct {
 	// 避免同一事件在两层各打印一次。
 }
 
+// Addr 返回服务器监听地址；监听器未创建时返回 nil。
+func (s *Server) Addr() net.Addr {
+	if s == nil || s.lis == nil {
+		return nil
+	}
+	return s.lis.Addr()
+}
+
 // GetServiceInfo 返回服务器上注册的所有服务的信息
 // 该方法包装了底层gRPC服务器的GetServiceInfo方法
 // 返回：
@@ -100,7 +108,21 @@ func NewServer(authenticators map[string]Authenticator, cfg *ServerConfig, extra
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
+	return newServerWithOptions(lis, options, cfg, extraOpts...), nil
+}
 
+// NewServerWithoutAuth 创建一个不挂载访问密钥认证拦截器的 gRPC 服务器。
+// 复用监听、TLS、保活、健康检查与反射配置，供标准 OTLP 接收端使用。
+func NewServerWithoutAuth(cfg *ServerConfig, extraOpts ...g.ServerOption) (*Server, error) {
+	lis, options, err := cfg.ToOptionsWithoutAuth()
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	return newServerWithOptions(lis, options, cfg, extraOpts...), nil
+}
+
+// newServerWithOptions 以已构建的监听器与服务器选项组装服务器，注册反射与健康检查。
+func newServerWithOptions(lis net.Listener, options []g.ServerOption, cfg *ServerConfig, extraOpts ...g.ServerOption) *Server {
 	options = append(options, extraOpts...)
 
 	// 创建gRPC服务器实例
@@ -131,5 +153,5 @@ func NewServer(authenticators map[string]Authenticator, cfg *ServerConfig, extra
 		lis:     lis,
 		hthName: hthName,
 		hthSrv:  hthSrv,
-	}, nil
+	}
 }
